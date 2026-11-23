@@ -90,7 +90,7 @@ import { isBackgroundReturn, isTurnRow, lastTurnRow, lastTurnStartIndex } from '
 import { isRedactionSummary } from '@/lib/utils/redaction-summary';
 import { labelDocuments, withServerLabels } from './document-labels';
 import { largestSavedId, savedTurnId } from './saved-turn';
-import { STALL_CHECK_MS, hiddenDuring, pendingSilenceReportDue, quietCheckDue, stallVerdict, type StallVerdict } from './stall';
+import { STALL_CHECK_MS, hiddenDuring, pendingSilenceReportDue, quietCheckDue, stallVerdict, streamLagMs, streamLagReportDue, type StallVerdict } from './stall';
 import { reportChatError } from '../chat-errors/report';
 import type { IBlockedReason } from '@/types/message-pack';
 import { createCallMatcher } from '@/lib/utils/tool-call-match';
@@ -479,6 +479,9 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
   let staleCheckInFlight = false;
   /** This turn's stream-with-no-data, status-still-pending report was sent (`pendingSilenceReportDue`). */
   let pendingSilenceReported = false;
+  /** This stream's first text piece (server timestamp, page receive time) and its text pieces so far, for the lag report (`streamLagMs`). */
+  let firstTextPiece: { serverAt: number; receivedAt: number } | null = null;
+  let textPieces = 0;
   /** The last progress event (text, a tool step, the end), for `stallVerdict`. */
   let lastProgressAt = 0;
   /** Set when the transport reconnects after a drop, then to the moment it is back. */
@@ -950,6 +953,29 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     }
   }
 
+  /**
+   * The answer reached the page well after the server finished it (`streamLagMs`):
+   * the page was still working through a backlog of text pieces (Arthur's chat
+   * 22273). Reported once, when the final event arrives, with the lag and the
+   * number of text pieces this stream carried.
+   */
+  function reportStreamLag(endTimestamp: string) {
+    if (!firstTextPiece) return;
+    const lagMs = streamLagMs({
+      firstServerAt: firstTextPiece.serverAt,
+      firstReceivedAt: firstTextPiece.receivedAt,
+      endServerAt: Date.parse(endTimestamp),
+      endReceivedAt: Date.now(),
+    });
+    if (!streamLagReportDue(lagMs) || lagMs === null) return;
+    reportChatError({
+      code: 'stream_lag',
+      message: `The answer reached the page ${Math.round(lagMs / 1000)} s after the server finished it; ${textPieces} text pieces.`,
+      conversationId,
+      executionId,
+    });
+  }
+
   // ─── Stale-stream check ──────────────────────────────────────────────────────
   // SSE alive (heartbeats flowing) but no data — e.g. another tab already consumed
   // the terminal events. Confirm via status and finalize from the DB if finished.
@@ -1415,6 +1441,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
        The old counter started from zero on connect and had this for free. */
     lastDataEventTime = Date.now();
     pendingSilenceReported = false;
+    firstTextPiece = null;
+    textPieces = 0;
     const markDataEvent = () => {
       lastDataEventTime = Date.now();
       lastProgressAt = lastDataEventTime;
@@ -1529,6 +1557,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       markDataEvent();
       const event = parseEvent<TextDeltaEvent>((e as MessageEvent).data);
       if (!event) return;
+      textPieces += 1;
+      firstTextPiece ??= { serverAt: Date.parse(event.timestamp), receivedAt: Date.now() };
       if (event.agent_slug) {
         const id = agentSlugToMessageId.get(event.agent_slug);
         if (id) appendText(id, event.delta);
@@ -1699,6 +1729,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       completedExecution = execId;
       settledExecutions.add(execId);
       if (event.seq !== undefined && dedup.has(event.seq)) return;
+      reportStreamLag(event.timestamp);
       settleTurn(event.persisted_message_ids);
 
       // The run's saved answer was on screen before this connection: the

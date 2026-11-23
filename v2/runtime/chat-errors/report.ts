@@ -33,6 +33,8 @@ export type ChatErrorCode =
   | 'stream_background'
   /** The answer was saved, but the stream's final event never came; the app loaded the saved answer. */
   | 'stream_end_missing'
+  /** The answer reached the page well after the server finished it: a backlog of stream events (Arthur's chat 22273). */
+  | 'stream_lag'
   /** A picture in a chat message did not load. */
   | 'picture_load_failed'
   /** The chat screen crashed and showed its error state. */

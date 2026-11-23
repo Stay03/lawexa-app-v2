@@ -102,3 +102,33 @@ export const PENDING_SILENCE_REPORT_MS = 120_000;
 export function pendingSilenceReportDue(clock: { now: number; lastProgressAt: number; reported: boolean }): boolean {
   return !clock.reported && clock.lastProgressAt > 0 && clock.now - clock.lastProgressAt >= PENDING_SILENCE_REPORT_MS;
 }
+
+/**
+ * Arthur's chat 22273 (23 November 2026): the answer took 12.5 s on the
+ * server but 4 minutes to reach the page, which drained a backlog of tiny
+ * events the whole time, so no silence check could see it. The lag is the
+ * page's time between the first text piece and the final event, less the
+ * server's time between the same two (their own timestamps): the two clocks'
+ * offset cancels, and a replay (a burst of old events) comes out negative.
+ */
+export const STREAM_LAG_REPORT_MS = 30_000;
+
+export interface StreamSpan {
+  /** The first text piece: its server timestamp and when the page got it (ms since 1970). */
+  firstServerAt: number;
+  firstReceivedAt: number;
+  /** The final event: its server timestamp and when the page got it. */
+  endServerAt: number;
+  endReceivedAt: number;
+}
+
+/** How much later the page got the answer than the server finished it, or null when a time is missing. */
+export function streamLagMs(span: StreamSpan): number | null {
+  const times = [span.firstServerAt, span.firstReceivedAt, span.endServerAt, span.endReceivedAt];
+  if (times.some((time) => !Number.isFinite(time) || time <= 0)) return null;
+  return span.endReceivedAt - span.firstReceivedAt - (span.endServerAt - span.firstServerAt);
+}
+
+export function streamLagReportDue(lagMs: number | null): boolean {
+  return lagMs !== null && lagMs >= STREAM_LAG_REPORT_MS;
+}

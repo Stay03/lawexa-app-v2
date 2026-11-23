@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import {
   PENDING_SILENCE_REPORT_MS,
+  STREAM_LAG_REPORT_MS,
   STALL_QUIET_CHECK_MS,
   STALL_RECONNECT_MS,
   STALL_SILENCE_MS,
@@ -12,6 +13,8 @@ import {
   pendingSilenceReportDue,
   quietCheckDue,
   stallVerdict,
+  streamLagMs,
+  streamLagReportDue,
 } from './stall';
 
 /* A phone sat on one narration line for more than 10 s while the server
@@ -151,4 +154,35 @@ test('the report is made where the status check reads "pending", and resets for 
   const check = source.slice(source.indexOf('async function checkStaleStream'), source.indexOf('// ─── History adoption'));
   assert.match(check, /\} else \{\s*const now = Date\.now\(\);[\s\S]*?pendingSilenceReportDue\(\{ now, lastProgressAt, reported: pendingSilenceReported \}\)[\s\S]*?code: 'stream_stall',[\s\S]*?status still pending/);
   assert.match(source, /lastDataEventTime = Date\.now\(\);\s*pendingSilenceReported = false;/);
+});
+
+// Arthur's chat 22273: 12.5 s on the server, about 4 minutes to reach the page,
+// with text pieces arriving the whole time, so no silence check saw it.
+test("the stream's lag is the page's span less the server's, so a device clock offset cancels", () => {
+  const server = Date.parse('2026-11-23T09:30:10Z');
+  const arthur = { firstServerAt: server, endServerAt: server + 12_500, firstReceivedAt: server + 2_000, endReceivedAt: server + 242_000 };
+  assert.equal(streamLagMs(arthur), 227_500);
+  // The same, read by a phone whose clock is 5 minutes fast: the same lag.
+  const fast = 300_000;
+  assert.equal(streamLagMs({ ...arthur, firstReceivedAt: arthur.firstReceivedAt + fast, endReceivedAt: arthur.endReceivedAt + fast }), 227_500);
+  assert.equal(STREAM_LAG_REPORT_MS, 30_000);
+  assert.equal(streamLagReportDue(227_500), true);
+  assert.equal(streamLagReportDue(29_999), false);
+});
+
+test('a replay after a reopen (old pieces in one burst) reads negative and is not reported; a missing time reads nothing', () => {
+  const server = Date.parse('2026-11-23T09:30:10Z');
+  const replay = streamLagMs({ firstServerAt: server, endServerAt: server + 12_500, firstReceivedAt: server + 600_000, endReceivedAt: server + 600_300 });
+  assert.ok(replay !== null && replay < 0);
+  assert.equal(streamLagReportDue(replay), false);
+  assert.equal(streamLagMs({ firstServerAt: Number.NaN, endServerAt: server, firstReceivedAt: server, endReceivedAt: server }), null);
+  assert.equal(streamLagReportDue(null), false);
+});
+
+test("the lag is reported when the final event arrives, with the stream's count of text pieces, reset for each new stream", () => {
+  const source = readFileSync(join(process.cwd(), 'v2', 'runtime', 'chat-engine', 'engine.ts'), 'utf8');
+  assert.match(source, /if \(event\.seq !== undefined && dedup\.has\(event\.seq\)\) return;\s*reportStreamLag\(event\.timestamp\);/);
+  assert.match(source, /textPieces \+= 1;\s*firstTextPiece \?\?= \{ serverAt: Date\.parse\(event\.timestamp\), receivedAt: Date\.now\(\) \};/);
+  assert.match(source, /code: 'stream_lag',[\s\S]*?\$\{textPieces\} text pieces/);
+  assert.match(source, /pendingSilenceReported = false;\s*firstTextPiece = null;\s*textPieces = 0;/);
 });
