@@ -90,7 +90,7 @@ import { isBackgroundReturn, isTurnRow, lastTurnRow, lastTurnStartIndex } from '
 import { isRedactionSummary } from '@/lib/utils/redaction-summary';
 import { labelDocuments, withServerLabels } from './document-labels';
 import { largestSavedId, savedTurnId } from './saved-turn';
-import { STALL_CHECK_MS, hiddenDuring, quietCheckDue, stallVerdict, type StallVerdict } from './stall';
+import { STALL_CHECK_MS, hiddenDuring, pendingSilenceReportDue, quietCheckDue, stallVerdict, type StallVerdict } from './stall';
 import { reportChatError } from '../chat-errors/report';
 import type { IBlockedReason } from '@/types/message-pack';
 import { createCallMatcher } from '@/lib/utils/tool-call-match';
@@ -477,6 +477,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
   /** When the last DATA (non-heartbeat) event arrived. 0 = no stream open. */
   let lastDataEventTime = 0;
   let staleCheckInFlight = false;
+  /** This turn's stream-with-no-data, status-still-pending report was sent (`pendingSilenceReportDue`). */
+  let pendingSilenceReported = false;
   /** The last progress event (text, a tool step, the end), for `stallVerdict`. */
   let lastProgressAt = 0;
   /** Set when the transport reconnects after a drop, then to the moment it is back. */
@@ -1013,6 +1015,20 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         } catch {
           setState((prev) => ({ ...prev, isStreaming: false, isCancelling: false, error: null }));
         }
+      } else {
+        const now = Date.now();
+        // The server still says "pending" while the stream carries nothing: a
+        // long turn, or a status stuck on an unfinished row. Reported once per
+        // turn, so a stuck one is seen (Arthur's chat 22273).
+        if (pendingSilenceReportDue({ now, lastProgressAt, reported: pendingSilenceReported })) {
+          pendingSilenceReported = true;
+          reportChatError({
+            code: 'stream_stall',
+            message: `No stream data for ${Math.round((now - lastProgressAt) / 1000)} s; status still pending.`,
+            conversationId: convId,
+            executionId,
+          });
+        }
       }
       lastDataEventTime = Date.now();
     } catch {
@@ -1398,6 +1414,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
        until the first delta would mean that case never triggered the check at all.
        The old counter started from zero on connect and had this for free. */
     lastDataEventTime = Date.now();
+    pendingSilenceReported = false;
     const markDataEvent = () => {
       lastDataEventTime = Date.now();
       lastProgressAt = lastDataEventTime;

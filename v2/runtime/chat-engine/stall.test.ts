@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  PENDING_SILENCE_REPORT_MS,
   STALL_QUIET_CHECK_MS,
   STALL_RECONNECT_MS,
   STALL_SILENCE_MS,
   hiddenDuring,
+  pendingSilenceReportDue,
   quietCheckDue,
   stallVerdict,
 } from './stall';
@@ -130,4 +132,23 @@ test('a page in the background is noted while a stream is open, and its gap repo
   assert.match(onVisibility, /hiddenUntil = Date\.now\(\);\s*if \(watchdog\) watch\(\);/);
   const recover = engine.slice(engine.indexOf('function recoverFromStall('), engine.indexOf('// ─── Stale-stream check'));
   assert.match(recover, /hiddenMs > 0\s*\?\s*\{\s*code: 'stream_background',\s*message: `The page was in the background for/);
+});
+
+// Arthur's chat 22273 (23 November 2026): the answer was saved in 12.5 s, the
+// status said "pending" for its full 10 minutes, and nothing was reported.
+test('a stream with no data while the status says pending is reported once per turn, after 2 minutes', () => {
+  assert.equal(PENDING_SILENCE_REPORT_MS, 120_000);
+  assert.equal(pendingSilenceReportDue({ now: T, lastProgressAt: T - 119_999, reported: false }), false);
+  assert.equal(pendingSilenceReportDue({ now: T, lastProgressAt: T - 120_000, reported: false }), true);
+  // Once per turn.
+  assert.equal(pendingSilenceReportDue({ now: T, lastProgressAt: T - 600_000, reported: true }), false);
+  // No stream open: nothing to report.
+  assert.equal(pendingSilenceReportDue({ now: T, lastProgressAt: 0, reported: false }), false);
+});
+
+test('the report is made where the status check reads "pending", and resets for each new stream', () => {
+  const source = readFileSync(join(process.cwd(), 'v2', 'runtime', 'chat-engine', 'engine.ts'), 'utf8');
+  const check = source.slice(source.indexOf('async function checkStaleStream'), source.indexOf('// ─── History adoption'));
+  assert.match(check, /\} else \{\s*const now = Date\.now\(\);[\s\S]*?pendingSilenceReportDue\(\{ now, lastProgressAt, reported: pendingSilenceReported \}\)[\s\S]*?code: 'stream_stall',[\s\S]*?status still pending/);
+  assert.match(source, /lastDataEventTime = Date\.now\(\);\s*pendingSilenceReported = false;/);
 });

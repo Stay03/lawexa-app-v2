@@ -88,3 +88,17 @@ export function hiddenDuring(gap: { now: number; lastEventAt: number; hiddenFrom
   const end = gap.hiddenUntil > 0 ? Math.min(gap.hiddenUntil, gap.now) : gap.now;
   return Math.max(0, end - Math.max(gap.hiddenFrom, gap.lastEventAt));
 }
+
+/**
+ * A stream with no data while the server keeps saying the turn is "pending"
+ * (Arthur's chat 22273, 23 November 2026: the answer was saved in 12.5 s, the
+ * status said "pending" for its full 10 minutes, and the page streamed all
+ * that time with nothing reported). The page cannot tell a stuck status from
+ * a long turn, so it reports it: once per turn, after this long with no data.
+ */
+export const PENDING_SILENCE_REPORT_MS = 120_000;
+
+/** Whether to report a turn whose stream has carried no data for a while and whose status still says "pending"; once per turn. */
+export function pendingSilenceReportDue(clock: { now: number; lastProgressAt: number; reported: boolean }): boolean {
+  return !clock.reported && clock.lastProgressAt > 0 && clock.now - clock.lastProgressAt >= PENDING_SILENCE_REPORT_MS;
+}
