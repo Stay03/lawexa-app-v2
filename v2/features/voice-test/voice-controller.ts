@@ -3,6 +3,7 @@ import { extractApiError } from '@/lib/utils/api-error';
 import type { IBlockedReason } from '@/types/message-pack';
 import type { VoiceCallSaved, VoiceOption, VoiceResearchReadyEvent, VoiceServerTurn, VoiceTestMode, VoiceTestSession } from '@/types/voice-test';
 import { ElevenLabsVoiceSession } from './elevenlabs-voice-session';
+import { NO_CUT_WATCH, reportCut, watchOnPassIn, watchOnReply, type CutWatch } from './voice-cut';
 import { onVoiceResearchReady } from './voice-events';
 import {
   applyCallEvent,
@@ -200,11 +201,17 @@ export class VoiceTestController {
             if (this.session !== session) return;
             if (message.source === 'user') this.callerVoiceAt = performance.now();
             if (message.source === 'ai' && this.inFlight) this.inFlight = handOffOnReply(this.inFlight, message.text.length);
+            if (message.source === 'ai') this.cutWatch = watchOnReply(this.cutWatch, message.text);
             this.note({ kind: 'message', message });
           },
           onInterrupted: () => {
             // A cut reply is never resumed: the answer in flight ends once the line is quiet.
             if (this.session === session && this.inFlight) this.inFlight = handOffOnInterruption(this.inFlight);
+          },
+          onCut: (cut) => {
+            // Where the caller cut the voice off, so "carry on" reads the unread rest (voice-cut.ts).
+            if (this.session !== session || mode !== 'a') return;
+            void reportCut(this.state.sessionUuid, this.cutWatch, cut, voiceTestApi.cut);
           },
           onVad: (score) => {
             if (this.session === session && score >= CALLER_SPEECH_SCORE) this.callerVoiceAt = performance.now();
@@ -317,6 +324,8 @@ export class VoiceTestController {
 
   /** An `a` call's research answers, action outcomes and nudges waiting for a quiet line (voice-model.ts admitResult). */
   private results: ResultLine<VoiceResearchReadyEvent> = emptyResultLine();
+  /** The research result being read, and the voice's replies since it went in: only a cut of that reading is told (voice-cut.ts). */
+  private cutWatch: CutWatch = NO_CUT_WATCH;
   /** The answer passed in and not yet read to the end. */
   private inFlight: HandOff | null = null;
   /** The caller's last voice activity (or finished line). */
@@ -348,6 +357,8 @@ export class VoiceTestController {
     // The research table times the result itself, so a nudge is not counted as its delivery.
     if (!isStillWorking(next.marker)) this.note({ kind: 'delivered', turnUuid: next.turn_uuid });
     const turn = sentNoticeTurn(next);
+    // A research result starts the cut watch on its turn; an outcome or a nudge ends it (voice-cut.ts).
+    this.cutWatch = watchOnPassIn(turn);
     if (turn && this.state.sessionUuid) void this.tellResultSent(this.state.sessionUuid, turn);
   }
 
@@ -375,6 +386,7 @@ export class VoiceTestController {
     this.inFlight = null;
     this.callerVoiceAt = null;
     this.results = emptyResultLine();
+    this.cutWatch = NO_CUT_WATCH;
     this.session = null;
     this.stopListening?.();
     this.stopListening = null;
