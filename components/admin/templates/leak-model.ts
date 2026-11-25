@@ -139,9 +139,10 @@ export function leftoverSegments(paragraph: string, leftovers: readonly string[]
   return segments;
 }
 
-/** "Copied word for word: 12% (limit 20%)". */
-export function verbatimLine(report: Pick<AdminTemplateReadingReport, 'leak'>): string {
+/** "Copied word for word: 12% (limit 20%)", or `null` when the check could not measure it. */
+export function verbatimLine(report: Pick<AdminTemplateReadingReport, 'leak'>): string | null {
   const { verbatim_percent: percent, verbatim_limit_percent: limit } = report.leak;
+  if (typeof percent !== 'number' || !Number.isFinite(percent)) return null;
   return `Copied word for word: ${Math.round(percent)}% (limit ${Math.round(limit)}%)`;
 }
 

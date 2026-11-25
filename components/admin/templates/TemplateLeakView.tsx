@@ -32,7 +32,7 @@ export function TemplateLeakView({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <TemplateLeakBadge status={leak} />
         <span>{leakSummary(leak, report)}</span>
-        {report && checked ? <span className="text-muted-foreground">{verbatimLine(report)}</span> : null}
+        {report && checked && verbatimLine(report) ? <span className="text-muted-foreground">{verbatimLine(report)}</span> : null}
         {report?.reread ? <span className="text-muted-foreground">· Read twice</span> : null}
       </div>
 

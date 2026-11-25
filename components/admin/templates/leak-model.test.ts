@@ -129,3 +129,7 @@ test('a refused approve says why, from the code in its errors', async () => {
   assert.equal(proposalRefusalLine('stale', { proposal_stale: ['TEST DATA. Edited after this new version was made.'] }), 'TEST DATA. Edited after this new version was made.');
   assert.equal(proposalRefusalLine('missing', null), 'No rewrite waits for this template any more.');
 });
+
+test('a leak check that could not measure the copied share says nothing about it', () => {
+  assert.equal(verbatimLine({ leak: { ...LEAK, verbatim_percent: null } }), null);
+});

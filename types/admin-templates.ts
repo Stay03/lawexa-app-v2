@@ -64,7 +64,8 @@ export interface AdminTemplateReadingReport {
     formal_paragraphs: number[];
     /** Wording Lawexa changed while reading, with why. */
     corrections: { paragraph: number; original: string; corrected: string; reason: string }[];
-    verbatim_percent: number;
+    /** `null` when it could not be measured (Backend 15e77bf2). */
+    verbatim_percent: number | null;
   };
   leak: {
     checked: boolean;
@@ -77,7 +78,8 @@ export interface AdminTemplateReadingReport {
     leftovers: { paragraph: number | null; text: string; found_by: string }[];
     /** Paragraphs that tell the original case's story. */
     story_paragraphs: number[];
-    verbatim_percent: number;
+    /** `null` when it could not be measured (Backend 15e77bf2). */
+    verbatim_percent: number | null;
     verbatim_limit_percent: number;
   };
 }
