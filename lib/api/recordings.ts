@@ -5,6 +5,7 @@ import type {
   RecordingListPage,
   RecordingLiveConfig,
   RecordingStart,
+  RecordingSummariseStart,
   RecordingTargetInput,
 } from '@/types/recording';
 
@@ -68,6 +69,18 @@ export const recordingsApi = {
   /** The person's own recordings, newest first (Files, Recordings tab). */
   list: async (params: { page?: number; per_page?: number } = {}): Promise<RecordingListPage> => {
     const response = await apiClient.get<RecordingListPage>('/recordings', { params });
+    return response.data;
+  },
+
+  /**
+   * Ask Lawexa to summarise a finished recording (Arthur's "Summarise" on the
+   * card; Backend 8fbaa1c5). The owner only. In a chat it adds "Summarise the
+   * recording." and Lawexa's answer; in a Space, Lawexa replies to the card.
+   * Refusals carry errors.reason: 409 not_done or busy, 403 not_allowed,
+   * 422 target_gone; 404 for anyone else.
+   */
+  summarise: async (uuid: string): Promise<ApiResponse<RecordingSummariseStart>> => {
+    const response = await apiClient.post<ApiResponse<RecordingSummariseStart>>(`/recordings/${uuid}/summarise`);
     return response.data;
   },
 

@@ -47,9 +47,11 @@ interface V2ChatContextValue {
   /**
    * The server started a turn from this screen without a send (an owner's
    * yes to using their own template in a Space, thread 9ae498ae): the chat
-   * follows its stream. A no-op outside a chat screen.
+   * follows its stream; with no execution known yet (a recording's Summarise,
+   * Backend 8fbaa1c5), it reads the chat's status until the turn shows. A
+   * no-op outside a chat screen.
    */
-  followResumedTurn: (executionId: string) => void;
+  followResumedTurn: (executionId: string | null) => void;
   /** A Space chat: Lawexa may ask the reader before using their own template or skill. */
   inSpace: boolean;
 }
@@ -86,7 +88,7 @@ export function V2ChatProvider({
   applyDraftEditLine: (answer: DraftEditLineFields) => void;
   cardQuestions?: CardQuestions | null;
   settleSkillDraft?: (draft: string, status: SkillDraftStatus) => void;
-  followResumedTurn?: (executionId: string) => void;
+  followResumedTurn?: (executionId: string | null) => void;
   inSpace?: boolean;
 }) {
   // Stable value — only changes when the streaming flag (or `canSend`) flips, never per token

@@ -50,6 +50,30 @@ export interface RecordingTarget {
   url: string;
 }
 
+/**
+ * What a finished recording turned out to be (Backend 8fbaa1c5, 25 November
+ * 2026): `talk` the person spoke to Lawexa and Lawexa acted on it, `meeting`
+ * summarised. `null` before Lawexa has read it.
+ */
+export type RecordingKind = 'talk' | 'meeting';
+
+/**
+ * `POST /recordings/{uuid}/summarise` answers 202 with the recording. The turn
+ * it starts (`execution_id`, null in a Space, where Lawexa replies to the card)
+ * and the "Summarise the recording." message's id are asked of Backend; until
+ * they come, the chat finds the turn by reading its status.
+ */
+export type RecordingSummariseStart = Recording & {
+  execution_id?: string | null;
+  message_id?: number | null;
+};
+
+/** A speaker who gave their name in the recording; the transcript uses it in place of "Speaker 1". */
+export interface RecordingSpeakerName {
+  speaker: number;
+  name: string;
+}
+
 /** A recording, as `GET /recordings/{uuid}`, the list rows and Stop's answer give it. */
 export interface Recording {
   uuid: string;
@@ -65,6 +89,9 @@ export interface Recording {
   transcript_file: RecordingFileRef | null;
   /** A short-lived address the audio player can load (an <audio> cannot send the sign-in token). */
   audio_url?: string | null;
+  kind?: RecordingKind | null;
+  /** Speakers who gave a name; `[]` when none did. */
+  speaker_names?: RecordingSpeakerName[];
 }
 
 /** `GET /recordings`: one page of the person's recordings, newest first. */
@@ -94,4 +121,6 @@ export interface RecordingMessageMeta {
   speaker_count: number | null;
   audio_file: RecordingFileRef | null;
   transcript_file: RecordingFileRef | null;
+  /** Voice message or meeting; `null` before it is read, and on a card from an older server. */
+  kind: RecordingKind | null;
 }

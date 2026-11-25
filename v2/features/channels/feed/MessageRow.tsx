@@ -470,7 +470,8 @@ export const MessageRow = memo(function MessageRow({
 
         {recording ? (
           <div className={cn('max-w-md', hasText && 'mt-1.5')}>
-            <RecordingCard recording={recording} />
+            {/* Summarise for the person who recorded it; Lawexa replies to the card in the feed. */}
+            <RecordingCard recording={recording} mine={isMine} />
           </div>
         ) : attachments.length > 0 ? (
           <MessageAttachments

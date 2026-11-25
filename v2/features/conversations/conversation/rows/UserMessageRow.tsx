@@ -19,6 +19,7 @@ import { ReplyQuote } from './ReplyQuote';
 import { withoutAttachmentMarks } from './attachment-markers';
 import { SentAttachments } from './SentAttachments';
 import { RecordingCard } from '@/v2/features/recording/RecordingCard';
+import { useV2ChatContext } from '../chat-context';
 import { RedactionNote } from './RedactionNote';
 import { SpaceTurn } from './SpaceTurn';
 import { SwipeToReply } from './SwipeToReply';
@@ -150,6 +151,8 @@ export function UserMessageRow({
   redacted?: boolean;
 }) {
   const [showTime, setShowTime] = useState(false);
+  // A recording's Summarise starts a turn on the server: the chat follows it (null outside a chat screen).
+  const followTurn = useV2ChatContext()?.followResumedTurn;
   const tint = colourIndex === null ? 'plain' : 'member';
 
   const hasFiles = (message.attachments?.length ?? 0) > 0 || message.attachment !== undefined;
@@ -235,7 +238,13 @@ export function UserMessageRow({
           />
         )}
         {attachments.length > 0 && <SentAttachments attachments={attachments} keepable={turnSide(message, viewerId) === 'mine'} />}
-        {message.recording && <RecordingCard recording={message.recording} />}
+        {message.recording && (
+          <RecordingCard
+            recording={message.recording}
+            mine={turnSide(message, viewerId) === 'mine'}
+            onSummariseStarted={(start) => followTurn?.(start.execution_id ?? null)}
+          />
+        )}
         {unmatched && <p className="text-muted-foreground mt-1 text-xs">{unmatched}</p>}
         {showsRedaction && (
           <RedactionNote summary={message.redaction} align={turnSide(message, viewerId) === 'mine' ? 'end' : 'start'} hasFiles={hasFiles} />
@@ -291,7 +300,13 @@ export function UserMessageRow({
       )}
 
       {attachments.length > 0 && <SentAttachments attachments={attachments} keepable={turnSide(message, viewerId) === 'mine'} />}
-      {message.recording && <RecordingCard recording={message.recording} />}
+      {message.recording && (
+        <RecordingCard
+          recording={message.recording}
+          mine={turnSide(message, viewerId) === 'mine'}
+          onSummariseStarted={(start) => followTurn?.(start.execution_id ?? null)}
+        />
+      )}
       {showsRedaction && <RedactionNote summary={message.redaction} align="end" hasFiles={hasFiles} />}
 
       <div

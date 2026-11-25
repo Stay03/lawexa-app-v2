@@ -25,6 +25,8 @@ test('the card reads the recording, its audio and its transcript from the messag
     speaker_count: 2,
     audio_file: { id: 41, name: 'Recording 2026-11-21 10.05 UTC.webm', size: 6_500_000, mime_type: 'audio/webm' },
     transcript_file: { id: 42, name: 'Transcript.docx', size: 24_000 },
+    // No kind on a card from before Backend 8fbaa1c5.
+    kind: null,
   });
   assert.equal(readRecordingMeta({ ...META, type: 'radar_report' }), null);
   assert.equal(readRecordingMeta({ ...META, recording_uuid: 7 }), null, 'no recording without its id');
@@ -35,6 +37,7 @@ test('the card reads the recording, its audio and its transcript from the messag
     speaker_count: null,
     audio_file: null,
     transcript_file: null,
+    kind: null,
   }, 'a card still finishing has no files yet');
 });
 

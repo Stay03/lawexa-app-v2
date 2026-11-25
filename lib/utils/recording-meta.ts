@@ -1,4 +1,4 @@
-import type { RecordingFileRef, RecordingMessageMeta } from '@/types/recording';
+import type { RecordingFileRef, RecordingKind, RecordingMessageMeta } from '@/types/recording';
 
 /**
  * A finished recording's card, from the message the server posts for it
@@ -28,5 +28,11 @@ export function readRecordingMeta(metadata: unknown): RecordingMessageMeta | nul
     speaker_count: number(meta.speaker_count),
     audio_file: file(meta.audio_file),
     transcript_file: file(meta.transcript_file),
+    kind: kindOf(meta.kind),
   };
+}
+
+/** A recording's kind from the server, or `null` for one not yet read or unknown. */
+export function kindOf(value: unknown): RecordingKind | null {
+  return value === 'talk' || value === 'meeting' ? value : null;
 }

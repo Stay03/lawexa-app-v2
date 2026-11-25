@@ -346,7 +346,7 @@ export interface ConversationController {
    */
   deleteConfidential: () => Promise<void>;
   /** Follow a turn the server started for this chat (Done on Lawexa's machine, Userbox v1). */
-  followResumedTurn: (executionId: string) => void;
+  followResumedTurn: (executionId: string | null) => void;
 }
 
 /**
@@ -1121,9 +1121,10 @@ export function useConversationController(
     [queryClient, detailKey, adoptConversationHistory, connectToStream, statusOptions, recoverPendingState, conversationId],
   );
 
-  // Done on Lawexa's machine started this chat's next turn (Userbox v1): follow it.
+  // Done on Lawexa's machine started this chat's next turn (Userbox v1), or a
+  // recording's Summarise did (null until the server names the turn): follow it.
   const followResumedTurn = useCallback(
-    (executionId: string) => {
+    (executionId: string | null) => {
       void followTurn(executionId, () => liveRef.current === conversationId, true);
     },
     [followTurn, conversationId],
