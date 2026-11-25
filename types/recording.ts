@@ -58,15 +58,17 @@ export interface RecordingTarget {
 export type RecordingKind = 'talk' | 'meeting';
 
 /**
- * `POST /recordings/{uuid}/summarise` answers 202 with the recording. The turn
- * it starts (`execution_id`, null in a Space, where Lawexa replies to the card)
- * and the "Summarise the recording." message's id are asked of Backend; until
- * they come, the chat finds the turn by reading its status.
+ * `POST /recordings/{uuid}/summarise` answers 202 (Backend 187b5b8d): the
+ * recording, the turn it started and the "Summarise the recording." message.
+ * In a Space, Lawexa replies to the card: `execution_id` is its reply's turn
+ * or null, and `message_id` is null. With no turn named, the chat finds it by
+ * reading its status.
  */
-export type RecordingSummariseStart = Recording & {
-  execution_id?: string | null;
-  message_id?: number | null;
-};
+export interface RecordingSummariseStart {
+  recording: Recording;
+  execution_id: string | null;
+  message_id: number | null;
+}
 
 /** A speaker who gave their name in the recording; the transcript uses it in place of "Speaker 1". */
 export interface RecordingSpeakerName {
