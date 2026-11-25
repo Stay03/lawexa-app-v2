@@ -17,8 +17,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { AdminTemplateRow, AdminTemplateStatus } from '@/types/admin-templates';
+import type { AdminTemplateLeakStatus, AdminTemplateRow, AdminTemplateStatus } from '@/types/admin-templates';
 import { blanksLabel, canTick, STATUS_LABELS } from './template-model';
+import { LEAK_LABELS, leakStatusOf } from './leak-model';
 
 /** The admin pages' status colours (AdminFilesTable), in light and dark. */
 const STATUS_STYLES: Record<AdminTemplateStatus, string> = {
@@ -33,6 +34,33 @@ export function TemplateStatusBadge({ status }: { status: AdminTemplateStatus })
     <Badge variant="outline" className={cn('gap-1 whitespace-nowrap', STATUS_STYLES[status])}>
       {status === 'processing' ? <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" /> : null}
       {STATUS_LABELS[status]}
+    </Badge>
+  );
+}
+
+/** The leak check's colours: the status colours above, "Not checked" a quiet grey. */
+const LEAK_STYLES: Record<AdminTemplateLeakStatus, string> = {
+  passed: STATUS_STYLES.live,
+  flagged: STATUS_STYLES.failed,
+  unchecked: 'bg-muted text-muted-foreground border-border',
+};
+
+/** The leak check's result, or nothing for a template it has not looked at. */
+export function TemplateLeakBadge({ status }: { status: unknown }) {
+  const leak = leakStatusOf(status);
+  if (!leak) return null;
+  return (
+    <Badge variant="outline" className={cn('whitespace-nowrap', LEAK_STYLES[leak])}>
+      {LEAK_LABELS[leak]}
+    </Badge>
+  );
+}
+
+/** A rewrite Lawexa proposed waits for an admin. */
+export function ProposalBadge() {
+  return (
+    <Badge variant="outline" className="whitespace-nowrap border-primary/30 bg-primary/10 text-foreground">
+      Rewrite waiting
     </Badge>
   );
 }
@@ -111,6 +139,7 @@ export function TemplatesTable({
             <TableHead>Document type</TableHead>
             <TableHead>Country</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead>Leak check</TableHead>
             <TableHead className="text-right">Blanks</TableHead>
             <TableHead>Uploaded</TableHead>
             <TableHead className="w-[50px]" />
@@ -145,6 +174,12 @@ export function TemplatesTable({
                 {row.status === 'failed' && row.error ? (
                   <p className="mt-1 line-clamp-2 whitespace-normal text-xs text-red-700 dark:text-red-400">{row.error}</p>
                 ) : null}
+              </TableCell>
+              <TableCell>
+                <div className="flex flex-wrap items-center gap-1">
+                  {leakStatusOf(row.leak_status) ? <TemplateLeakBadge status={row.leak_status} /> : <span className="text-muted-foreground">—</span>}
+                  {row.has_proposal ? <ProposalBadge /> : null}
+                </div>
               </TableCell>
               <TableCell className="text-right tabular-nums text-muted-foreground">
                 {row.status === 'processing' ? '—' : blanksLabel(row.blanks_count)}

@@ -13,6 +13,7 @@ import {
   type BatchProgress,
   type UploadBatch,
 } from '@/components/admin/templates/template-model';
+import { proposalRefusal } from '@/components/admin/templates/leak-model';
 import type { AdminTemplateBulkApprovePayload, AdminTemplateListParams, AdminTemplateUpdatePayload } from '@/types/admin-templates';
 
 export const adminTemplateKeys = {
@@ -118,6 +119,24 @@ export function useTemplateAction(uuid: string, action: 'approve' | 'unpublish' 
       toast.success(done);
     },
     onError: (error) => toast.error(extractApiError(error).message || 'That did not go through. Try again.'),
+  });
+}
+
+/** Approve or reject Lawexa's proposed rewrite; the template and the lists are read again either way. */
+export function useTemplateProposal(uuid: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (decision: 'approve' | 'reject') => adminTemplatesApi.proposal(uuid, decision),
+    onSuccess: (_answer, decision) => {
+      refresh(uuid);
+      toast.success(decision === 'approve' ? 'The rewrite is the template now. The old text is kept as a version.' : 'The rewrite is dropped. The text is unchanged.');
+    },
+    onError: (error) => {
+      // 422 proposal_stale or proposal_missing: the review panel says it beside its buttons. Anything else is a toast.
+      const { message, errors } = extractApiError(error);
+      if (proposalRefusal(errors) === null) toast.error(message || 'That did not go through. Try again.');
+      refresh(uuid);
+    },
   });
 }
 

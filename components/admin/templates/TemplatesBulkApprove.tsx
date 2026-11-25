@@ -19,6 +19,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useApproveTemplates } from '@/lib/hooks/useAdminTemplates';
 import type { AdminTemplateListParams } from '@/types/admin-templates';
 import { bulkApproveMessage, bulkApprovePayload, selectedCount, type DraftSelection } from './template-model';
+import { leakHoldLine } from './leak-model';
 
 /**
  * The bar above the Templates list for approving many drafts at once (Arthur,
@@ -53,7 +54,10 @@ export function TemplatesBulkApprove({
       onSettled: () => setApprovedSoFar(null),
       onSuccess: (result) => {
         const message = bulkApproveMessage(result);
-        if (result.skipped.length > 0) toast.warning(message.title, { description: message.detail ?? undefined, duration: 10_000 });
+        // Drafts the leak check flagged, or could not check, wait for an admin (Backend, 25 November 2026).
+        const held = leakHoldLine(result);
+        const description = [message.detail, held].filter(Boolean).join(' ') || undefined;
+        if (result.skipped.length > 0 || held) toast.warning(message.title, { description, duration: 10_000 });
         else toast.success(message.title);
         setConfirming(false);
         onSelectionChange({ kind: 'some', uuids: new Set() });

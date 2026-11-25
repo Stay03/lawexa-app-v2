@@ -34,6 +34,8 @@ export const adminTemplatesApi = {
         practice_area: params.practice_area || undefined,
         document_type: params.document_type || undefined,
         country_id: params.country_id || undefined,
+        leak_status: params.leak_status || undefined,
+        has_proposal: params.has_proposal === undefined ? undefined : params.has_proposal ? 1 : 0,
       },
     });
     return response.data;
@@ -78,6 +80,17 @@ export const adminTemplatesApi = {
 
   unpublish: async (uuid: string): Promise<ApiResponse<AdminTemplateRow>> => {
     const response = await apiClient.post<ApiResponse<AdminTemplateRow>>(path(uuid, 'unpublish'));
+    return response.data;
+  },
+
+  /**
+   * A proposed rewrite (Backend, 25 November 2026). Approve keeps the live
+   * text as a version and makes the proposal the text; reject drops it and
+   * leaves the text as it is. Approve answers 422 when nothing waits, or when
+   * the text was edited after the proposal was made.
+   */
+  proposal: async (uuid: string, decision: 'approve' | 'reject'): Promise<ApiResponse<AdminTemplateDetail | null>> => {
+    const response = await apiClient.post<ApiResponse<AdminTemplateDetail | null>>(path(uuid, `proposal/${decision}`));
     return response.data;
   },
 

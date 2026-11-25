@@ -5,8 +5,12 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { AdminTemplateFacets, AdminTemplateListParams, AdminTemplateStatus } from '@/types/admin-templates';
+import type { AdminTemplateFacets, AdminTemplateLeakFilter, AdminTemplateListParams, AdminTemplateStatus } from '@/types/admin-templates';
 import { STATUS_LABELS, STATUS_ORDER } from './template-model';
+import { LEAK_FILTERS } from './leak-model';
+
+const WAITING = 'waiting';
+const NOT_WAITING = 'not_waiting';
 
 const ALL = '_all';
 
@@ -28,7 +32,15 @@ export function TemplatesFilters({
   onSearchChange: (value: string) => void;
   onParamsChange: (next: Partial<AdminTemplateListParams>) => void;
 }) {
-  const active = Boolean(params.status || params.practice_area || params.document_type || params.country_id || searchValue);
+  const active = Boolean(
+    params.status ||
+      params.practice_area ||
+      params.document_type ||
+      params.country_id ||
+      params.leak_status ||
+      params.has_proposal !== undefined ||
+      searchValue,
+  );
 
   return (
     <div className="flex flex-wrap gap-3">
@@ -111,6 +123,38 @@ export function TemplatesFilters({
         </SelectContent>
       </Select>
 
+      {/* The leak check and Lawexa's proposed rewrites (Backend, 25 November 2026). */}
+      <Select
+        value={params.leak_status ?? ALL}
+        onValueChange={(value) => onParamsChange({ leak_status: value === ALL ? undefined : (value as AdminTemplateLeakFilter), page: 1 })}
+      >
+        <SelectTrigger className="w-[160px]" aria-label="Leak check">
+          <SelectValue placeholder="Leak check" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>Any leak check</SelectItem>
+          {LEAK_FILTERS.map((filter) => (
+            <SelectItem key={filter.value} value={filter.value}>
+              {filter.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <Select
+        value={params.has_proposal === undefined ? ALL : params.has_proposal ? WAITING : NOT_WAITING}
+        onValueChange={(value) => onParamsChange({ has_proposal: value === ALL ? undefined : value === WAITING, page: 1 })}
+      >
+        <SelectTrigger className="w-[170px]" aria-label="Rewrite">
+          <SelectValue placeholder="Rewrite" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>Any rewrite</SelectItem>
+          <SelectItem value={WAITING}>Rewrite waiting</SelectItem>
+          <SelectItem value={NOT_WAITING}>No rewrite</SelectItem>
+        </SelectContent>
+      </Select>
+
       {active ? (
         <Button
           variant="ghost"
@@ -118,7 +162,16 @@ export function TemplatesFilters({
           className="h-9 gap-1"
           onClick={() => {
             onSearchChange('');
-            onParamsChange({ status: undefined, practice_area: undefined, document_type: undefined, country_id: undefined, search: undefined, page: 1 });
+            onParamsChange({
+              status: undefined,
+              practice_area: undefined,
+              document_type: undefined,
+              country_id: undefined,
+              leak_status: undefined,
+              has_proposal: undefined,
+              search: undefined,
+              page: 1,
+            });
           }}
         >
           <X className="size-4" />

@@ -388,9 +388,12 @@ export async function approveInRounds(
   const skipped: AdminTemplateBulkApproveResult['skipped'] = [];
   const seen = new Set<string>();
   let remaining = 0;
+  // The leak hold: each round names the drafts it held, which stay drafts and are held again, so the largest count is the total.
+  let held = 0;
   for (let round = 0; round < BULK_ROUNDS_MAX; round += 1) {
     const result = await send(payload);
     approved += approvedCount(result);
+    held = Math.max(held, result.held_for_leak_review ?? 0);
     // A skipped draft stays a draft, so a later round may name it again: count it once.
     for (const item of result.skipped) {
       if (!seen.has(item.uuid)) {
@@ -402,7 +405,7 @@ export async function approveInRounds(
     onRound(approved);
     if (!('all_drafts' in payload) || !shouldCallAgain(result)) break;
   }
-  return { approved, skipped, remaining };
+  return { approved, skipped, remaining, ...(held > 0 && { held_for_leak_review: held }) };
 }
 
 /** Backend's skip codes, in a few words each (the techlead, 4 November 2026). */
@@ -410,6 +413,8 @@ const SKIP_CODES: Record<string, string> = {
   not_draft: 'no longer a draft',
   missing_name_or_text: 'missing a name or text',
   not_found: 'deleted',
+  // The leak check flagged it, or has not run (Backend, 25 November 2026): an admin looks first.
+  leak_flagged: 'held for a leak review',
 };
 
 /** "12 approved, 3 skipped" and, under it, why: "2 missing a name or text; 1 deleted". A code the app does not know shows Backend's own sentence. */

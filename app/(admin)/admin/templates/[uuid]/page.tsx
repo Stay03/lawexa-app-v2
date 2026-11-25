@@ -13,7 +13,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { TemplateDeleteDialog } from '@/components/admin/templates/TemplateDeleteDialog';
-import { TemplateStatusBadge } from '@/components/admin/templates/TemplatesTable';
+import { TemplateLeakView } from '@/components/admin/templates/TemplateLeakView';
+import { TemplateProposalReview } from '@/components/admin/templates/TemplateProposalReview';
+import { ProposalBadge, TemplateLeakBadge, TemplateStatusBadge } from '@/components/admin/templates/TemplatesTable';
 import {
   approveBlocker,
   blankSegments,
@@ -72,7 +74,14 @@ export default function AdminTemplateReviewPage({ params }: { params: Promise<{ 
   }
   // Keyed on the status, so a retry or a finished reading starts the form from the server's copy. A save
   // keeps the form (its fields then match what was saved), so "Approve, make live" can save and approve in one go.
-  return <TemplateReview key={`${template.data.uuid}:${template.data.status}`} detail={template.data} />;
+  // The proposal is in the key too: approving one replaces the saved text, so the form starts again from it
+  // (a form kept from before would hold the old text as if edited, and Save would put it back).
+  return (
+    <TemplateReview
+      key={`${template.data.uuid}:${template.data.status}:${template.data.proposed?.proposed_at ?? ''}`}
+      detail={template.data}
+    />
+  );
 }
 
 function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
@@ -114,6 +123,8 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.name || detail.source.original_name}</h1>
             <TemplateStatusBadge status={detail.status} />
+            <TemplateLeakBadge status={detail.leak_status} />
+            {detail.proposed ? <ProposalBadge /> : null}
           </div>
           <p className="text-sm text-muted-foreground">
             From {detail.source.original_name}
@@ -158,13 +169,23 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
         </div>
       ) : null}
 
+      {/* Lawexa's proposed rewrite waits for an admin: the live text and the proposal side by side (Backend, 25 November 2026). */}
+      {detail.proposed ? (
+        <TemplateProposalReview uuid={detail.uuid} liveText={detail.text} proposal={detail.proposed} unsavedEdits={changes.text !== undefined} />
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* The text: the blanked template, editable, and what was read from the file. */}
+        {/* The text: the blanked template, editable, its leak check, and what was read from the file. */}
         <Tabs defaultValue="template" className="min-w-0">
           <TabsList>
             <TabsTrigger value="template">Template</TabsTrigger>
+            <TabsTrigger value="leak">Leak check</TabsTrigger>
             <TabsTrigger value="original">Original text</TabsTrigger>
           </TabsList>
+          <TabsContent value="leak">
+            {/* The saved text, as the check read it: unsaved edits are not checked until saved. */}
+            <TemplateLeakView text={detail.text} status={detail.leak_status} report={detail.reading_report} />
+          </TabsContent>
           <TabsContent value="template" className="space-y-2">
             <Label htmlFor="template-text" className="sr-only">
               Template text

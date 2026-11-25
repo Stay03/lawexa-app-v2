@@ -15,7 +15,12 @@ import { NO_SELECTION, canTick, toggleDraft, togglePage, type DraftSelection } f
 import { TemplateUploadDialog } from '@/components/admin/templates/TemplateUploadDialog';
 import { useAdminTemplateFacets, useAdminTemplates, useDownloadTemplateSource, useDraftCount } from '@/lib/hooks/useAdminTemplates';
 import { useDebounce } from '@/lib/hooks/useDebounce';
-import type { AdminTemplateListParams, AdminTemplateRow, AdminTemplateStatus } from '@/types/admin-templates';
+import type { AdminTemplateLeakFilter, AdminTemplateListParams, AdminTemplateRow, AdminTemplateStatus } from '@/types/admin-templates';
+
+/** The leak filter from the address, or none for a value the list does not offer. */
+function leakFilterOf(value: string | null): AdminTemplateLeakFilter | undefined {
+  return value === 'passed' || value === 'flagged' || value === 'unchecked' || value === 'none' ? value : undefined;
+}
 
 /**
  * Templates — the documents Lawexa uses as models when it drafts (Stay's go,
@@ -43,6 +48,8 @@ function AdminTemplatesContent() {
       practice_area: searchParams.get('practice_area') || undefined,
       document_type: searchParams.get('document_type') || undefined,
       country_id: searchParams.get('country_id') ? Number(searchParams.get('country_id')) : undefined,
+      leak_status: leakFilterOf(searchParams.get('leak_status')),
+      has_proposal: searchParams.get('has_proposal') === 'true' ? true : searchParams.get('has_proposal') === 'false' ? false : undefined,
       search: debouncedSearch || undefined,
     }),
     [searchParams, debouncedSearch],
@@ -54,11 +61,22 @@ function AdminTemplatesContent() {
   // Bulk approve: the selection belongs to the filters it was made under, so a
   // change of filters starts a fresh one (a draft ticked under "Property" is not
   // quietly approved after switching to "Corporate").
-  const filterKey = JSON.stringify([params.search, params.status, params.practice_area, params.document_type, params.country_id]);
+  const filterKey = JSON.stringify([
+    params.search,
+    params.status,
+    params.practice_area,
+    params.document_type,
+    params.country_id,
+    params.leak_status,
+    params.has_proposal,
+  ]);
   const [picked, setPicked] = useState<{ key: string; selection: DraftSelection }>({ key: filterKey, selection: NO_SELECTION });
   const selection = picked.key === filterKey ? picked.selection : NO_SELECTION;
   const setSelection = (next: DraftSelection) => setPicked({ key: filterKey, selection: next });
-  const showsDrafts = !params.status || params.status === 'draft';
+  // Bulk approve sends the four older filters only, so under a leak or rewrite
+  // filter its count and what it approves would differ: it waits for those to clear.
+  const leakFiltered = Boolean(params.leak_status) || params.has_proposal !== undefined;
+  const showsDrafts = (!params.status || params.status === 'draft') && !leakFiltered;
   const drafts = useDraftCount(params, showsDrafts);
   const pageDrafts = (list.data?.data ?? []).filter(canTick).map((row) => row.uuid);
   const ticked = (uuid: string) => selection.kind === 'all' || selection.uuids.has(uuid);
@@ -83,7 +101,15 @@ function AdminTemplatesContent() {
     if (debouncedSearch !== current) updateParams({ search: debouncedSearch || undefined, page: 1 });
   }, [debouncedSearch, searchParams, updateParams]);
 
-  const filtered = Boolean(params.status || params.practice_area || params.document_type || params.country_id || params.search);
+  const filtered = Boolean(
+    params.status ||
+      params.practice_area ||
+      params.document_type ||
+      params.country_id ||
+      params.leak_status ||
+      params.has_proposal !== undefined ||
+      params.search,
+  );
 
   return (
     <div className="space-y-6">
