@@ -166,8 +166,34 @@ export function tapSide(x: number, width: number): 'back' | 'next' {
   return width > 0 && x / width < BACK_ZONE ? 'back' : 'next';
 }
 
-/** The stage's scale: the 1080×1920 canvas fitted inside the viewport (letterboxed). */
-export function stageScale(width: number, height: number): number {
-  if (width <= 0 || height <= 0) return 1;
-  return Math.min(width / 1080, height / 1920);
+/** The tallest the stage grows on a very tall window (canvas px), past which it letterboxes again. */
+export const STAGE_MAX_HEIGHT = 2600;
+
+/**
+ * The stage on this screen (Arthur, 26 November 2026, iPhone: "the story isn't
+ * full screen … black border"). A screen taller than 9:16 (every recent
+ * phone) gets the full width and the full height: the canvas stays 1080 wide
+ * and grows taller, so the slides fill the screen with no bands. A wider
+ * screen (a computer, a tablet) keeps the 1080×1920 canvas fitted inside it.
+ */
+export function stageFit(width: number, height: number): { scale: number; height: number } {
+  if (width <= 0 || height <= 0) return { scale: 1, height: 1920 };
+  if (height / width >= 1920 / 1080) {
+    const scale = width / 1080;
+    return { scale, height: Math.min(STAGE_MAX_HEIGHT, Math.round(height / scale)) };
+  }
+  return { scale: height / 1920, height: 1920 };
+}
+
+/**
+ * The font size that fits a line of `chars` characters into `room` px, given
+ * its width at 100 px (`widthAt100`, measured in its font) and its fixed
+ * letter-spacing; never above `max`, the kit's size. Kept a hair under the
+ * room so a rounding never cuts the last glyph.
+ */
+export function fitFontSize(widthAt100: number, letterSpacing: number, chars: number, room: number, max: number): number {
+  if (widthAt100 <= 0 || room <= 0) return max;
+  const spacing = letterSpacing * Math.max(0, chars - 1);
+  const size = ((room * 0.97 - spacing) / widthAt100) * 100;
+  return Math.max(1, Math.min(max, Math.floor(size)));
 }

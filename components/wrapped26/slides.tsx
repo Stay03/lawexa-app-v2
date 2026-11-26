@@ -3,8 +3,9 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import type { Wrapped26Character } from '@/lib/wrapped26/characters';
-import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion } from '@/lib/wrapped26/motion';
+import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion, formatCount } from '@/lib/wrapped26/motion';
 import type { Wrapped26Record } from '@/lib/wrapped26/types';
+import { Fit } from './Fit';
 
 /**
  * Wrapped 2026's story slides, 00 to 09d (the kit's screens/01-story-flow and
@@ -142,13 +143,13 @@ export function ColdOpenSlide(props: SlideProps) {
             <div data-a="date" className="w26-label" style={{ marginBottom: 32 }}>
               {open.date}
             </div>
-            <div className="w26-d" style={{ fontSize: 300, whiteSpace: 'nowrap', perspective: 800 }} aria-label={`${open.time} ${open.ampm ?? ''}`}>
+            <Fit text={open.time ?? ''} max={300} className="w26-d" style={{ whiteSpace: 'nowrap', perspective: 800 }} aria-label={`${open.time} ${open.ampm ?? ''}`}>
               {[...(open.time ?? '')].map((c, i) => (
                 <span key={i} data-a="digit" style={{ display: 'inline-block' }} aria-hidden>
                   {c}
                 </span>
               ))}
-            </div>
+            </Fit>
             {open.ampm ? (
               <div data-a="ampm" className="w26-d" style={{ fontSize: 160, color: 'var(--w26-coral)' }} aria-hidden>
                 {open.ampm}
@@ -250,9 +251,9 @@ export function RevealSlide(props: SlideProps & { chosen: number | null }) {
             <i data-a="strike" style={{ position: 'absolute', left: -4, right: -4, top: '52%', height: 4, background: 'var(--w26-coral)', transformOrigin: 'left' }} />
           </span>
         </div>
-        <div data-a="n" className="w26-d" style={{ fontSize: 400, color: 'var(--w26-lilac)' }} aria-label={String(guess.actual)}>
+        <Fit text={formatCount(guess.actual)} max={400} data-a="n" className="w26-d" style={{ color: 'var(--w26-lilac)', whiteSpace: 'nowrap' }} aria-label={String(guess.actual)}>
           0
-        </div>
+        </Fit>
         <p data-a="line" className="w26-body" style={{ marginTop: 56, maxWidth: 860, fontSize: 56 }}>
           {guess.revealLine}
         </p>
@@ -288,9 +289,9 @@ export function PhysicalSlide(props: SlideProps) {
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <Content style={{ flexDirection: 'row', gap: 56, alignItems: 'flex-end', paddingBottom: 40 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-          <div data-a="n" className="w26-d" style={{ fontSize: 180 }} aria-label={String(physical.pages)}>
+          <Fit text={formatCount(physical.pages)} max={180} data-a="n" className="w26-d" style={{ whiteSpace: 'nowrap' }} aria-label={String(physical.pages)}>
             0
-          </div>
+          </Fit>
           <p data-a="line" className="w26-body" style={{ marginTop: 40, fontSize: 48 }}>
             {physical.line}
           </p>
@@ -390,9 +391,9 @@ export function ObsessionSlide(props: SlideProps) {
       <Content style={{ justifyContent: topic ? 'flex-end' : 'center' }}>
         {topic ? (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 24 }}>
-            <div data-a="n" className="w26-d" style={{ fontSize: 280, color: 'var(--w26-coral)' }} aria-label={`${topic}, ${obsession.count} times`}>
+            <Fit text={formatCount(obsession.count)} max={280} reserve={260} data-a="n" className="w26-d" style={{ color: 'var(--w26-coral)', whiteSpace: 'nowrap' }} aria-label={`${topic}, ${obsession.count} times`}>
               0
-            </div>
+            </Fit>
             <div data-a="times" className="w26-d7" style={{ fontSize: 60 }} aria-hidden>
               times
             </div>
@@ -495,9 +496,9 @@ export function GlowUpSlide(props: SlideProps) {
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <Content style={{ justifyContent: 'space-between' }}>
         <div data-a="from">
-          <div className="w26-d" style={{ fontSize: 200 }}>
+          <Fit text={String(glow.january)} max={200} className="w26-d" style={{ whiteSpace: 'nowrap' }}>
             {glow.january}
-          </div>
+          </Fit>
           <p className="w26-body" style={{ fontSize: 44, marginTop: 16, maxWidth: 760 }}>
             {glow.line}
           </p>
@@ -526,14 +527,16 @@ export function GlowUpSlide(props: SlideProps) {
         </svg>
         <div>
           {glow.december !== null ? (
-            <div
+            <Fit
+              text={formatCount(glow.december)}
+              max={240}
               data-a="n"
               className="w26-d"
-              style={{ fontSize: 240, display: 'inline-block', background: 'var(--w26-lime)', color: 'var(--w26-ink)', padding: '24px 32px 8px', border: '4px solid var(--w26-ink)' }}
+              style={{ display: 'inline-block', whiteSpace: 'nowrap', background: 'var(--w26-lime)', color: 'var(--w26-ink)', padding: '24px 32px 8px', border: '4px solid var(--w26-ink)' }}
               aria-label={String(glow.december)}
             >
               0
-            </div>
+            </Fit>
           ) : null}
           {glow.endLine ? (
             <p data-a="end" className="w26-body" style={{ marginTop: 24 }}>
@@ -573,9 +576,9 @@ export function PeersSlide(props: SlideProps) {
         <div className="w26-eyebrow" style={{ color: 'var(--muted)' }}>
           Among {peers.group}
         </div>
-        <div className="w26-d" style={{ fontSize: 260 }} aria-label={`Top ${peers.percentile}%`}>
+        <Fit text="Top 100%" max={260} className="w26-d" style={{ whiteSpace: 'nowrap' }} aria-label={`Top ${peers.percentile}%`}>
           Top <span data-a="n">100</span>%
-        </div>
+        </Fit>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 18, width: 640 }} aria-hidden>
           {Array.from({ length: 100 }, (_, i) => (
             <div key={i} data-a="dot" className="w26-dot" />
