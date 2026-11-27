@@ -116,6 +116,12 @@ export class RecorderController {
   private pausedTotal = 0;
   private pausedAt = 0;
   private lastReconnect = 0;
+  /**
+   * The screen went away (another page, another chat). Set by dispose, cleared
+   * by ask: a recording started after it is a new one. A recording that was
+   * live then is finished as Stop finishes it, with no card left to update.
+   */
+  private disposed = false;
 
   constructor(target: RecordingTargetInput) {
     this.target = target;
@@ -137,6 +143,7 @@ export class RecorderController {
   // ── What the person does ───────────────────────────────────────────────
   /** The microphone was tapped: the consent screen. */
   ask = () => {
+    this.disposed = false;
     if (this.state.phase === 'idle' || this.state.phase === 'problem') this.set({ ...IDLE, phase: 'consent' });
   };
 
@@ -158,6 +165,8 @@ export class RecorderController {
     } catch (error) {
       return this.fail(micProblem(error));
     }
+    // Left while the browser asked for the microphone: nothing was recorded, let it go.
+    if (this.disposed) return this.releaseMedia();
 
     let live: RecordingLiveConfig;
     try {
@@ -171,6 +180,8 @@ export class RecorderController {
       const reason = (errors as { reason?: unknown } | null)?.reason;
       return this.fail(status === 403 && reason === 'no_access' ? 'no_access' : 'server', message);
     }
+    // Left while the server made the recording: it holds no audio, and the server closes it.
+    if (this.disposed) return this.releaseMedia();
 
     const uuid = this.state.recordingUuid as string;
     this.queue = new PieceQueue(
@@ -196,6 +207,8 @@ export class RecorderController {
     void this.holdScreen();
     window.addEventListener('beforeunload', this.warnBeforeLeaving);
     this.set({ phase: 'live', elapsed: 0 });
+    // Left while the live text was connecting: finish what was recorded, as on any leave.
+    if (this.disposed) void this.stop();
   };
 
   pause = () => {
@@ -236,7 +249,8 @@ export class RecorderController {
         });
         window.removeEventListener('beforeunload', this.warnBeforeLeaving);
         this.set({ phase: 'finalising', stage: answer.data?.stage ?? 'uploading' });
-        this.pollStage(uuid);
+        // The recording's card arrives in the chat by itself; only a screen still here follows the stage.
+        if (!this.disposed) this.pollStage(uuid);
         return;
       } catch (error) {
         const { status, errors } = extractApiError(error);
@@ -271,13 +285,28 @@ export class RecorderController {
     this.set(IDLE);
   };
 
-  /** The screen is going away for good. */
+  /**
+   * The screen is going away: another page, or another chat in the same box.
+   * A live recording is finished as Stop finishes it, so its last piece goes
+   * up, the server makes its transcript and summary, and its card is posted.
+   * It used to be abandoned here: the pieces still on the device were dropped
+   * and the server never heard Stop (Arthur, 27 November 2026: a 7-minute
+   * meeting kept only what was uploaded before he changed page). The page
+   * itself stays open, so the uploads finish; closing the tab still asks first.
+   */
   dispose = () => {
+    this.disposed = true;
+    this.stopPolling();
+    if (this.state.phase === 'live') {
+      void this.stop();
+      return;
+    }
+    // Already stopping: stop() is finishing it and will not follow the stage now.
+    if (this.state.phase === 'stopping') return;
     this.live?.close();
     this.queue?.abandon();
     void this.stopRecorder();
     this.releaseMedia();
-    this.stopPolling();
     if (typeof window !== 'undefined') window.removeEventListener('beforeunload', this.warnBeforeLeaving);
   };
 
