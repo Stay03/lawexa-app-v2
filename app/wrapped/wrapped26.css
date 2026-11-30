@@ -130,6 +130,17 @@
   color: var(--fg);
 }
 
+/* The line over a card that says what its number is (CardHeading in slides.tsx). */
+.w26-heading {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  top: 240px;
+  color: var(--muted);
+  letter-spacing: 6px;
+  line-height: 1.3;
+}
+
 .w26-content {
   position: absolute;
   left: 96px;

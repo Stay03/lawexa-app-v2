@@ -111,8 +111,15 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
     const el = stage.current;
     if (!el) return;
     for (const animation of el.getAnimations({ subtree: true })) {
-      if (state.paused) animation.pause();
-      else if (animation.playState === 'paused') animation.play();
+      if (state.paused) {
+        animation.pause();
+        continue;
+      }
+      // A slide still coming in holds its entrance on its first frame until it arrives (SlideMotion, held).
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      const slide = target?.closest('[data-slide]');
+      if (slide && slide !== target && !slide.hasAttribute('data-settled')) continue;
+      if (animation.playState === 'paused') animation.play();
     }
   }, [state.paused]);
 
@@ -315,12 +322,12 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
         onContextMenu={(event) => event.preventDefault()}
       >
         {outgoing && state.moving ? (
-          <div ref={outgoingRef} key={`out-${outgoing}`} className={`w26-slide w26-${WRAPPED26_SLIDES[outgoing].theme[record.track]}`} aria-hidden>
+          <div ref={outgoingRef} key={outgoing} className={`w26-slide w26-${WRAPPED26_SLIDES[outgoing].theme[record.track]}`} aria-hidden>
             {renderSlide(outgoing, false)}
           </div>
         ) : null}
         {current ? (
-          <div ref={incomingRef} key={`in-${current}`} className={`w26-slide w26-${ground}`} style={{ zIndex: 1 }} data-slide={current} data-settled={state.moving ? undefined : 'true'}>
+          <div ref={incomingRef} key={current} className={`w26-slide w26-${ground}`} style={{ zIndex: 1 }} data-slide={current} data-settled={state.moving ? undefined : 'true'}>
             {renderSlide(current, !state.moving)}
           </div>
         ) : null}
