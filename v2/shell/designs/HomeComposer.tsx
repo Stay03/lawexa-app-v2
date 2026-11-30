@@ -2,6 +2,7 @@
 
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
+import { useMoveFirstTo } from '@/v2/shell/move-first';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import {
@@ -273,6 +274,7 @@ export function HomeComposer({
   mentionOptions = null,
 }: HomeComposerProps) {
   const router = useRouter();
+  const moveFirstTo = useMoveFirstTo();
   const boxRef = useRef<HTMLDivElement>(null);
   const mentionPicker = useMentionPicker({
     options: mentionOptions,
@@ -542,8 +544,12 @@ export function HomeComposer({
         });
       }
       // Private chats too: startConversation marked them in memory, so no
-      // reload, and the chat joins its first answer's stream at once.
-      router.push(target);
+      // reload, and the chat joins its first answer's stream at once. The move
+      // goes first, as a tap on a chat does: the chat's frame, with this
+      // question in it, paints now, over this page (move-first.tsx). No read
+      // ahead: the chat was just made, and the handoff draws its first turn
+      // (a cached record would draw the question a second time).
+      moveFirstTo(target, 'conversation', { readAhead: false });
       // Keep `isSubmitting` true through navigation so the button never re-arms for
       // a double-submit before the home unmounts.
     } catch (err) {

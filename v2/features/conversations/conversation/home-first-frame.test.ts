@@ -64,6 +64,27 @@ test('the pieces are wired: the home box keeps its words, the loading screen dra
   assert.match(home, /onSent\?\.\(\);/);
   assert.doesNotMatch(home, /\/\/ attachment chips\. We are navigating away[\s\S]*onValueChange\(''\);/);
   assert.match(read('v2', 'shell', 'designs', 'HomeFrame.tsx'), /onSent=\{clearSaved\}/);
-  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ConversationFrame>\s*<HandedQuestionOrSkeleton \/>\s*<\/ConversationFrame>/);
+  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ConversationFrame>\s*<RouteHandedQuestion \/>\s*<\/ConversationFrame>/);
   assert.match(read('v2', 'features', 'conversations', 'conversation', 'useConversationController.ts'), /initialHandoff: handoffSeed,/);
+});
+
+test('the home send moves first, with no read-ahead, and the move’s frame draws the question', () => {
+  const root = process.cwd();
+  const read = (...parts: string[]) => readFileSync(join(root, ...parts), 'utf8');
+  const home = read('v2', 'shell', 'designs', 'HomeComposer.tsx');
+  assert.match(home, /moveFirstTo\(target, 'conversation', \{ readAhead: false \}\);/);
+  assert.doesNotMatch(home, /router\.push\(target\);/);
+  const move = read('v2', 'shell', 'move-first.tsx');
+  assert.match(move, /if \(options\?\.readAhead !== false\) readAhead\(href, kind, header\?\.confidential\);/);
+  assert.match(move, /<HandedQuestionOrSkeleton conversationId=\{conversationId\} \/>/);
+});
+
+test('the handed bubble is the chat’s own question bubble, and cuts a long question where the chat does', async () => {
+  const handed = readFileSync(join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', 'HandedQuestion.tsx'), 'utf8');
+  const HANDED_BUBBLE = /export const HANDED_BUBBLE = '([^']*)';/.exec(handed)?.[1];
+  const row = readFileSync(join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', 'rows', 'UserMessageRow.tsx'), 'utf8');
+  assert.match(row, /plain: cn\('bg-muted', COLOUR_EASE\)/);
+  assert.ok(row.includes("'text-foreground rounded-3xl px-5 py-2.5 whitespace-pre-wrap break-words'"));
+  assert.equal(HANDED_BUBBLE, 'bg-muted text-foreground rounded-3xl px-5 py-2.5 whitespace-pre-wrap break-words');
+  assert.match(row, /const USER_MESSAGE_TRUNCATE_LENGTH = 1000;/);
 });

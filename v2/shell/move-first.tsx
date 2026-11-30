@@ -19,6 +19,7 @@ import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CaseFallbackFor, slugOf } from '@/v2/features/cases/detail/CaseFallback';
 import { RouteSkeletonMark } from '@/v2/features/conversations/conversation/route-skeleton-mark';
+import { HandedQuestionOrSkeleton } from '@/v2/features/conversations/conversation/HandedQuestion';
 import { ConversationFrame } from '@/v2/features/conversations/conversation/skeletons';
 import { conversationIdOf, warmConversation } from '@/v2/features/conversations/warm';
 import { useV2Session } from '@/v2/runtime/session-context';
@@ -85,11 +86,15 @@ function PageFrame() {
  * region under the bar was page colour for 150-200 ms after the layer went
  * (film, 9 October 2026). The mark is the one loading.tsx renders.
  */
-function ConversationMoveFrame() {
+function ConversationMoveFrame({ href }: { href: string }) {
+  const conversationId = conversationIdOf(href);
   return (
     <>
       <RouteSkeletonMark />
-      <ConversationFrame />
+      <ConversationFrame>
+        {/* A first message from the homepage: its question, not grey bars (HandedQuestion). */}
+        {conversationId ? <HandedQuestionOrSkeleton conversationId={conversationId} /> : undefined}
+      </ConversationFrame>
     </>
   );
 }
@@ -136,7 +141,14 @@ type Navigate = (
   header?: HeaderContext,
   headerOwner?: string,
   onMove?: () => void,
+  options?: MoveFirstOptions,
 ) => void;
+
+/** `readAhead: false`: the tap does not read the chat's transcript ahead (a chat
+ *  that has just been made, whose first turn the handoff draws). */
+export interface MoveFirstOptions {
+  readAhead?: boolean;
+}
 
 /**
  * A SHEET A TAP CAME FROM IS CUT, NOT CLOSED, IN THE TAP. A chat tapped in the
@@ -277,6 +289,22 @@ function dropLeftoverMarker(): void {
   window.history.replaceState(rest, '', window.location.href);
 }
 
+/**
+ * Move first from code, for a move a send starts rather than a link (the
+ * homepage's first message, Lucy's check, 28 November 2026: blank, then grey
+ * bars, then the question). The same layer as a tap: the destination's frame
+ * paints now, the navigation starts after the paint. Outside the provider it
+ * falls back to a plain push.
+ */
+export function useMoveFirstTo(): (href: string, kind: MoveFirstKind, options?: MoveFirstOptions) => void {
+  const navigate = useContext(MoveFirstContext);
+  const router = useRouter();
+  return (href, kind, options) => {
+    if (navigate) navigate(href, kind, undefined, undefined, undefined, undefined, options);
+    else router.push(href);
+  };
+}
+
 export function MoveFirstProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [pending, setPending] = useState<PendingMove | null>(null);
@@ -402,7 +430,7 @@ export function MoveFirstProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', listener);
   }, []);
 
-  const navigate: Navigate = (href, kind, title, header, headerOwner, onMove) => {
+  const navigate: Navigate = (href, kind, title, header, headerOwner, onMove, options) => {
     const region = document.getElementById(V2_SHELL_CONTENT_ID);
     if (!region) {
       onMove?.();
@@ -423,7 +451,7 @@ export function MoveFirstProvider({ children }: { children: ReactNode }) {
     pushPendingEntry(href, kind);
     // After the entry is pushed: a 401 on this read then sees the chat's URL and
     // does not redirect the list to /login (lib/api/client.ts).
-    readAhead(href, kind, header?.confidential);
+    if (options?.readAhead !== false) readAhead(href, kind, header?.confidential);
     navigateAfterPaint(
       href,
       tap,

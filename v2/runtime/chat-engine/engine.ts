@@ -1439,7 +1439,10 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       // Born holding this question (`initialHandoff`): attach to that row, never draw a second.
       const seeded = handedAtBirth !== null && initialMessage === handedAtBirth.content
         ? state.messages.find((m) => m.id === handedAtBirth?.id)
-        : undefined;
+        : // Or already on screen from the server's own record (a cached copy beat the handoff): that row.
+          typeof initialMessageId === 'number'
+          ? state.messages.find((m) => m.id === `${SERVER_ROW_PREFIX}${initialMessageId}`)
+          : undefined;
       handedAtBirth = null;
       const handed = seeded ?? addUserMessage(initialMessage, initialAttachments, undefined, initialRedaction);
       // The home composer's message is saved already (its start response gave

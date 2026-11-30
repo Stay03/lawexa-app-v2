@@ -1,5 +1,5 @@
 import { ConversationFrame } from '@/v2/features/conversations/conversation/skeletons';
-import { HandedQuestionOrSkeleton } from '@/v2/features/conversations/conversation/HandedQuestion';
+import { RouteHandedQuestion } from '@/v2/features/conversations/conversation/HandedQuestion';
 import { RouteSkeletonMark } from '@/v2/features/conversations/conversation/route-skeleton-mark';
 
 /**
@@ -44,7 +44,7 @@ export default function Loading() {
       </span>
       {/* A first message from the homepage shows its question here, not grey bars (HandedQuestion). */}
       <ConversationFrame>
-        <HandedQuestionOrSkeleton />
+        <RouteHandedQuestion />
       </ConversationFrame>
     </div>
   );
