@@ -149,6 +149,9 @@ export type NoteNode =
       /** A `p` the draft marked `data-hang="1"`: a numbered clause, drawn with
        *  a hanging indent (legal-text rules R3, 384c). */
       hang?: true;
+      /** A `p`'s sub-clause level from `data-indent`, 1 to 4 (template
+       *  indents, thread 2b658111). */
+      indent?: 1 | 2 | 3 | 4;
       children: NoteNode[];
     }
   /** A table cell. A span is there only when it is more than one. */
@@ -730,6 +733,7 @@ function pushConverted(
     const align = ALIGNABLE.has(rendered) ? textAlign(element) : undefined;
     const signature = rendered === 'table' && isSignatureTable(element);
     const hang = rendered === 'p' && isHangingClause(element);
+    const indent = rendered === 'p' ? noteIndent(element) : null;
     out.push({
       kind: 'element',
       key: keys.take(),
@@ -737,6 +741,7 @@ function pushConverted(
       ...(align && { align }),
       ...(signature && { signature: true as const }),
       ...(hang && { hang: true as const }),
+      ...(indent && { indent }),
       children,
     });
     return;
@@ -784,6 +789,16 @@ export function isSignatureTable(element: Pick<Element, 'getAttribute'>): boolea
  */
 export function isHangingClause(element: Pick<Element, 'getAttribute'>): boolean {
   return element.getAttribute('data-hang') === '1';
+}
+
+/**
+ * A paragraph's sub-clause level: `data-indent` "1" to "4" (template indents,
+ * thread 2b658111; the server's sanitizer keeps the same four). Anything else
+ * is no level.
+ */
+export function noteIndent(element: Pick<Element, 'getAttribute'>): 1 | 2 | 3 | 4 | null {
+  const value = element.getAttribute('data-indent');
+  return value === '1' || value === '2' || value === '3' || value === '4' ? (Number(value) as 1 | 2 | 3 | 4) : null;
 }
 
 /** The tags that hold only other table parts, never text of their own. */
