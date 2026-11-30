@@ -58,6 +58,12 @@ export interface DictationHandlers {
   onSend: (result: DictationResult) => void;
   /** Listening did not start: the sentence to show. */
   onProblem: (kind: StartProblem, serverMessage: string | null) => void;
+  /**
+   * The box went away while listening (the person left the page, or closed or
+   * reloaded the tab): the words heard so far, for the box to keep as its draft.
+   * Called only when there are words.
+   */
+  onLeave?: (words: string) => void;
 }
 
 const IDLE: DictationState = {
@@ -239,14 +245,20 @@ export class DictationController {
     this.set(IDLE);
   };
 
-  /** The box is going away: the microphone closes and the words go. */
+  /**
+   * The box is going away: the microphone closes, nothing is sent, and the
+   * words heard so far go to the box's draft (card 0783301b: a page change
+   * dropped them). A spoken "send" still waiting for its Undo is not sent.
+   */
   dispose = () => {
     if (this.state.phase === 'idle') return;
+    const words = joinPartial(this.state.text, this.state.partial);
     this.clearCountdown();
     this.live?.close();
     void this.stopRecorder();
     this.releaseMedia();
     this.set(IDLE);
+    if (hasWords(words)) this.handlers?.onLeave?.(words);
   };
 
   // ── Inside ─────────────────────────────────────────────────────────────
