@@ -7,8 +7,10 @@ import {
   cardNumber,
   initialStory,
   segmentFill,
+  fitFontSize,
   slidesToPlay,
-  stageScale,
+  stageFit,
+  STAGE_MAX_HEIGHT,
   storyReducer,
   tapSide,
   type Wrapped26StoryState,
@@ -116,11 +118,48 @@ test('the wheel holds 14 for each track: students get Elle Woods, lawyers Tega C
   assert.equal(characterFor('lawyers', 'Donna Paulsen')?.accent, 'lilac');
 });
 
-test('taps on the left 30% go back, and the stage fits the 1080×1920 canvas inside the screen', () => {
+test('taps on the left 30% go back; a computer fits the 1080×1920 canvas, a tall phone fills its screen', () => {
   assert.equal(tapSide(100, 1000), 'back');
   assert.equal(tapSide(300, 1000), 'next');
-  assert.equal(stageScale(390, 844), 390 / 1080);
-  assert.equal(stageScale(1440, 900), 900 / 1920);
+  // A computer (wider than 9:16): the 1080×1920 canvas inside the screen, as before.
+  assert.deepEqual(stageFit(1440, 900), { scale: 900 / 1920, height: 1920 });
+  // Exactly 9:16: no change.
+  assert.deepEqual(stageFit(1080, 1920), { scale: 1, height: 1920 });
+  // A tall phone (Arthur's iPhone, 26 November 2026): the full width, and the canvas grows to the full height.
+  assert.deepEqual(stageFit(390, 844), { scale: 390 / 1080, height: Math.round(844 / (390 / 1080)) });
+  assert.deepEqual(stageFit(430, 932), { scale: 430 / 1080, height: Math.round(932 / (430 / 1080)) });
+  // A strangely tall window stops growing and letterboxes again.
+  assert.equal(stageFit(300, 2000).height, STAGE_MAX_HEIGHT);
+  assert.deepEqual(stageFit(0, 844), { scale: 1, height: 1920 });
+});
+
+test('a hero number is drawn at its kit size, and smaller only when it would run off its card', () => {
+  // "1,118" in the display font at 100 px is about 290 px wide; the reveal card's column is 888 px.
+  assert.equal(fitFontSize(290, -3, 5, 888, 400), Math.floor(((888 * 0.97 + 12) / 290) * 100));
+  assert.ok(fitFontSize(290, -3, 5, 888, 400) < 400);
+  // A short number keeps the kit's size.
+  assert.equal(fitFontSize(120, -3, 2, 888, 400), 400);
+  // Six digits fit too, smaller still.
+  assert.ok(fitFontSize(430, -3, 7, 888, 400) < fitFontSize(290, -3, 5, 888, 400));
+  // Nothing measured: the kit's size.
+  assert.equal(fitFontSize(0, -3, 5, 888, 400), 400);
+});
+
+test('every hero number on the slides is fitted to its card', () => {
+  const slides = readFileSync(join(process.cwd(), 'components', 'wrapped26', 'slides.tsx'), 'utf8');
+  for (const [text, max] of [
+    ["open.time ?? ''", 300],
+    ['formatCount(guess.actual)', 400],
+    ['formatCount(physical.pages)', 180],
+    ['formatCount(obsession.count)', 280],
+    ['String(glow.january)', 200],
+    ['formatCount(glow.december)', 240],
+  ] as const) {
+    assert.ok(slides.includes(`text={${text}}`) && slides.includes(`max={${max}}`), `${text} ${max}`);
+  }
+  assert.match(slides, /<Fit text="Top 100%" max=\{260\}/);
+  // No display number at the kit's large sizes is left unfitted.
+  assert.doesNotMatch(slides, /className="w26-d" style=\{\{ fontSize: (2[0-9]{2}|3[0-9]{2}|4[0-9]{2})/);
 });
 
 // ── Share cards, links and view counts ────────────────────────────────────

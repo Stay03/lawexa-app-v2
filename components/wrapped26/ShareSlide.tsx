@@ -9,7 +9,7 @@ import { EASE_BACK, EASE_IN_OUT, RISE, SlideMotion } from '@/lib/wrapped26/motio
 import type { Wrapped26CardFormat, Wrapped26Platform } from '@/lib/wrapped26/progress';
 import { FORMAT_FOR, cardContent, drawWrapped26Card, previewCardScale, type CardFonts } from '@/lib/wrapped26/share-card';
 import { wrapped26Link } from '@/lib/wrapped26/share-link';
-import { Avatar, accentVar, type SlideProps } from './slides';
+import { Avatar, accentVar, useEnter, type SlideProps } from './slides';
 
 /**
  * Slide 10, the forecast and the share (the kit's 10-forecast-and-share.png,
@@ -60,7 +60,8 @@ export function ShareSlide({
   fonts,
   onShared,
 }: SlideProps & { fonts: CardFonts; onShared: (platform: Wrapped26Platform, format: Wrapped26CardFormat) => void }) {
-  const root = useRef<HTMLDivElement>(null);
+  // Its entrance is built held, before its first paint, like every slide's (useEnter).
+  const root = useEnter<HTMLDivElement>(enterShare, { active, reduced, record });
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   // The card shrinks to the space left between the forecast and the buttons (previewCardScale).
@@ -74,14 +75,6 @@ export function ShareSlide({
     return () => observer.disconnect();
   }, []);
   const accent = accentVar(character);
-
-  useEffect(() => {
-    const el = root.current;
-    if (!active || !el) return;
-    const m = new SlideMotion(reduced);
-    enterShare(el, m);
-    return () => m.stop();
-  }, [active, reduced]);
 
   /** The card for `format`, drawn now with the loaded fonts and the person's photo. */
   const makeCard = async (format: Wrapped26CardFormat): Promise<File | null> => {
