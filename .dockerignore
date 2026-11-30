@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+node_modules
+.next
+.env
+.env.*
+!.env.example
+docs
+*.stackdump
+tsconfig.tsbuildinfo
