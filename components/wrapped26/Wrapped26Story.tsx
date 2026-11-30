@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { Pause, Play, X } from 'lucide-react';
 
 import { wrappedApi } from '@/lib/api/wrapped';
+import { wrapped26Role } from '@/lib/wrapped26/headings';
 import { characterFor } from '@/lib/wrapped26/characters';
 import { EASE_IN_OUT, EASE_OUT, MOTION } from '@/lib/wrapped26/motion';
 import { createWrapped26Tracker } from '@/lib/wrapped26/progress';
@@ -307,7 +308,7 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
 
   const fill = segmentFill(slides, state.index, state.elapsed);
   const chromeShown = spec !== null && spec.step !== 0;
-  const student = record.track === 'undergraduates';
+  const role = wrapped26Role(record);
 
   return (
     <div ref={dialog} tabIndex={-1} className="w26" data-ground={ground} role="dialog" aria-modal="true" aria-label="Your Lawexa Wrapped 2026">
@@ -342,9 +343,11 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
           <div className="w26-top">
             <span className="w26-eyebrow">Lawexa Wrapped 2026</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="w26-tag" style={{ background: student ? 'var(--w26-gold)' : 'var(--w26-lilac)' }}>
-                {student ? 'Student' : 'Counsel'}
-              </span>
+              {role ? (
+                <span className="w26-tag" style={{ background: role === 'student' ? 'var(--w26-gold)' : 'var(--w26-lilac)' }}>
+                  {role === 'student' ? 'Student' : 'Counsel'}
+                </span>
+              ) : null}
               <button
                 type="button"
                 onPointerDown={(event) => event.stopPropagation()}

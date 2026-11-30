@@ -6,7 +6,7 @@ import type { Wrapped26Character } from '@/lib/wrapped26/characters';
 import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion, formatCount } from '@/lib/wrapped26/motion';
 import type { Wrapped26Record } from '@/lib/wrapped26/types';
 import { Fit } from './Fit';
-import { wrapped26Heading } from '@/lib/wrapped26/headings';
+import { wrapped26Heading, wrapped26Role } from '@/lib/wrapped26/headings';
 
 /**
  * Wrapped 2026's story slides, 00 to 09d (the kit's screens/01-story-flow and
@@ -114,6 +114,7 @@ const enterIntro: Enter = (root, m) => {
 export function IntroSlide(props: SlideProps & { onStart: () => void }) {
   const { record, onStart } = props;
   const ref = useEnter<HTMLDivElement>(enterIntro, props);
+  const role = wrapped26Role(record);
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <Content style={{ justifyContent: 'center', gap: 64 }}>
@@ -123,12 +124,14 @@ export function IntroSlide(props: SlideProps & { onStart: () => void }) {
         <p data-a="sub" className="w26-body">
           Hi {record.user.firstName}. We looked back at your year on Lawexa so you don’t have to.
         </p>
-        <div data-a="track" style={{ border: '4px solid var(--line)', borderRadius: 8, padding: 40 }}>
-          <div className="w26-label">You’re here as</div>
-          <div className="w26-d7" style={{ fontSize: 56, marginTop: 8 }}>
-            {record.track === 'undergraduates' ? 'a student' : 'a lawyer'}
+        {role ? (
+          <div data-a="track" style={{ border: '4px solid var(--line)', borderRadius: 8, padding: 40 }}>
+            <div className="w26-label">You’re here as</div>
+            <div className="w26-d7" style={{ fontSize: 56, marginTop: 8 }}>
+              {role === 'student' ? 'a student' : 'a lawyer'}
+            </div>
           </div>
-        </div>
+        ) : null}
         <div data-a="go">
           <div data-a="go-pulse">
             <button

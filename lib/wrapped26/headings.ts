@@ -21,6 +21,21 @@ export const WRAPPED26_HEADINGS = {
   peers: (group: string) => `Your activity among ${group}`,
 } as const;
 
+/**
+ * What the person is shown as: the chip on every card and "You're here as …"
+ * on the intro. Stay, 30 November 2026: his Wrapped called him a lawyer, and
+ * he isn't one. A student stays a student. On the lawyers' track only a
+ * lawyer profile (roleLabel "lawyer") is called counsel; anyone else on that
+ * track is called nothing. A record built before roleLabel existed keeps
+ * today's labels from its track.
+ */
+export function wrapped26Role(record: Wrapped26Record): 'student' | 'lawyer' | null {
+  if (record.track === 'undergraduates') return 'student';
+  const label = record.user.roleLabel;
+  if (label === undefined) return 'lawyer';
+  return label === 'lawyer' ? 'lawyer' : null;
+}
+
 /** The cards that carry a heading. */
 export type Wrapped26HeadedCard = '01' | '02b' | '03' | '05' | '06' | '07' | '08';
 

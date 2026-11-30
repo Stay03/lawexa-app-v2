@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { WRAPPED26_HEADINGS, wrapped26Heading } from '@/lib/wrapped26/headings';
+import { WRAPPED26_HEADINGS, wrapped26Heading, wrapped26Role } from '@/lib/wrapped26/headings';
 import { FADE, SlideMotion } from '@/lib/wrapped26/motion';
 import type { Wrapped26Record } from '@/lib/wrapped26/types';
 
@@ -110,4 +110,19 @@ test('the story builds each entrance before paint and keys each slide by its id'
   assert.match(share, /useEnter<HTMLDivElement>\(enterShare, \{ active, reduced, record \}\)/);
   const wheel = readFileSync(join(process.cwd(), 'components', 'wrapped26', 'WheelSlide.tsx'), 'utf8');
   assert.match(wheel, /new SlideMotion\(reduced, true\)/);
+});
+
+test('the chip and "You\u2019re here as" call a person a lawyer only when their profile says so', () => {
+  const user = { firstName: 'TEST', avatarUrl: null };
+  const on = (track: 'lawyers' | 'undergraduates', roleLabel?: 'lawyer' | null) =>
+    wrapped26Role(record({ track, user: roleLabel === undefined ? user : { ...user, roleLabel } } as Partial<Wrapped26Record>));
+  assert.equal(on('lawyers', 'lawyer'), 'lawyer');
+  assert.equal(on('lawyers', null), null, 'not a lawyer: no chip, no line');
+  assert.equal(on('lawyers'), 'lawyer', 'a record built before roleLabel keeps today\u2019s label');
+  assert.equal(on('undergraduates', null), 'student', 'a student stays a student');
+  assert.equal(on('undergraduates'), 'student');
+  const story = readFileSync(join(process.cwd(), 'components', 'wrapped26', 'Wrapped26Story.tsx'), 'utf8');
+  assert.match(story, /\{role \? \(\s*<span className="w26-tag"/);
+  const slides = readFileSync(join(process.cwd(), 'components', 'wrapped26', 'slides.tsx'), 'utf8');
+  assert.match(slides, /\{role \? \(\s*<div data-a="track"/);
 });
