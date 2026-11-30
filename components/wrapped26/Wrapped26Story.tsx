@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { Pause, Play, X } from 'lucide-react';
 
 import { wrappedApi } from '@/lib/api/wrapped';
+import { wrapped26Role } from '@/lib/wrapped26/headings';
 import { characterFor } from '@/lib/wrapped26/characters';
 import { EASE_IN_OUT, EASE_OUT, MOTION } from '@/lib/wrapped26/motion';
 import { createWrapped26Tracker } from '@/lib/wrapped26/progress';
@@ -15,7 +16,7 @@ import {
   initialStory,
   segmentFill,
   slidesToPlay,
-  stageScale,
+  stageFit,
   storyReducer,
   tapSide,
   type Wrapped26StoryAction,
@@ -59,7 +60,8 @@ const subscribeSize = (onChange: () => void) => {
   window.addEventListener('resize', onChange);
   return () => window.removeEventListener('resize', onChange);
 };
-const readScale = () => stageScale(window.innerWidth, window.innerHeight);
+// Before the player has measured its safe area: the window, as "width x height" (a string, so the snapshot is stable).
+const readWindow = () => `${window.innerWidth}x${window.innerHeight}`;
 
 const onControl = (target: EventTarget | null) => target instanceof Element && target.closest('button, a') !== null;
 
@@ -69,7 +71,7 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
   const [state, dispatch] = useReducer((current: Wrapped26StoryState, action: Wrapped26StoryAction) => storyReducer(slides, current, action), undefined, () => initialStory());
   const [guess, setGuess] = useState<number | null>(null);
   const reduced = useSyncExternalStore(subscribeReduced, readReduced, () => false);
-  const scale = useSyncExternalStore(subscribeSize, readScale, () => 1);
+  const windowSize = useSyncExternalStore(subscribeSize, readWindow, () => '1080x1920');
 
   const current = slides[state.index];
   const outgoing = state.from !== null ? slides[state.from] : undefined;
@@ -110,8 +112,15 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
     const el = stage.current;
     if (!el) return;
     for (const animation of el.getAnimations({ subtree: true })) {
-      if (state.paused) animation.pause();
-      else if (animation.playState === 'paused') animation.play();
+      if (state.paused) {
+        animation.pause();
+        continue;
+      }
+      // A slide still coming in holds its entrance on its first frame until it arrives (SlideMotion, held).
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      const slide = target?.closest('[data-slide]');
+      if (slide && slide !== target && !slide.hasAttribute('data-settled')) continue;
+      if (animation.playState === 'paused') animation.play();
     }
   }, [state.paused]);
 
@@ -119,6 +128,8 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
   const incomingRef = useRef<HTMLDivElement>(null);
   const outgoingRef = useRef<HTMLDivElement>(null);
   const tapPoint = useRef<[number, number] | null>(null);
+  /** The stage's height on the canvas, for a tap's place (kept current after each render). */
+  const stageHeight = useRef(1920);
   useEffect(() => {
     if (!state.moving || !current) return;
     const incoming = incomingRef.current;
@@ -135,7 +146,7 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
     if (kind === 'wipe') {
       const [x, y] = tapPoint.current ?? [980, 1700];
       animations.push(
-        incoming.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2300px at ${x}px ${y}px)` }], { duration: MOTION.wipe, easing: EASE_IN_OUT, fill: 'both' }),
+        incoming.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(3000px at ${x}px ${y}px)` }], { duration: MOTION.wipe, easing: EASE_IN_OUT, fill: 'both' }),
         old.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(.94)', filter: 'brightness(.6)' }], { duration: MOTION.wipe, easing: EASE_IN_OUT, fill: 'both' }),
       );
     } else if (kind === 'spotlight') {
@@ -145,7 +156,7 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
           [
             { clipPath: 'circle(0px at 50% 30%)', filter: 'brightness(2)' },
             { clipPath: 'circle(60px at 50% 30%)', filter: 'brightness(2)', offset: 0.3 },
-            { clipPath: 'circle(2300px at 50% 30%)', filter: 'brightness(1)' },
+            { clipPath: 'circle(3000px at 50% 30%)', filter: 'brightness(1)' },
           ],
           { duration: MOTION.spotlight, easing: EASE_IN_OUT, fill: 'both' },
         ),
@@ -178,6 +189,23 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
   useEffect(() => {
     dialog.current?.focus({ preventScroll: true });
   }, []);
+
+  // The safe area the stage fills (the player's content box: the screen less the notch and the home bar).
+  const [safe, setSafe] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSafe({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const [windowWidth, windowHeight] = windowSize.split('x').map(Number);
+  const fit = stageFit(safe?.width ?? windowWidth, safe?.height ?? windowHeight);
+  useEffect(() => {
+    stageHeight.current = fit.height;
+  });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -223,7 +251,7 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
       dispatch({ type: 'back' });
       return;
     }
-    tapPoint.current = [(x / box.width) * 1080, ((event.clientY - box.top) / box.height) * 1920];
+    tapPoint.current = [(x / box.width) * 1080, ((event.clientY - box.top) / box.height) * stageHeight.current];
     dispatch({ type: 'tap-next' });
   }, []);
   const onPointerCancel = useCallback(() => {
@@ -280,14 +308,14 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
 
   const fill = segmentFill(slides, state.index, state.elapsed);
   const chromeShown = spec !== null && spec.step !== 0;
-  const student = record.track === 'undergraduates';
+  const role = wrapped26Role(record);
 
   return (
-    <div ref={dialog} tabIndex={-1} className="w26" role="dialog" aria-modal="true" aria-label="Your Lawexa Wrapped 2026">
+    <div ref={dialog} tabIndex={-1} className="w26" data-ground={ground} role="dialog" aria-modal="true" aria-label="Your Lawexa Wrapped 2026">
       <div
         ref={stage}
         className="w26-stage"
-        style={{ transform: `scale(${scale})` }}
+        style={{ transform: `scale(${fit.scale})`, height: fit.height, ['--w26-h' as string]: `${fit.height}px` }}
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
@@ -295,12 +323,12 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
         onContextMenu={(event) => event.preventDefault()}
       >
         {outgoing && state.moving ? (
-          <div ref={outgoingRef} key={`out-${outgoing}`} className={`w26-slide w26-${WRAPPED26_SLIDES[outgoing].theme[record.track]}`} aria-hidden>
+          <div ref={outgoingRef} key={outgoing} className={`w26-slide w26-${WRAPPED26_SLIDES[outgoing].theme[record.track]}`} aria-hidden>
             {renderSlide(outgoing, false)}
           </div>
         ) : null}
         {current ? (
-          <div ref={incomingRef} key={`in-${current}`} className={`w26-slide w26-${ground}`} style={{ zIndex: 1 }} data-slide={current} data-settled={state.moving ? undefined : 'true'}>
+          <div ref={incomingRef} key={current} className={`w26-slide w26-${ground}`} style={{ zIndex: 1 }} data-slide={current} data-settled={state.moving ? undefined : 'true'}>
             {renderSlide(current, !state.moving)}
           </div>
         ) : null}
@@ -315,9 +343,11 @@ export function Wrapped26Story({ record, fonts, onClose }: { record: Wrapped26Re
           <div className="w26-top">
             <span className="w26-eyebrow">Lawexa Wrapped 2026</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="w26-tag" style={{ background: student ? 'var(--w26-gold)' : 'var(--w26-lilac)' }}>
-                {student ? 'Student' : 'Counsel'}
-              </span>
+              {role ? (
+                <span className="w26-tag" style={{ background: role === 'student' ? 'var(--w26-gold)' : 'var(--w26-lilac)' }}>
+                  {role === 'student' ? 'Student' : 'Counsel'}
+                </span>
+              ) : null}
               <button
                 type="button"
                 onPointerDown={(event) => event.stopPropagation()}

@@ -6,6 +6,7 @@ import Image from '@tiptap/extension-image';
 import Highlight from '@tiptap/extension-highlight';
 import { Table, TableKit, TableView } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
+import { noteIndent } from '@/lib/notes/note-html';
 
 import { createCaseMentionExtension } from './case-mention';
 import { FindReplace } from './find-replace';
@@ -60,7 +61,9 @@ export interface NoteExtensionsConfig {
  * A numbered clause's hanging indent (legal-text rules R3, thread 384c): a
  * paragraph attribute read from and written as `data-hang="1"`, so a draft's
  * clause layout survives a save, the reader and the Word export. Only the one
- * value; anything else on the attribute is dropped.
+ * value; anything else on the attribute is dropped. Beside it, a template's
+ * sub-clause level (`data-indent` 1 to 4, thread 2b658111): a clause can carry
+ * both.
  */
 const ClauseHang = Extension.create({
   name: 'clauseHang',
@@ -73,6 +76,12 @@ const ClauseHang = Extension.create({
             default: null,
             parseHTML: (element: HTMLElement) => (element.getAttribute('data-hang') === '1' ? 1 : null),
             renderHTML: (attributes: { hang?: number | null }) => (attributes.hang === 1 ? { 'data-hang': '1' } : {}),
+          },
+          // A template's sub-clause level, 1 to 4 (thread 2b658111), as `data-indent`.
+          indent: {
+            default: null,
+            parseHTML: (element: HTMLElement) => noteIndent(element),
+            renderHTML: (attributes: { indent?: number | null }) => (attributes.indent ? { 'data-indent': String(attributes.indent) } : {}),
           },
         },
       },

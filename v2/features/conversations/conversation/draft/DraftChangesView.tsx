@@ -105,12 +105,18 @@ function children(node: DiffNode, key: string): ReactNode[] {
   return (node.content ?? []).map((child, index) => renderNode(child, `${key}.${index}`));
 }
 
+/** A paragraph's sub-clause level, 1 to 4, as `data-indent` (legal-text.css). */
+function indentOf(node: DiffNode): string | undefined {
+  const indent = node.attrs?.indent;
+  return indent === 1 || indent === 2 || indent === 3 || indent === 4 ? String(indent) : undefined;
+}
+
 function renderNode(node: DiffNode, key: string): ReactNode {
   const tone = blockTone(node.diff);
   switch (node.type) {
     case 'paragraph':
       return (
-        <p key={key} className={tone} style={alignment(node)} data-hang={node.attrs?.hang === 1 ? '1' : undefined}>
+        <p key={key} className={tone} style={alignment(node)} data-hang={node.attrs?.hang === 1 ? '1' : undefined} data-indent={indentOf(node)}>
           {children(node, key)}
         </p>
       );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { castFor } from '@/lib/wrapped26/characters';
 import { EASE_BACK, EASE_SPIN, FADE, MOTION, SLAM, SlideMotion } from '@/lib/wrapped26/motion';
@@ -23,6 +23,20 @@ export function WheelSlide({ record, active, reduced }: SlideProps) {
   const target = Math.max(0, cast.findIndex((character) => character.name === record.character.name));
   const seg = 360 / Math.max(1, cast.length);
   const root = useRef<HTMLDivElement>(null);
+
+  // The headline fades in on arrival: held on its first frame from the first paint, so it never shows first.
+  const intro = useRef<SlideMotion | null>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const m = new SlideMotion(reduced, true);
+    m.animate(el.querySelector('[data-a="headline"]'), FADE, { duration: 400 });
+    intro.current = m;
+    return () => {
+      m.stop();
+      if (intro.current === m) intro.current = null;
+    };
+  }, [reduced]);
 
   useEffect(() => {
     const el = root.current;
@@ -49,7 +63,7 @@ export function WheelSlide({ record, active, reduced }: SlideProps) {
       m.haptic([30, 50, 30]);
     };
 
-    m.animate(headline, FADE, { duration: 400 });
+    intro.current?.start();
     if (!wheel) return () => m.stop();
     const spin = reduced
       ? wheel.animate([{ transform: `rotate(${final}deg)` }, { transform: `rotate(${final}deg)` }], { duration: 1, fill: 'forwards' })
