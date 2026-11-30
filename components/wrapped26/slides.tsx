@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import type { Wrapped26Character } from '@/lib/wrapped26/characters';
 import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion, formatCount } from '@/lib/wrapped26/motion';
