@@ -30,7 +30,7 @@ test('each numbered card says what its number is, from the record it already has
   assert.equal(wrapped26Heading('01', record({ coldOpen: { kind: 'busiest', date: 'TEST', time: null, ampm: null, line: 'TEST' } })), 'Your biggest day on Lawexa');
   // A night with no time shows the busiest-day layout, so its heading follows the layout.
   assert.equal(wrapped26Heading('01', record({ coldOpen: { kind: 'night', date: 'TEST', time: null, ampm: null, line: 'TEST' } })), 'Your biggest day on Lawexa');
-  assert.equal(wrapped26Heading('02b', r), 'Cases and statutes you opened');
+  assert.equal(wrapped26Heading('02b', r), 'Legal authorities you opened');
   assert.equal(wrapped26Heading('02b', record({ guess: { ...r.guess!, kind: 'cases' } })), 'Cases you opened');
   assert.equal(wrapped26Heading('02b', record({ guess: { ...r.guess!, kind: 'questions' } })), 'Questions you asked Lawexa');
   assert.equal(wrapped26Heading('03', r), 'Pages of judgments you opened');

@@ -10,7 +10,8 @@ import type { Wrapped26Record } from './types';
 export const WRAPPED26_HEADINGS = {
   night: 'Your latest night on Lawexa',
   busiest: 'Your biggest day on Lawexa',
-  authorities: 'Cases and statutes you opened',
+  // Arthur, 30 November 2026: "Legal authorities", not "cases and statutes".
+  authorities: 'Legal authorities you opened',
   cases: 'Cases you opened',
   questions: 'Questions you asked Lawexa',
   judgments: 'Pages of judgments you opened',
