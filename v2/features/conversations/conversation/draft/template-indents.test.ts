@@ -31,13 +31,17 @@ test('an indented line is a paragraph at its level; a clause at a level also han
   assert.equal(plain.attrs?.hang, undefined);
 });
 
-test('an indented line may be aligned too, in either attribute order; an aligned line never hangs', () => {
+test('an indented line may be aligned too, in either attribute order; a justified clause hangs, a centred one never does', () => {
   for (const line of ['<p data-indent="1" style="text-align: justify">(i) TEST DATA</p>', '<p style="text-align: justify" data-indent="1">(i) TEST DATA</p>']) {
     const node = first(line);
     assert.equal(node.attrs?.indent, 1, line);
     assert.equal(node.attrs?.textAlign, 'justify', line);
-    assert.equal(node.attrs?.hang, undefined, line);
+    // Fixture v7 (Techlead, 30 November 2026): legal templates justify their clauses, and they hang.
+    assert.equal(node.attrs?.hang, 1, line);
   }
+  const centred = first('<p data-indent="1" style="text-align: center">(i) TEST DATA</p>');
+  assert.equal(centred.attrs?.textAlign, 'center');
+  assert.equal(centred.attrs?.hang, undefined);
 });
 
 test('only levels 1 to 4 and only the two attributes make an indented line', () => {

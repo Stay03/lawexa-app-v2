@@ -108,10 +108,13 @@ const CLAUSE_NUMBER = /^(?:\d{1,9}\\?[.)]|\d{1,9}(?:\.\d{1,9})+\.?|\((?:[a-z]{1,
  * A numbered clause's paragraph keeps its layout with a hanging indent:
  * `hang: 1` on the paragraph, saved as `<p data-hang="1">` (spec R3 v3). Only
  * a paragraph of the draft's own: never a heading, a list item, a quote, a
- * cell, or an aligned line.
+ * cell, or a centred or right-aligned line. A justified clause hangs too
+ * (Techlead, 30 November 2026, on Stay's option 1: "a wrapped line lines up
+ * under the text"; fixture v7): legal templates justify their clauses.
  */
 function withHang(node: JSONContent): JSONContent {
-  if (node.type !== 'paragraph' || node.attrs?.textAlign) return node;
+  const align = node.attrs?.textAlign;
+  if (node.type !== 'paragraph' || (align && align !== 'justify')) return node;
   const first = node.content?.[0];
   if (first?.type !== 'text' || !CLAUSE_NUMBER.test(first.text ?? '')) return node;
   return { ...node, attrs: { ...node.attrs, hang: 1 } };
@@ -367,7 +370,7 @@ function alignedLines(value: string, font: DraftFont, streaming: boolean): JSONC
         { type: 'paragraph', attrs: { indent: indented.indent, ...(indented.align && { textAlign: indented.align }) } },
         inlineMarkdown(words, font),
       );
-      // A clause line hangs at its level too; an aligned line never does (withHang).
+      // A clause line hangs at its level too, justified or not; a centred or right-aligned one never does (withHang).
       content.push(withHang(paragraph));
       return;
     }

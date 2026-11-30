@@ -21,7 +21,7 @@ import { foldEscapes, markdownToDoc } from './markdown-to-doc';
 
 const FIXTURE = join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', 'draft', 'legal-text-lines.json');
 /** The hash recorded on both sides (lawexa-api tests/Fixtures/legal-text/lines.json). */
-const FIXTURE_SHA256 = 'a35e4d91c8caf4f1150b4c533b1523b104283a732bc8dc6d9aa8a451886e21ff';
+const FIXTURE_SHA256 = 'a55375fb8cdcef05e8b091b6db44632e4640f7bc317f6d39c05403bf2526fae3';
 
 interface LegalCase {
   id: string;

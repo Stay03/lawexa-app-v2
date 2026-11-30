@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "about": "Lawexa draft legal text: each case is a draft body (markdown), the canonical HTML every reader must produce from it (html), and the text an edit's find is matched against (plain). Spec: thread 384c 79af858a, revised 8ee0785c. Byte-identical copies in lawexa-api tests/Fixtures/legal-text/lines.json and the app's v2/features/conversations/conversation/draft/legal-text-lines.json.",
   "cases": [
     {
@@ -367,6 +367,24 @@
       "markdown": "<p data-indent=\"2\">\n(a) TEST DATA a split clause\n</p>",
       "html": "<p data-indent=\"2\" data-hang=\"1\">(a) TEST DATA a split clause</p>",
       "plain": "<p data-indent=\"2\">\n(a) TEST DATA a split clause\n</p>"
+    },
+    {
+      "id": "justify-clause",
+      "markdown": "<p style=\"text-align: justify\">1.1 TEST DATA the Tenant shall keep the premises clean.</p>",
+      "html": "<p data-hang=\"1\" style=\"text-align: justify\">1.1 TEST DATA the Tenant shall keep the premises clean.</p>",
+      "plain": "<p style=\"text-align: justify\">1.1 TEST DATA the Tenant shall keep the premises clean.</p>"
+    },
+    {
+      "id": "indent-justified-clause",
+      "markdown": "<p data-indent=\"1\" style=\"text-align: justify\">(a) TEST DATA the Landlord shall repair the roof;</p>",
+      "html": "<p data-indent=\"1\" data-hang=\"1\" style=\"text-align: justify\">(a) TEST DATA the Landlord shall repair the roof;</p>",
+      "plain": "<p data-indent=\"1\" style=\"text-align: justify\">(a) TEST DATA the Landlord shall repair the roof;</p>"
+    },
+    {
+      "id": "center-clause",
+      "markdown": "<p style=\"text-align: center\">1. TEST DATA SCHEDULE</p>",
+      "html": "<p style=\"text-align: center\">1. TEST DATA SCHEDULE</p>",
+      "plain": "<p style=\"text-align: center\">1. TEST DATA SCHEDULE</p>"
     }
   ]
 }
