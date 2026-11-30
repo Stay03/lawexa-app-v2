@@ -277,7 +277,7 @@ export function RevealSlide(props: SlideProps & { chosen: number | null }) {
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <CardHeading text={wrapped26Heading('02b', props.record)} />
       <Content style={{ top: HEADED_TOP, justifyContent: 'center' }}>
-        <div data-a="guessed" className="w26-label" style={{ marginBottom: 24 }}>
+        <div data-a="guessed" className="w26-label" style={{ marginBottom: 56 }}>
           You guessed{' '}
           <span style={{ position: 'relative' }}>
             {guessed}
