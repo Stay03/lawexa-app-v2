@@ -9,3 +9,16 @@
   padding-left: 2em;
   text-indent: -2em;
 }
+
+/* A template's sub-clause level (thread 2b658111): `<p data-indent="1">` to
+   "4", 2em a level, as the Word export's 720 twips a level. A clause at a
+   level also hangs: its words start 2em further in, and its number hangs back
+   into that space, as Word draws left 720 x level + 720 with a 720 hang. */
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='1'] { padding-left: 2em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='2'] { padding-left: 4em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='3'] { padding-left: 6em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='4'] { padding-left: 8em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='1'][data-hang='1'] { padding-left: 4em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='2'][data-hang='1'] { padding-left: 6em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='3'][data-hang='1'] { padding-left: 8em; }
+:is(.v2-note-fonts, .ProseMirror) p[data-indent='4'][data-hang='1'] { padding-left: 10em; }

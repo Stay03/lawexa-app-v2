@@ -102,8 +102,9 @@ function renderNode(node: NoteNode): ReactNode {
         {
           key: node.key,
           ...(node.align && { className: NOTE_ALIGN_CLASS[node.align] }),
-          // A numbered clause hangs (legal-text.css).
+          // A numbered clause hangs, and a sub-clause sits at its level (legal-text.css).
           ...(node.hang && { 'data-hang': '1' }),
+          ...(node.indent && { 'data-indent': String(node.indent) }),
         },
         renderNodes(node.children),
       );
