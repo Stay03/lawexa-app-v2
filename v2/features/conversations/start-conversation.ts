@@ -1,3 +1,4 @@
+import { dropVoice, sendHeldVoice } from '@/v2/runtime/voice-after-send';
 import type { QueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 
@@ -22,6 +23,7 @@ import { renewRequestId, requestIdFor, settleRequestId, type FirstSend } from '.
 import { conversationsQueries } from './queries';
 import { settleRedactionDefault } from './redaction-default-cache';
 import { expectsAiReply } from '@/v2/runtime/chat-engine/ai-reply';
+import { markConfidential, markRedacted } from './conversation/mode-marks';
 
 /**
  * startConversation — the ONE create-a-conversation flow for v2, extracted so both
@@ -44,8 +46,9 @@ import { expectsAiReply } from '@/v2/runtime/chat-engine/ai-reply';
  *  3. `sessionStorage['lawexa-confidential-mode' | 'lawexa-redacted-mode']` — v1's
  *     confidential / redacted Zustand stores persist to sessionStorage; v2 cannot
  *     import those stores (boundary), so it writes their marks in the exact
- *     zustand-persist envelope and the caller HARD-navigates for those modes, so
- *     v1's store hydrates the mark fresh on the new page (see below).
+ *     zustand-persist envelope, so a reload of the chat still knows the mode. The
+ *     same marks go into the v2 mark store's memory (mode-marks.ts) before the
+ *     in-app move, since that store reads sessionStorage only once per page load.
  *
  * CONFIDENTIAL. Confidential conversations are device-owned: the transcript lives in
  * IndexedDB (`v2/runtime/chat-engine/confidential-transcript`, the SAME physical DB
@@ -112,6 +115,12 @@ export interface StartConversationInput {
    * never sends one there.
    */
   voiceClipId?: number;
+  /**
+   * A dictated first message's voice still on the device (voice-after-send):
+   * it goes up after the send, linked to the message the chat was started
+   * with, so the words never wait for it (Arthur, 27 November 2026).
+   */
+  voiceKey?: string;
 }
 
 export interface StartConversationDeps {
@@ -120,9 +129,9 @@ export interface StartConversationDeps {
 }
 
 export type StartConversationResult =
-  /** A brand-new conversation: the handoff is written; navigate to `/c/{id}?init=1`.
-   *  `hardNavigate` is set for confidential/redacted so v1's mode store rehydrates. */
-  | { status: 'created'; conversationId: string; hardNavigate: boolean }
+  /** A brand-new conversation: the handoff is written; navigate to `/c/{id}?init=1`
+   *  inside the app, private modes included (the marks are already in memory). */
+  | { status: 'created'; conversationId: string }
   /** 409 — a pending conversation already exists; navigate to it (no handoff). */
   | { status: 'existing'; conversationId: string };
 
@@ -181,7 +190,7 @@ function toAttachment(a: StartAttachment): MessageAttachment {
  */
 function writeConvInit(
   conversationId: string,
-  data: { msg: string; exec: string; attachments: StartAttachment[]; redaction?: RedactionSummary; uid?: number },
+  data: { msg: string; exec: string; attachments: StartAttachment[]; redaction?: RedactionSummary; uid?: number; voice?: string },
 ): void {
   if (typeof window === 'undefined') return;
   try {
@@ -196,6 +205,9 @@ function writeConvInit(
         }),
         ...(data.redaction && { redaction: data.redaction }),
         ...(typeof data.uid === 'number' && { uid: data.uid }),
+        // The key of the voice going up after this message (voice-after-send), so
+        // the chat page's first row shows "Saving the voice…" and then Play.
+        ...(data.voice && { voice: data.voice }),
       }),
     );
   } catch {
@@ -223,12 +235,30 @@ function bridgeJurisdiction(conversationId: string, choice: JurisdictionChoice):
 }
 
 /**
+ * Mark a private chat in both stores before the app moves to it: sessionStorage
+ * (what a reload reads) and the v2 mark store's memory (what this page reads; it
+ * reads sessionStorage only once per page load). Every path that opens a new or
+ * existing private chat from a send calls this, so its engine routes the turn to
+ * the device from the first event.
+ */
+function markPrivateModes(conversationId: string, confidential: boolean, redacted: boolean): void {
+  if (confidential) {
+    markInV1ModeStore('lawexa-confidential-mode', 'confidentialIds', conversationId);
+    markConfidential(conversationId);
+  }
+  if (redacted) {
+    markInV1ModeStore('lawexa-redacted-mode', 'redactedIds', conversationId);
+    markRedacted(conversationId);
+  }
+}
+
+/**
  * Mark a conversation in v1's confidential / redacted Zustand store by writing its
  * sessionStorage persistence entry in zustand's exact envelope (`{ state, version }`,
  * version 0 — verified against the store definitions and zustand's persist source).
- * Reads-merges-writes so any ids already marked this session are preserved. The
- * caller hard-navigates for these modes, so v1's store hydrates this mark fresh on
- * the new page (a soft nav could miss it if the store module were already resident).
+ * Reads-merges-writes so any ids already marked this session are preserved. It is
+ * what a later reload reads; the in-app move relies on the in-memory mark set
+ * beside it ({@link markPrivateModes}).
  */
 function markInV1ModeStore(
   storageKey: string,
@@ -343,9 +373,11 @@ export async function startConversation(
       const sentTo = response.data.conversation_id;
       if (await chatIsThere(sentTo)) {
         settleRequestId(firstSend);
+        if (input.voiceKey) dropVoice(input.voiceKey);
         if (confidential && tempConvId && tempConvId !== sentTo) {
           await renameTranscript(tempConvId, sentTo).catch(() => {});
         }
+        markPrivateModes(sentTo, confidential, redacted);
         return { status: 'existing', conversationId: sentTo };
       }
       response = await post(renewRequestId(firstSend));
@@ -353,17 +385,27 @@ export async function startConversation(
         // A new id cannot name an old send; if the server says so anyway, its
         // chat is opened rather than a handoff written without an execution.
         settleRequestId(firstSend);
+        if (input.voiceKey) dropVoice(input.voiceKey);
         return { status: 'existing', conversationId: response.data.conversation_id };
       }
     }
 
     if (!response.success) {
+      if (input.voiceKey) dropVoice(input.voiceKey);
       if (tempConvId) await deleteTranscript(tempConvId).catch(() => {});
       throw new Error(response.message || 'Failed to start conversation');
     }
 
     const conversationId = response.data.conversation_id;
     const executionId = response.data.execution_id;
+    // The words are in; their voice goes up now, linked to the first message.
+    let voiceGoing: string | undefined;
+    if (input.voiceKey) {
+      const uid = response.data.user_message_id;
+      if (uid !== undefined && !confidential && !redacted) void sendHeldVoice(input.voiceKey, uid);
+      else dropVoice(input.voiceKey);
+      if (uid !== undefined && !confidential && !redacted) voiceGoing = input.voiceKey;
+    }
 
     // Reconcile the IDB temp row with the server id; swap in the redacted form.
     if (confidential) {
@@ -387,13 +429,13 @@ export async function startConversation(
     // form — never the raw input (falls back to the input in passthrough mode).
     const displayMessage = response.data.user_message_content ?? message;
 
-    // Bridge v1's session-scoped mode stores (see helper) — hard-nav needed.
-    if (confidential) {
-      markInV1ModeStore('lawexa-confidential-mode', 'confidentialIds', conversationId);
-    }
-    if (redacted) {
-      markInV1ModeStore('lawexa-redacted-mode', 'redactedIds', conversationId);
-    }
+    // The private modes, marked in sessionStorage and in memory (see helper). A
+    // mark written to sessionStorage alone was unseen until a full reload, which
+    // is why this page used to reload into a private chat. That reload took
+    // seconds on a phone, and a fast confidential answer finished before the chat
+    // joined its stream, so the answer was lost (Arthur, 27 November 2026).
+    // Marked here, before the move, the move is the ordinary in-app one.
+    markPrivateModes(conversationId, confidential, redacted);
 
     bridgeJurisdiction(conversationId, jurisdiction);
     // No answer coming (a tag-only Space, an untagged first message): nothing to
@@ -407,13 +449,14 @@ export async function startConversation(
       attachments: sentAttachments,
       redaction,
       uid: response.data.user_message_id,
+      voice: voiceGoing,
     });
 
     // Put the new conversation at the top of every recents cache IMMEDIATELY, so the
     // sidebar/drawer/home show it without waiting on a refetch (wave-4 acceptance b).
-    // SKIPPED for confidential/redacted: those hard-navigate (below), which rebuilds
-    // the cache from the server anyway — and a confidential message's text must never
-    // land in the recents cache, even transiently and even though it's client-only.
+    // SKIPPED for confidential/redacted: the invalidation below brings their row from
+    // the server, and a confidential message's text must never land in the recents
+    // cache, even transiently and even though it's client-only.
     // The title is the user's own first message (honest, informative); the follow-up
     // invalidation replaces the whole placeholder row with server truth.
     if (!confidential && !redacted) {
@@ -438,11 +481,7 @@ export async function startConversation(
     if (redacted) settleRedactionDefault(deps.queryClient, input.redactionCategories);
 
     settleRequestId(firstSend);
-    return {
-      status: 'created',
-      conversationId,
-      hardNavigate: Boolean(confidential || redacted),
-    };
+    return { status: 'created', conversationId };
   } catch (err) {
     // 409 — the user already has a pending conversation (e.g. navigated back and
     // resent). Reuse it; v1's page recovers the in-flight stream from status/IDB.
@@ -455,6 +494,7 @@ export async function startConversation(
         if (confidential && tempConvId && tempConvId !== existing) {
           await renameTranscript(tempConvId, existing).catch(() => {});
         }
+        markPrivateModes(existing, confidential, redacted);
         return { status: 'existing', conversationId: existing };
       }
     }

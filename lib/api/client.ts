@@ -1,8 +1,13 @@
 import axios from 'axios';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { getDeviceId, getCachedFingerprint } from '@/lib/utils/device-id';
+import { captureVisit, isViewRequest, startView, viewHeaders } from '@/lib/utils/view-signals';
+import { accountRequiredOf, showAccountRequired } from '@/lib/utils/account-required';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+// The visit's referrer and first page, read once per tab at the app's start (view-signals.ts).
+if (typeof window !== 'undefined') captureVisit();
 
 export const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api`,
@@ -29,13 +34,29 @@ apiClient.interceptors.request.use((config) => {
     config.headers['X-Fingerprint'] = fingerprint;
   }
 
+  // Opening a case, a statute or a note: where the visit came from and the browser (view-signals.ts).
+  if (typeof window !== 'undefined' && isViewRequest(config.method, config.url)) {
+    Object.assign(config.headers, viewHeaders());
+  }
+
   return config;
 });
 
 // Response interceptor - handle errors with smart redirect
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // A view the server recorded: time it until the reader leaves (read from each answer, never kept).
+    if (typeof window !== 'undefined' && isViewRequest(response.config.method, response.config.url)) {
+      const token = response.headers?.['x-view-token'];
+      if (typeof token === 'string' && token) startView(token, API_BASE_URL);
+    }
+    return response;
+  },
   async (error) => {
+    // A guest's refused action: the v2 shell shows the sign-up prompt.
+    const refusal = accountRequiredOf(error);
+    if (refusal && typeof window !== 'undefined') showAccountRequired(refusal);
+
     if (error.response?.status === 401) {
       const authState = useAuthStore.getState();
 

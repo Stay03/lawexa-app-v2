@@ -40,15 +40,16 @@ import {
 
 import { cn } from '@/lib/utils';
 import { uploadAttachment } from '@/v2/features/conversations/attachment-upload';
+import { accountRequiredOf } from '@/lib/utils/account-required';
 import { seedEarlyRuling } from '@/v2/features/conversations/conversation/early-ruling';
 import { ActivityStatus } from '@/v2/features/conversations/conversation/ActivityStatus';
 import { REDACTING_LABEL } from '@/v2/features/conversations/conversation/redaction-wait';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { dictationApi } from '@/lib/api/dictation';
 import { DictateButton } from '@/v2/features/dictation/DictateButton';
+import { dropVoice, holdVoice } from '@/v2/runtime/voice-after-send';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
 import type { DictationResult } from '@/v2/features/dictation/dictation-controller';
-import { dictationProblemLine, joinText, keepsVoice } from '@/v2/features/dictation/dictation-model';
+import { dictateOffer, dictationProblemLine, joinText, keepsVoice } from '@/v2/features/dictation/dictation-model';
 import { isDictating, useDictation } from '@/v2/features/dictation/use-dictation';
 import { reportChatError } from '@/v2/runtime/chat-errors/report';
 import { extractApiError, extractBlockedReason, extractUploadLimit } from '@/lib/utils/api-error';
@@ -417,6 +418,11 @@ export function HomeComposer({
             ),
           );
         } catch (err) {
+          // A guest's upload: the sign-up prompt says why, so the chip goes.
+          if (accountRequiredOf(err)) {
+            setUploads((prev) => prev.filter((u) => u.key !== entry.key));
+            return;
+          }
           setUploads((prev) => prev.map((u) => (u.key === entry.key ? failedUpload(u, err) : u)));
         }
       }),
@@ -451,7 +457,7 @@ export function HomeComposer({
   const handleSubmit = () => submit(value.trim());
 
   /** Send the first message: typed (the box's words), or dictated (its words and, when kept, its voice). */
-  const submit = async (message: string, voiceClipId?: number) => {
+  const submit = async (message: string, voiceKey?: string) => {
     // A refusal for messages holds Send until the text changes (Enter alone
     // would only ask again and be refused again).
     if (
@@ -462,6 +468,7 @@ export function HomeComposer({
       hasFailedUpload ||
       refusedByMode.length > 0
     ) {
+      if (voiceKey) dropVoice(voiceKey);
       return;
     }
 
@@ -496,7 +503,7 @@ export function HomeComposer({
           references,
           spaceUuid: space?.uuid,
           ...(using.item && { useItems: [using.item] }),
-          ...(voiceClipId !== undefined && { voiceClipId }),
+          ...(voiceKey !== undefined && { voiceKey }),
         },
         { queryClient },
       );
@@ -520,25 +527,22 @@ export function HomeComposer({
       // chat's docked box (ChatDock) is the real one from the move's first
       // frame, held while the first answer streams, not a skeleton until the
       // chat's screen says so (message box B).
-      if (!result.hardNavigate && userId !== null) {
+      if (userId !== null) {
         seedEarlyRuling(result.conversationId, {
           ownerId: userId,
           canSend: true,
           viewOnlyReason: 'shared',
           spaceUuid: space?.uuid ?? null,
-          isConfidential: false,
+          isConfidential: confidential,
         });
       }
-      if (result.hardNavigate) {
-        // Confidential / redacted: a fresh load so v1's session mode store hydrates
-        // the mark we wrote, regardless of whether its module was already resident.
-        window.location.assign(target);
-      } else {
-        router.push(target);
-      }
+      // Private chats too: startConversation marked them in memory, so no
+      // reload, and the chat joins its first answer's stream at once.
+      router.push(target);
       // Keep `isSubmitting` true through navigation so the button never re-arms for
       // a double-submit before the home unmounts.
     } catch (err) {
+      if (voiceKey) dropVoice(voiceKey);
       // Failure: keep the draft + attachments so the user can simply retry.
       const limit = extractUploadLimit(err);
       if (err instanceof RedactionUnavailableError) {
@@ -579,31 +583,34 @@ export function HomeComposer({
   // A new confidential or redacted chat keeps no voice (the server refuses the clip there): its words go alone.
   const voiceKept = keepsVoice({ isConfidential: confidential, isRedacted: redacted });
   const sendHeld = blocked !== null || isSubmitting || isUploading || hasFailedUpload || refusedByMode.length > 0;
-  /** Listening ended with Send: the voice goes up (when kept), then the words go with its id. */
+  /**
+   * Listening ended with Send: the words go at once; the voice (when kept)
+   * goes up after them, linked to the chat's first message (voice-after-send).
+   */
   const sendDictated = async ({ text, clip, durationMs }: DictationResult) => {
     // Something holds Send: the words wait in the box as typed words.
     if (sendHeld) {
       onValueChange(joinText(value, text));
       return;
     }
-    let voiceClipId: number | undefined;
-    if (clip && voiceKept) {
-      try {
-        const answer = await dictationApi.uploadClip(clip, durationMs);
-        if (answer.data) voiceClipId = answer.data.id;
-      } catch {
-        // The words still go; the chat opens on them without a voice.
-      }
-    }
-    await submit(text, voiceClipId);
+    // The words stand in the box while the chat is made, as typed words do
+    // (Lucy's check, 27 November 2026: the box sat empty about a second). A send
+    // that fails leaves them there to send again.
+    onValueChange(text);
+    await submit(text, clip && voiceKept ? holdVoice(clip, durationMs) : undefined);
   };
   const { state: dictating, dictation } = useDictation({
     onSend: (result) => void sendDictated(result),
     onProblem: (kind, message) => setError(dictationProblemLine(kind, message)),
   });
   const dictationOpen = isDictating(dictating);
-  // Dictate holds Send's place while the box is empty; Send takes it back once there is something to send.
-  const offerDictate = signedIn && canDictate && !dictationOpen && value.trim() === '' && uploads.length === 0;
+  // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.
+  const dictatePlace = dictateOffer(signedIn && canDictate, dictationOpen, value, uploads.length);
+  const offerDictate = dictatePlace === 'instead';
+  const startDictation = () => {
+    if (error) setError(null);
+    void dictation.start();
+  };
 
   // Keep clicks inside portaled menus from bubbling to PromptInput's root (see
   // the PORTAL-EVENT NOTE above).
@@ -799,7 +806,13 @@ export function HomeComposer({
 
           {dictationOpen ? (
             <div className="px-1 pt-1 pb-1">
-              <DictationPanel state={dictating} dictation={dictation} canSend={!sendHeld} isSending={isSubmitting} />
+              <DictationPanel
+                state={dictating}
+                dictation={dictation}
+                canSend={!sendHeld}
+                isSending={isSubmitting}
+                onAttach={() => fileInputRef.current?.click()}
+              />
             </div>
           ) : (
             <>
@@ -917,17 +930,17 @@ export function HomeComposer({
                   <span className="flex-1" />
                 )}
 
+                {/* Beside Send when only files are attached. */}
+                {dictatePlace === 'beside' ? (
+                  <PromptInputAction tooltip="Dictate">
+                    <DictateButton onStart={startDictation} disabled={isSubmitting} className="size-11" />
+                  </PromptInputAction>
+                ) : null}
+
                 {/* Dictate holds Send's place while the box is empty (≥44px, as Send). */}
                 {offerDictate ? (
                   <PromptInputAction tooltip="Dictate">
-                    <DictateButton
-                      onStart={() => {
-                        if (error) setError(null);
-                        void dictation.start();
-                      }}
-                      disabled={isSubmitting}
-                      className="size-11"
-                    />
+                    <DictateButton onStart={startDictation} disabled={isSubmitting} className="size-11" />
                   </PromptInputAction>
                 ) : (
                   /* Send — the primary action. ≥44px on mobile; spins while creating. */

@@ -122,8 +122,9 @@ test('the moments are hooked where they happen, and only inside an answer', () =
 
 test('the banner sits above every chat’s box, and the home box has none', () => {
   const dock = read('v2', 'features', 'conversations', 'conversation', 'ChatDock.tsx');
-  // The moment banner, then the plan-ended slot (Arthur's B), then the box; while Lawexa's questions wait, their
-  // card docks between the slot and the box (question cards, design A), and the banner stays away.
+  // The moment banner, then the plan-ended slot (Arthur's B), then the box; nothing about the chat's agents
+  // (their deck, with Stop, sits in the transcript: round 9, 25 November 2026); while Lawexa's questions wait, their card docks between the
+  // slots and the box (question cards, design A), and the banner stays away.
   assert.match(
     dock,
     // (The box waits folded under an open card until "Type my own answer", 14 November 2026.)

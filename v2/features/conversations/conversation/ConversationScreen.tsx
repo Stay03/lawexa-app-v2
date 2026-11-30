@@ -21,7 +21,7 @@ import { ConversationMasthead } from './ConversationMasthead';
 import { MessageList } from './MessageList';
 import { ConfidentialBanner } from './ConfidentialBanner';
 import { BackgroundJobsProvider } from './background-jobs/context';
-import { AgentRowsProvider } from './agents/context';
+import { AgentChainProvider } from './agents/context';
 import { ConversationActions } from './ConversationActions';
 import { V2ChatProvider, type CardQuestions } from './chat-context';
 import { GameOverlay } from '@/v2/features/channels/quiz/GameOverlay';
@@ -572,7 +572,7 @@ export function ConversationScreen({
 
   return (
     <BackgroundJobsProvider conversationId={conversationId} jobs={controller.backgroundJobs}>
-      <AgentRowsProvider conversationId={conversationId} agentConversations={controller.agentConversations}>
+      <AgentChainProvider conversationId={conversationId} chain={controller.agentChain}>
         <LiveQuizRoomProvider value={quizRoomValue}>
           <V2ChatProvider
             sendMessage={sendFollowUp}
@@ -622,7 +622,7 @@ export function ConversationScreen({
             )}
           </V2ChatProvider>
         </LiveQuizRoomProvider>
-      </AgentRowsProvider>
+      </AgentChainProvider>
     </BackgroundJobsProvider>
   );
 }

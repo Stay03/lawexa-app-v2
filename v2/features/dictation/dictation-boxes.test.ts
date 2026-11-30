@@ -36,11 +36,17 @@ test('every message box offers Dictate, from the one button, behind can_dictate'
     assert.match(box, /import \{ DictateButton \} from '@\/v2\/features\/dictation\/DictateButton';/, where);
     assert.match(box, /<DictateButton\b/, where);
     assert.match(box, /useDictation\(\{/, where);
-    assert.match(box, /<DictationPanel state=\{dictating\} dictation=\{dictation\}/, where);
+    assert.match(box, /<DictationPanel\s+state=\{dictating\}\s+dictation=\{dictation\}/, where);
     assert.match(box, /<DictationCountdown state=\{dictating\} dictation=\{dictation\} \/>/, where);
     assert.match(box, /<DictationHint state=\{dictating\} \/>/, where);
     // The gate: the session's can_dictate, in the line that offers it.
-    assert.match(box, /const offerDictate =\s*[\s\S]{0,40}\b(canDictate|dictable)\b/, where);
+    assert.match(box, /const dictatePlace = dictateOffer\([\s\S]{0,30}\b(canDictate|dictable)\b/, where);
+    assert.match(box, /const offerDictate = dictatePlace === 'instead';/, where);
+    // A box that takes files: with only files attached the mic sits beside Send,
+    // and files can be added while dictating or paused.
+    if (where === 'the agent panel') continue;
+    assert.match(box, /\{dictatePlace === 'beside'[\s\S]{0,160}<DictateButton/, where);
+    assert.match(box, /onAttach=\{\(\) => fileInputRef\.current\?\.click\(\)\}/, where);
   }
   // The channel box asks where the reader may post.
   assert.match(read(...BOXES['Space channels and task threads']), /const dictable = canDictate && channel\.can_post !== false;/);
@@ -59,10 +65,17 @@ test('no message box in v2 is left without Dictate', () => {
 test('the voice goes where the route keeps it: the chat page and the homepage, never in a private mode', () => {
   const home = read(...BOXES['the homepage and the Space chat dock']);
   assert.match(home, /const voiceKept = keepsVoice\(\{ isConfidential: confidential, isRedacted: redacted \}\);/);
-  assert.match(home, /if \(clip && voiceKept\) \{/);
-  assert.match(home, /\.\.\.\(voiceClipId !== undefined && \{ voiceClipId \}\),/);
+  // The words go first; the voice goes after them, linked to the first message (voice-after-send).
+  assert.match(home, /await submit\(text, clip && voiceKept \? holdVoice\(clip, durationMs\) : undefined\);/);
+  // The dictated words stand in the box while the chat is made, as typed words do (Lucy, 27 November 2026).
+  assert.match(home, /onValueChange\(text\);\s*await submit\(text,/);
+  assert.match(home, /\.\.\.\(voiceKey !== undefined && \{ voiceKey \}\),/);
   const start = read('v2', 'features', 'conversations', 'start-conversation.ts');
-  assert.match(start, /\.\.\.\(input\.voiceClipId !== undefined && !confidential && !redacted && \{ voice_clip_id: input\.voiceClipId \}\),/);
+  assert.match(start, /if \(uid !== undefined && !confidential && !redacted\) void sendHeldVoice\(input\.voiceKey, uid\);\s*else dropVoice\(input\.voiceKey\);/);
+  // The handoff names the voice going up, so the chat page's first row shows it.
+  assert.match(start, /voice: voiceGoing,/);
+  const controller = read('v2', 'features', 'conversations', 'conversation', 'useConversationController.ts');
+  assert.match(controller, /connectToStream\(executionId, message, attachments, redaction, userMessageId, voiceKey\);/);
   // Channel messages and the agent's route take no voice: the words go alone.
   for (const where of ['Space channels and task threads', 'the agent panel']) {
     assert.doesNotMatch(read(...BOXES[where]), /uploadClip|voice_clip_id|voiceClip/, where);

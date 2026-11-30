@@ -356,6 +356,8 @@ export interface ChatEngine {
     initialRedaction?: RedactionSummary,
     /** The handoff message's saved id, from the start response: the row is drawn as saved. */
     initialMessageId?: number | null,
+    /** The key of the handoff message's voice, still going up (voice-after-send): the row shows its voice line. */
+    initialVoiceKey?: string,
   ): void;
   /**
    * Adopt SERVER history the host fetched — from its cache or over the network.
@@ -409,6 +411,11 @@ export interface ChatEngine {
    * that draft. Applies while a stream is live. Returns whether rows changed.
    */
   setSkillDraftStatus(draft: string, status: SkillDraftStatus): boolean;
+  /**
+   * The turn answering these held messages (saved ids) started (chain view):
+   * their rows lose the "Waiting for …" mark at once. Returns whether rows changed.
+   */
+  releaseHeld(savedIds: readonly number[]): boolean;
 
   /**
    * Replace the live callbacks + mode resolvers on a long-lived engine. The React

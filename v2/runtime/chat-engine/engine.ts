@@ -93,7 +93,7 @@ import type {
 } from './types';
 import { expectsAiReply } from './ai-reply';
 import { answerMessageId, stampAnswerId } from './answer-id';
-import { answerAlreadyShown, textlessTerminalDraw, turnEndsWithError, withoutReplayedRows } from './replayed-answer';
+import { answerAlreadyShown, lostAnswerLine, textlessTerminalDraw, turnEndsWithError, withoutReplayedRows } from './replayed-answer';
 import { adoptDraftEditResults, adoptServerFields } from './server-fields';
 import { answersPayload, cardRefusalSentence, withCardFromCompleted, withOpenCardClosed } from './question-card-rows';
 import { withSkillDraftFromCompleted, withSkillDraftStatus } from './skill-draft-rows';
@@ -105,9 +105,11 @@ import { labelDocuments, withServerLabels } from './document-labels';
 import { largestSavedId, savedTurnId } from './saved-turn';
 import { STALL_CHECK_MS, hiddenDuring, quietCheckDue, stallVerdict, type StallVerdict } from './stall';
 import { createLiveSeqFilter } from './live-seq';
+import { heldMarkFromSend, withHeldReleased } from './held-messages';
 import { reportChatError } from '../chat-errors/report';
 import type { IBlockedReason } from '@/types/message-pack';
 import { createCallMatcher } from '@/lib/utils/tool-call-match';
+import { dropVoice, heldVoiceClip, sendHeldVoice } from '../voice-after-send';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -1401,6 +1403,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     initialAttachments?: MessageAttachment[] | MessageAttachment,
     initialRedaction?: RedactionSummary,
     initialMessageId?: number | null,
+    initialVoiceKey?: string,
   ) {
     const token = getToken();
     if (!token) {
@@ -1430,6 +1433,10 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         rememberAuthoredIds([initialMessageId]);
         setMessages((msgs) => msgs.map((m) => (m.id === handed.id ? { ...m, savedId: initialMessageId } : m)));
       }
+      // A dictated homepage question: its voice line, saving then playable, as
+      // a question sent from this box draws it (voice-after-send).
+      const voiceClip = initialVoiceKey ? heldVoiceClip(initialVoiceKey) : null;
+      if (voiceClip) setMessages((msgs) => msgs.map((m) => (m.id === handed.id ? { ...m, voiceClip } : m)));
     }
 
     // A TURN BEGINS. Counted here rather than in `send()` because this is the one
@@ -1836,8 +1843,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
           } catch {
             savedAnswer = null;
           }
-          const lostLine = () =>
-            addErrorMessage('This confidential conversation has ended on this device.', 'TRANSCRIPT_LOST', false, null);
+          const lostLine = () => addErrorMessage(lostAnswerLine(state.turnOrigin), 'TRANSCRIPT_LOST', false, null);
           const placeholderId = streamingMessageId;
           if (placeholderId) {
             if (!savedAnswer) {
@@ -2535,7 +2541,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(isConfidentialTurnN && { messages: priorHistory }),
         // A reply names its target by its saved id (space chat replies).
         ...(convId && options.replyTo && { reply_to_message_id: options.replyTo.id }),
-        ...(voiceClip && { voice_clip_id: voiceClip.id }),
+        // A voice held on the device goes up after the send, linked to the saved message.
+        ...(voiceClip && !voiceClip.pending && { voice_clip_id: voiceClip.id }),
         // Answers to the open question card, one per question in order. A
         // confidential chat's card has no saved id: its answers are the message.
         ...(convId &&
@@ -2561,6 +2568,11 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         // `persisted_message_ids` cannot cover. Absent for confidential turns, which
         // persist nothing; `rememberAuthoredIds` ignores that.
         const userMessageId = response.data.user_message_id;
+        // The words are in; their voice now goes up, linked to the message they were saved as.
+        if (voiceClip?.pending) {
+          if (userMessageId !== undefined) void sendHeldVoice(voiceClip.pending, userMessageId);
+          else dropVoice(voiceClip.pending);
+        }
         if (userMessageId !== undefined) {
           rememberAuthoredIds([userMessageId]);
           // …and the row itself carries it, as a streamed answer carries its own
@@ -2620,10 +2632,18 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
             }
           }
         }
+        // Sent while the chat's agents work (chain view, option C): saved, and
+        // answered later with their report. The row says what it waits for, and
+        // no turn starts here (the server sends `ai_reply: false` with it).
+        const held = heldMarkFromSend(response.data);
+        if (held) {
+          setMessages((msgs) => msgs.map((m) => (m.id === optimisticMsg.id ? { ...m, held } : m)));
+        }
         // No AI reply is coming (a Space where Lawexa answers only when tagged,
-        // and this message does not tag it): the message is saved and the turn
-        // ends here, with no thinking and nothing to wait for. A server before
-        // the switch sends no `ai_reply`, which reads as a reply coming.
+        // and this message does not tag it; or a held message): the message is
+        // saved and the turn ends here, with no thinking and nothing to wait
+        // for. A server before the switch sends no `ai_reply`, which reads as a
+        // reply coming.
         if (!expectsAiReply(response.data)) {
           setState((prev) => ({ ...prev, isStreaming: false, isCancelling: false }));
           return null;
@@ -2637,6 +2657,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         connectToStream(executionId);
       } else {
         removeMessage(optimisticMsg.id);
+        if (voiceClip?.pending) dropVoice(voiceClip.pending);
         setState((prev) => ({
           ...prev,
           isStreaming: false,
@@ -2646,6 +2667,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       }
       return null;
     } catch (err) {
+      // Not sent: a voice held for it has nothing to join (the composer gives the words back).
+      if (voiceClip?.pending) dropVoice(voiceClip.pending);
       // 409 PENDING_RESPONSE — a response is already generating. In a space chat
       // it may be another member's (backend B4 names them). The refusal goes back
       // to the host, which gives the message back to the composer and follows the
@@ -2983,6 +3006,17 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     return true;
   }
 
+  /**
+   * The turn answering these held messages started (chain view,
+   * `held_messages.answered`): their rows lose the "Waiting for …" mark at
+   * once, before the transcript is read again.
+   */
+  function releaseHeld(savedIds: readonly number[]): boolean {
+    if (disposed || withHeldReleased(state.messages, savedIds) === state.messages) return false;
+    setState((prev) => ({ ...prev, messages: [...withHeldReleased(prev.messages, savedIds)] }));
+    return true;
+  }
+
   function followUntilAnswered(convId: string): boolean {
     if (disposed || eventSource || pollInterval || state.isStreaming) return false;
     const last = lastTurnRow(state.messages);
@@ -3064,6 +3098,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     upsertEvent,
     removeEvent,
     setSkillDraftStatus,
+    releaseHeld,
     updateHandlers(next) {
       handlers = next;
     },
