@@ -311,6 +311,16 @@ export function indentedLine(line: string): IndentedLine | null {
   return { indent, align, words: close ? rest.slice(0, close.index) : rest, closed: close !== null };
 }
 
+/**
+ * An indented block's opening tag alone on its line, up to three spaces in:
+ * the tag itself (to write the joined lines with), or null when the line is
+ * not one (the same attribute rules as {@link indentedLine}).
+ */
+function splitIndentOpening(line: string): string | null {
+  const tag = /^ {0,3}(<p\s[^>]*>)\s*$/i.exec(line)?.[1];
+  return tag && indentedLine(`${tag}</p>`) ? tag : null;
+}
+
 /** An aligned line's opening tag still being typed: nothing to show yet. */
 const OPENING_TAG = /^<(?:p|h[1-3]|div)(?:\s[^>]*)?$/i;
 
@@ -474,6 +484,19 @@ function alignedSlipsAsLines(markdown: string): string {
       // Alone between blank lines, so it is an HTML block of its own and not a break inside a paragraph.
       out.push('', '<br>', '');
       continue;
+    }
+    const indentOpening = splitIndentOpening(line);
+    if (indentOpening) {
+      let close = index + 1;
+      while (close < lines.length && !FENCE.test(lines[close]) && !/^ {0,3}<\/p\s*>\s*$/i.test(lines[close])) close++;
+      const inner = close < lines.length && !FENCE.test(lines[close]) ? lines.slice(index + 1, close).map((rest) => rest.trim()).filter(Boolean) : null;
+      // Each line inside is one indented paragraph at the block's level (fixture v6, indent-split-block);
+      // a tag of its own inside keeps the block text, as an aligned split block does.
+      if (inner && !inner.some((rest) => TAG_LINE.test(rest))) {
+        out.push('', ...inner.map((words) => `${indentOpening}${words}</p>`), '');
+        index = close;
+        continue;
+      }
     }
     const opening = OPENING_LINE.exec(line);
     if (!opening) {

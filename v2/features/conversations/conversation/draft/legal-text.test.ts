@@ -21,7 +21,7 @@ import { foldEscapes, markdownToDoc } from './markdown-to-doc';
 
 const FIXTURE = join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', 'draft', 'legal-text-lines.json');
 /** The hash recorded on both sides (lawexa-api tests/Fixtures/legal-text/lines.json). */
-const FIXTURE_SHA256 = 'c4e04ef79395895b4900e2f7b26b5aa43abf47e471ddf48dc94459a85a4528d4';
+const FIXTURE_SHA256 = 'a35e4d91c8caf4f1150b4c533b1523b104283a732bc8dc6d9aa8a451886e21ff';
 
 interface LegalCase {
   id: string;
@@ -74,8 +74,8 @@ function blocks(nodes: readonly JSONContent[] = []): string {
     .map((node) => {
       switch (node.type) {
         case 'paragraph':
-          // Attribute order (spec §5): data-hang, then style.
-          return `<p${node.attrs?.hang === 1 ? ' data-hang="1"' : ''}${align(node)}>${inline(node.content)}</p>`;
+          // Attribute order (spec §5, fixture v6): data-indent, data-hang, then style.
+          return `<p${node.attrs?.indent ? ` data-indent="${node.attrs.indent}"` : ''}${node.attrs?.hang === 1 ? ' data-hang="1"' : ''}${align(node)}>${inline(node.content)}</p>`;
         case 'heading':
           return `<h${node.attrs?.level}${align(node)}>${inline(node.content)}</h${node.attrs?.level}>`;
         case 'bulletList':

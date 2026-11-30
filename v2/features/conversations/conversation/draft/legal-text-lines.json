@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "about": "Lawexa draft legal text: each case is a draft body (markdown), the canonical HTML every reader must produce from it (html), and the text an edit's find is matched against (plain). Spec: thread 384c 79af858a, revised 8ee0785c. Byte-identical copies in lawexa-api tests/Fixtures/legal-text/lines.json and the app's v2/features/conversations/conversation/draft/legal-text-lines.json.",
   "cases": [
     {
@@ -337,6 +337,36 @@
       "markdown": "<Name of Tenant>",
       "html": "<p>&lt;Name of Tenant&gt;</p>",
       "plain": "<Name of Tenant>"
+    },
+    {
+      "id": "indent-plain",
+      "markdown": "<p data-indent=\"1\">TEST DATA the rent is due monthly.</p>",
+      "html": "<p data-indent=\"1\">TEST DATA the rent is due monthly.</p>",
+      "plain": "<p data-indent=\"1\">TEST DATA the rent is due monthly.</p>"
+    },
+    {
+      "id": "indent-clause",
+      "markdown": "<p data-indent=\"2\">(a) TEST DATA the Tenant shall pay the rent;</p>",
+      "html": "<p data-indent=\"2\" data-hang=\"1\">(a) TEST DATA the Tenant shall pay the rent;</p>",
+      "plain": "<p data-indent=\"2\">(a) TEST DATA the Tenant shall pay the rent;</p>"
+    },
+    {
+      "id": "indent-justified",
+      "markdown": "<p data-indent=\"1\" style=\"text-align: justify\">TEST DATA the Landlord shall repair the roof.</p>",
+      "html": "<p data-indent=\"1\" style=\"text-align: justify\">TEST DATA the Landlord shall repair the roof.</p>",
+      "plain": "<p data-indent=\"1\" style=\"text-align: justify\">TEST DATA the Landlord shall repair the roof.</p>"
+    },
+    {
+      "id": "indent-bad-level",
+      "markdown": "<p data-indent=\"5\">TEST DATA five levels in</p>",
+      "html": "<p>&lt;p data-indent=\"5\"&gt;TEST DATA five levels in&lt;/p&gt;</p>",
+      "plain": "<p data-indent=\"5\">TEST DATA five levels in</p>"
+    },
+    {
+      "id": "indent-split-block",
+      "markdown": "<p data-indent=\"2\">\n(a) TEST DATA a split clause\n</p>",
+      "html": "<p data-indent=\"2\" data-hang=\"1\">(a) TEST DATA a split clause</p>",
+      "plain": "<p data-indent=\"2\">\n(a) TEST DATA a split clause\n</p>"
     }
   ]
 }
