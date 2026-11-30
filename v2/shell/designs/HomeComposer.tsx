@@ -188,6 +188,8 @@ export interface HomeComposerHandle {
 interface HomeComposerBaseProps {
   value: string;
   onValueChange: (value: string) => void;
+  /** A first message was sent: its saved draft goes. The words stay on screen until the page changes. */
+  onSent?: () => void;
   /** Who `@` offers: a Space's page passes its members and Lawexa (Arthur, 16
    *  November 2026); the server reads the tags in a new chat's first message as
    *  in any other. Absent: no picker. */
@@ -254,6 +256,7 @@ export type HomeComposerProps = HomeComposerBaseProps &
 export function HomeComposer({
   value,
   onValueChange,
+  onSent,
   signedIn,
   role,
   confidential = false,
@@ -509,9 +512,11 @@ export function HomeComposer({
       );
       using.clear();
 
-      // The turn is committed — clear the draft (removes it from storage) and the
-      // attachment chips. We are navigating away, so no further local reset needed.
-      onValueChange('');
+      // The turn is committed: its saved draft goes (onSent), but the words stay
+      // on screen until the page changes, so the box never shows empty for a
+      // frame before the chat opens (Lucy's check, 28 November 2026). The box
+      // leaves with the page. The attachment chips go now.
+      onSent?.();
       mentionPicker.close();
       // Every thumbnail made for this turn is released as the tray empties.
       for (const u of uploads) if (u.preview) URL.revokeObjectURL(u.preview);

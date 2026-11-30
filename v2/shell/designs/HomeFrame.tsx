@@ -51,7 +51,7 @@ export function HomeFrame({ children }: { children: ReactNode }) {
 const HOME_ASK = { kind: 'home' } as const;
 
 function HomeDock({ signedIn, role }: { signedIn: boolean; role?: UserRole }) {
-  const { value, setValue, confidential, setConfidential, setRedacting, areaRef } = useHomeComposer();
+  const { value, setValue, clearSaved, confidential, setConfidential, setRedacting, areaRef } = useHomeComposer();
   // A link's words (`/?ask=…`): the box is focused after them, and they stay
   // as the draft.
   useAskArrival(areaRef, HOME_ASK);
@@ -67,6 +67,7 @@ function HomeDock({ signedIn, role }: { signedIn: boolean; role?: UserRole }) {
         <HomeComposer
           value={value}
           onValueChange={setValue}
+          onSent={clearSaved}
           signedIn={signedIn}
           role={role}
           confidential={confidential}

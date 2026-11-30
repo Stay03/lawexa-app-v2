@@ -65,7 +65,7 @@ const FADE_GROUND = {
   member: 'from-[var(--member-bg)] dark:from-[var(--member-bg-dark)]',
 } as const;
 
-function UserMessageBubble({
+export function UserMessageBubble({
   content,
   tint,
   quote = null,

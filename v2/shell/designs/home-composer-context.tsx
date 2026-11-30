@@ -22,6 +22,8 @@ import { saveComposerDraft, useComposerDraft } from './composer/useComposerDraft
 interface HomeComposerState {
   value: string;
   setValue: (next: string) => void;
+  /** A first message was sent: the saved draft goes, the words on screen stay until the page changes. */
+  clearSaved: () => void;
   confidential: boolean;
   setConfidential: (next: boolean) => void;
   /** A redacted send waiting on this screen (`HomeComposer`'s `onRedactingChange`). */
@@ -46,7 +48,7 @@ export function HomeComposerProvider({ children }: { children: ReactNode }) {
   const areaRef = useRef<HTMLDivElement>(null);
   return (
     <HomeComposerContext.Provider
-      value={{ value, setValue, confidential, setConfidential, redacting, setRedacting, areaRef }}
+      value={{ value, setValue, clearSaved: () => saveComposerDraft(''), confidential, setConfidential, redacting, setRedacting, areaRef }}
     >
       {children}
     </HomeComposerContext.Provider>
