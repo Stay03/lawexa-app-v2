@@ -2,9 +2,8 @@
 # 2026: "Let's see the GitHub machine option"), so a push no longer compiles
 # the app on the server that runs Lawexa.
 #
-# Stage 1: build and push only. The Coolify deploy step stays off until
-# stage 2 (Stay's "go"): it runs only when the repository variable
-# COOLIFY_DEPLOY_ENABLED is "true".
+# Stage 1: build and push. Stage 2 (deploy on Coolify) runs only when the
+# repository variable COOLIFY_DEPLOY_ENABLED is "true".
 name: Build app image
 
 on:
@@ -106,8 +105,11 @@ jobs:
             LAWEXA_ASSET_TOKEN=${{ vars.LAWEXA_ASSET_TOKEN }}
             LAWEXA_ASSET_CHECK_ORIGIN=${{ vars.LAWEXA_ASSET_CHECK_ORIGIN }}
 
-      # Stage 2 only (Stay's "go"): Coolify pulls the new image and swaps the
-      # container. Off until the repository variable is set to "true".
+      # Stage 2: Coolify pulls the moving :main tag and swaps the container.
+      # The token is Stay's deploy-only Coolify token, so this step only asks
+      # for a deploy (the app's image tag is set to "main" once in Coolify).
+      # It runs only when the repository variable COOLIFY_DEPLOY_ENABLED is
+      # "true". Manual fallback: ~/.lawexa/tools/backend/app-deploy.sh <sha>.
       - name: Deploy on Coolify
         if: github.ref_name == 'main' && vars.COOLIFY_DEPLOY_ENABLED == 'true'
         env:
@@ -115,5 +117,17 @@ jobs:
           COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
-          curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" \
-            "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false"
+          curl -fsS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" -d "{\"uuid\":\"$COOLIFY_APP_UUID\",\"force\":true}" "$COOLIFY_URL/api/v1/deploy"
+
+      # The deploy is done when both domains serve this commit's build id.
+      - name: Check lawexa.com serves this commit
+        if: github.ref_name == 'main' && vars.COOLIFY_DEPLOY_ENABLED == 'true'
+        run: |
+          for i in $(seq 1 60); do
+            a=$(curl -s --max-time 10 https://lawexa.com/ | grep -o 'data-dpl-id="[^"]*"' | head -1)
+            w=$(curl -s --max-time 10 https://www.lawexa.com/ | grep -o 'data-dpl-id="[^"]*"' | head -1)
+            case "$a$w" in *"$GITHUB_SHA"*"$GITHUB_SHA"*) echo "lawexa.com and www serve $GITHUB_SHA"; exit 0;; esac
+            sleep 10
+          done
+          echo "::error::lawexa.com still serves ${a:-nothing} / ${w:-nothing} after 10 minutes"
+          exit 1
