@@ -64,7 +64,9 @@ test('the pieces are wired: the home box keeps its words, the loading screen dra
   assert.match(home, /onSent\?\.\(\);/);
   assert.doesNotMatch(home, /\/\/ attachment chips\. We are navigating away[\s\S]*onValueChange\(''\);/);
   assert.match(read('v2', 'shell', 'designs', 'HomeFrame.tsx'), /onSent=\{clearSaved\}/);
-  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ConversationFrame>\s*<RouteHandedQuestion \/>\s*<\/ConversationFrame>/);
+  // The frame lives in ChatRouteLoading, shared with the v2 segment boundary (destination-fallback.tsx).
+  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ChatRouteLoading>[\s\S]*?<RouteHandedQuestion \/>\s*<\/ChatRouteLoading>/);
+  assert.match(read('v2', 'features', 'conversations', 'conversation', 'ChatRouteLoading.tsx'), /<ConversationFrame>\{children\}<\/ConversationFrame>/);
   assert.match(read('v2', 'features', 'conversations', 'conversation', 'useConversationController.ts'), /initialHandoff: handoffSeed,/);
 });
 

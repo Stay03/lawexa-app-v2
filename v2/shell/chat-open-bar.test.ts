@@ -71,7 +71,8 @@ test('on a phone the bar room moves into the chat: its frame below the buttons, 
   const screen = read('v2', 'features', 'conversations', 'conversation', 'ConversationScreen.tsx');
   assert.match(screen, /data-v2-chat-frame=""/);
   // The skeleton the route shows first sits below the buttons too.
-  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /data-v2-chat-frame=""/);
+  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ChatRouteLoading>/);
+  assert.match(read('v2', 'features', 'conversations', 'conversation', 'ChatRouteLoading.tsx'), /data-v2-chat-frame=""/);
 });
 
 test('a chat draws no title and no space at its top, in the skeleton or the loaded page (Stay, 15 October 2026)', () => {

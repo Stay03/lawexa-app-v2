@@ -1,6 +1,5 @@
-import { ConversationFrame } from '@/v2/features/conversations/conversation/skeletons';
+import { ChatRouteLoading } from '@/v2/features/conversations/conversation/ChatRouteLoading';
 import { RouteHandedQuestion } from '@/v2/features/conversations/conversation/HandedQuestion';
-import { RouteSkeletonMark } from '@/v2/features/conversations/conversation/route-skeleton-mark';
 
 /**
  * Route-level loading boundary for `/c/[conversationId]`, following the v2
@@ -34,18 +33,11 @@ import { RouteSkeletonMark } from '@/v2/features/conversations/conversation/rout
  * its own (identical) skeleton at once instead of holding it (skeleton-hold.ts).
  */
 export default function Loading() {
+  // The same screen the v2 segment boundary draws for a chat (destination-fallback.tsx).
   return (
-    // `data-v2-chat-frame`: below the open bar's buttons on a phone, as the
-    // screen it stands in for is (shell.css `.v2-shell[data-v2-chat]`).
-    <div className="relative flex h-full min-h-0 flex-col" data-v2-chat-frame="">
-      <RouteSkeletonMark />
-      <span role="status" className="sr-only">
-        Loading this conversation
-      </span>
+    <ChatRouteLoading>
       {/* A first message from the homepage shows its question here, not grey bars (HandedQuestion). */}
-      <ConversationFrame>
-        <RouteHandedQuestion />
-      </ConversationFrame>
-    </div>
+      <RouteHandedQuestion />
+    </ChatRouteLoading>
   );
 }
