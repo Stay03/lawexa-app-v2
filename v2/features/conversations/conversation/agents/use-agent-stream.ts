@@ -4,6 +4,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { CLOSED } from '@/lib/stream/authed-event-source';
 import { openAnswerSource } from '@/v2/runtime/answer-source/answer-source';
+import { helperTransport } from '@/v2/runtime/answer-source/transports';
 import { useAuthStore } from '@/lib/stores/authStore';
 import type { TextDeltaEvent, TextResetEvent, ToolCallingEvent, ToolCompleteEvent } from '@/types/chat';
 import { createLiveSeqFilter } from '@/v2/runtime/chat-engine/live-seq';
@@ -51,14 +52,23 @@ interface SharedTurn {
 
 const turns = new Map<string, SharedTurn>();
 
-function open(executionId: string): SharedTurn {
+/** Where a helper's turn sits in the chain: its own conversation and the one that called it. */
+export interface AgentLineage {
+  conversationId: string;
+  parentConversationId: string | null;
+}
+
+function open(executionId: string, lineage: AgentLineage | null): SharedTurn {
   const turn: SharedTurn = { live: EMPTY, readers: new Set(), onEnds: new Map(), ended: false, close: () => {} };
   const set = (next: (held: AgentLiveTurn) => AgentLiveTurn) => {
     turn.live = next(turn.live);
     for (const read of turn.readers) read();
   };
-  // The helper agent's own answer, over Reverb or today's stream (answer-source.ts).
-  const source = openAnswerSource({ executionId, getToken: () => useAuthStore.getState().token });
+  // The helper agent's own answer, delivered as its parent's is (answer-source/transports.ts).
+  const transport = lineage?.parentConversationId
+    ? helperTransport(executionId, lineage.conversationId, lineage.parentConversationId)
+    : undefined;
+  const source = openAnswerSource({ executionId, getToken: () => useAuthStore.getState().token, transport });
   const repeated = createLiveSeqFilter();
   let iteration = -1;
   const end = () => {
@@ -113,10 +123,10 @@ function open(executionId: string): SharedTurn {
   return turn;
 }
 
-function ensure(executionId: string): SharedTurn {
+function ensure(executionId: string, lineage: AgentLineage | null): SharedTurn {
   let turn = turns.get(executionId);
   if (!turn) {
-    turn = open(executionId);
+    turn = open(executionId, lineage);
     turns.set(executionId, turn);
   }
   return turn;
@@ -130,8 +140,8 @@ function release(executionId: string, turn: SharedTurn) {
 }
 
 /** Join a turn's stream; the returned function leaves it. */
-function join(executionId: string, read: () => void): () => void {
-  const turn = ensure(executionId);
+function join(executionId: string, lineage: AgentLineage | null, read: () => void): () => void {
+  const turn = ensure(executionId, lineage);
   turn.readers.add(read);
   return () => {
     turn.readers.delete(read);
@@ -152,10 +162,19 @@ function join(executionId: string, read: () => void): () => void {
  * An event relayed twice on the connection (same seq) is dropped before it is
  * applied, as the chat's own stream does (live-seq.ts).
  */
-export function useAgentStream(executionId: string | null, onEnd: () => void): AgentLiveTurn {
+export function useAgentStream(executionId: string | null, onEnd: () => void, lineage: AgentLineage | null = null): AgentLiveTurn {
   // No turn running (null): nothing to watch. A card passes its own state either way, so it stays one element
   // whether its agent works or not (a slip's tuck is a motion, not a new card).
-  const subscribe = useCallback((read: () => void) => (executionId ? join(executionId, read) : () => undefined), [executionId]);
+  // The lineage by its two ids, so a new object each render does not re-subscribe.
+  const helperConversation = lineage?.conversationId ?? null;
+  const parentConversation = lineage?.parentConversationId ?? null;
+  const subscribe = useCallback(
+    (read: () => void) =>
+      executionId
+        ? join(executionId, helperConversation ? { conversationId: helperConversation, parentConversationId: parentConversation } : null, read)
+        : () => undefined,
+    [executionId, helperConversation, parentConversation],
+  );
   const live = useSyncExternalStore(
     subscribe,
     () => (executionId ? (turns.get(executionId)?.live ?? EMPTY) : EMPTY),
@@ -167,7 +186,7 @@ export function useAgentStream(executionId: string | null, onEnd: () => void): A
   // stable callback, or it re-registers each render.
   useEffect(() => {
     if (!executionId) return;
-    const turn = ensure(executionId);
+    const turn = ensure(executionId, helperConversation ? { conversationId: helperConversation, parentConversationId: parentConversation } : null);
     turn.onEnds.set(onEnd, (turn.onEnds.get(onEnd) ?? 0) + 1);
     return () => {
       const count = (turn.onEnds.get(onEnd) ?? 1) - 1;
@@ -175,7 +194,7 @@ export function useAgentStream(executionId: string | null, onEnd: () => void): A
       else turn.onEnds.delete(onEnd);
       release(executionId, turn);
     };
-  }, [executionId, onEnd]);
+  }, [executionId, onEnd, helperConversation, parentConversation]);
 
   return live;
 }

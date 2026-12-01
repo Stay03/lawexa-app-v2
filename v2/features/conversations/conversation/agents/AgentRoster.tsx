@@ -250,7 +250,7 @@ type StatusChildren = (status: CardStatus, writing: string) => React.ReactNode;
  */
 function StatusOf({ node, onTurnEnd, children }: { node: ChainNode; onTurnEnd: () => void; children: StatusChildren }) {
   const running = node.executionId && node.state === 'running' ? node.executionId : null;
-  const live = useAgentStream(running, onTurnEnd);
+  const live = useAgentStream(running, onTurnEnd, { conversationId: node.conversationId, parentConversationId: node.parentConversationId ?? null });
   const status = cardStatus(node, running ? { steps: live.steps, writing: live.text.length > 0 } : null, wordsOf);
   return <>{children(status, running ? live.text : '')}</>;
 }

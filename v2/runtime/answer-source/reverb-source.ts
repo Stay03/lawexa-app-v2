@@ -188,7 +188,7 @@ export class ReverbAnswerSource implements SseLike {
 
   private passOn(event: AnswerEvent) {
     this.lastSeq = event.seq;
-    this.lastId = event.id;
+    if (event.id) this.lastId = event.id;
     this.dispatch(event.type, event.data, event.id);
   }
 

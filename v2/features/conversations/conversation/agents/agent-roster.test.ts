@@ -283,10 +283,10 @@ test('Stop ends the agent’s turn, never just the chat’s waiting; the row str
   // One stream per running turn, from the reader the side panel uses; its end re-reads the list and the jobs. One
   // status component whatever the agent's state, so its card stays one element from slide out to tuck (frame
   // samples, 26 November 2026: a card that swapped components mounted again and slid out a second time).
-  assert.match(roster, /const running = node\.executionId && node\.state === 'running' \? node\.executionId : null;\s*const live = useAgentStream\(running, onTurnEnd\);/);
+  assert.match(roster, /const running = node\.executionId && node\.state === 'running' \? node\.executionId : null;\s*const live = useAgentStream\(running, onTurnEnd, \{ conversationId: node\.conversationId, parentConversationId: node\.parentConversationId \?\? null \}\);/);
   assert.doesNotMatch(roster, /function LiveStatus|<LiveStatus/);
   const stream = here('agents', 'use-agent-stream.ts');
-  assert.match(stream, /export function useAgentStream\(executionId: string \| null, onEnd: \(\) => void\): AgentLiveTurn \{/);
+  assert.match(stream, /export function useAgentStream\(executionId: string \| null, onEnd: \(\) => void, lineage: AgentLineage \| null = null\): AgentLiveTurn \{/);
   assert.match(stream, /useEffect\(\(\) => \{\s*if \(!executionId\) return;/);
   assert.match(roster, /queryKey: \[\.\.\.agentChainQueries\.all\(\), chatId\]/);
   assert.match(roster, /queryKey: \[\.\.\.agentConversationQueries\.all\(\), chatId\]/);
@@ -303,7 +303,7 @@ test('Stop ends the agent’s turn, never just the chat’s waiting; the row str
 
 test('the side panel streams the agent’s reply, with Stop in its write box', () => {
   const panel = here('agents', 'AgentConversationPanel.tsx');
-  assert.match(panel, /\{running \? <LiveTurn key=\{running\} executionId=\{running\} agentName=\{agentName\} onEnd=\{refresh\} \/> : null\}/);
+  assert.match(panel, /\{running \? <LiveTurn key=\{running\} executionId=\{running\} agentName=\{agentName\} onEnd=\{refresh\} lineage=\{\{ conversationId, parentConversationId: parentId \}\} \/> : null\}/);
   assert.match(panel, /aria-label=\{`Stop \$\{conversation\.agent\.name\}`\}/);
   assert.match(panel, /void chatApi\.cancelStream\(running, token\);/);
 });

@@ -27,7 +27,7 @@ import { agentConversationTopic, agentTranscriptRows, subAgentPlaces, subAgentRe
 import { useChainEntry, useRosterReplyIds } from './context';
 import { agentChainQueries, agentConversationQueries } from './queries';
 import { useAgentPanelSource } from './agent-panel-source';
-import { useAgentStream } from './use-agent-stream';
+import { useAgentStream, type AgentLineage } from './use-agent-stream';
 import { sendsOnEnter } from '@/lib/utils/enter-key';
 import { DictateButton } from '@/v2/features/dictation/DictateButton';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
@@ -107,7 +107,7 @@ export function AgentConversationPanel({ conversationId }: { conversationId: str
                 ) : null}
               </Fragment>
             ))}
-            {running ? <LiveTurn key={running} executionId={running} agentName={agentName} onEnd={refresh} /> : null}
+            {running ? <LiveTurn key={running} executionId={running} agentName={agentName} onEnd={refresh} lineage={{ conversationId, parentConversationId: parentId }} /> : null}
             {rows.length === 0 && !running ? <p className="text-sm text-muted-foreground">Nothing has been said here yet.</p> : null}
           </>
         )}
@@ -216,8 +216,18 @@ function StepList({ calls, live = false }: { calls: readonly AgentStepCall[]; li
 }
 
 /** The turn the agent is taking now: its lookups so far, the running one last, then its answer as it streams. */
-function LiveTurn({ executionId, agentName, onEnd }: { executionId: string; agentName: string | null; onEnd: () => void }) {
-  const live = useAgentStream(executionId, onEnd);
+function LiveTurn({
+  executionId,
+  agentName,
+  onEnd,
+  lineage,
+}: {
+  executionId: string;
+  agentName: string | null;
+  onEnd: () => void;
+  lineage: AgentLineage;
+}) {
+  const live = useAgentStream(executionId, onEnd, lineage);
   const running = live.steps.length > 0 && !live.steps[live.steps.length - 1].done;
   return (
     <div aria-live="polite" className="flex flex-col gap-2">

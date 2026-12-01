@@ -455,7 +455,7 @@ export const conversationsQueries = {
       queryFn: async () => {
         const status = await chatApi.getStatus(conversationId, { withoutMessages: true });
         // How a turn this chat is running is delivered (answer-source/transports.ts).
-        noteTransport(status.data);
+        noteTransport(status.data, conversationId);
         return status;
       },
       staleTime: STALE_TIMES.live,

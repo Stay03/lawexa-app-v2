@@ -83,7 +83,7 @@ test('the panel watches the running turn, posts to the agent conversation route,
   // The turn is watched with the login in a header, never in the address.
   const stream = here('agents', 'use-agent-stream.ts');
   // The helper's own answer, over Reverb or today's stream (answer-source.ts).
-  assert.match(stream, /openAnswerSource\(\{ executionId, getToken: \(\) => useAuthStore\.getState\(\)\.token \}\)/);
+  assert.match(stream, /openAnswerSource\(\{ executionId, getToken: \(\) => useAuthStore\.getState\(\)\.token, transport \}\)/);
   assert.doesNotMatch(stream, /token=/);
   // A typed message goes to its own route, never POST /api/chat.
   assert.match(read('lib', 'api', 'agent-conversations.ts'), /apiClient\.post<AgentConversationSendResponse>\(`\/agent-conversations\/\$\{agentConversationUuid\}\/messages`/);

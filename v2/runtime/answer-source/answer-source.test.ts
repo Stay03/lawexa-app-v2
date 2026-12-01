@@ -263,10 +263,37 @@ test('the chat and the helper panels open their answers through the one source, 
   assert.match(engine, /const es = openAnswerSource\(\{ executionId: execId, getToken \}\);/);
   assert.doesNotMatch(engine, /new AuthedEventSource\(/);
   const starts = engine.match(/await chatApi\.(start|getStatus)\(/g)?.length ?? 0;
-  const notes = engine.match(/noteTransport\((response|statusResponse)\.data\);/g)?.length ?? 0;
+  const notes = engine.match(/noteTransport\((response|statusResponse)\.data, convId\);/g)?.length ?? 0;
   assert.equal(notes, starts, 'every start and status read in the engine notes the transport');
   const panel = read('v2', 'features', 'conversations', 'conversation', 'agents', 'use-agent-stream.ts');
   assert.match(panel, /openAnswerSource\(\{ executionId, getToken: /);
   assert.match(read('v2', 'features', 'conversations', 'start-conversation.ts'), /noteTransport\(answer\.data\);/);
-  assert.match(read('v2', 'features', 'conversations', 'queries.ts'), /noteTransport\(status\.data\);/);
+  assert.match(read('v2', 'features', 'conversations', 'queries.ts'), /noteTransport\(status\.data, conversationId\);/);
+});
+
+test('a helper comes as its parent conversation’s answer does, on answers.{its own execution id}', async () => {
+  const { noteTransport, helperTransport, forgetTransports } = await import('./transports');
+  forgetTransports();
+  // The parent conversation's answer was SSE: so are its helpers.
+  noteTransport({ execution_id: 'TEST-root-1' }, 'TEST-chat');
+  assert.equal(helperTransport('TEST-helper-1', 'TEST-agent-conv', 'TEST-chat'), SSE_TRANSPORT);
+  // Its answer came over Reverb: so do its helpers, and their own helpers.
+  noteTransport({ execution_id: 'TEST-root-2', transport: 'reverb', channel: 'answers.TEST-root-2' }, 'TEST-chat');
+  assert.deepEqual(helperTransport('TEST-helper-2', 'TEST-agent-conv', 'TEST-chat'), { mode: 'reverb', channel: 'answers.TEST-helper-2' });
+  assert.deepEqual(helperTransport('TEST-helper-3', 'TEST-sub-agent-conv', 'TEST-agent-conv'), { mode: 'reverb', channel: 'answers.TEST-helper-3' });
+  // A conversation nothing was noted for: SSE.
+  assert.equal(helperTransport('TEST-helper-4', 'TEST-x', 'TEST-unknown'), SSE_TRANSPORT);
+});
+
+test('an expired stream’s terminal comes from the database with no id or seq, and still ends the answer', async () => {
+  const caught = readCatchUp({ execution_id: 'TEST', state: 'ended', events: [{ id: null, seq: null, type: 'completed', data: { content: 'TEST saved answer' } }], cursor: { id: null, seq: null } });
+  assert.equal(caught.events.length, 1);
+  assert.equal(caught.events[0].type, 'completed');
+  const s = setup([{ events: [ev(1)], running: true }, caught]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.reconnect!();
+  await settle();
+  assert.deepEqual(s.asked, ['0', '1-0'], 'the id held stays the last real one');
+  assert.ok(s.seen.includes('completed::TEST saved answer'));
 });

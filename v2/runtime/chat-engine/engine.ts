@@ -885,7 +885,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         // Only the status is read here, and the reload below leaves out the
         // steps' results (a step fetches its own): both answers stay small.
         const response = await chatApi.getStatus(convId, { withoutMessages: true });
-        noteTransport(response.data);
+        noteTransport(response.data, convId);
         if (response.data.status !== 'pending') {
           stopPolling();
           endTurnForServerCopy();
@@ -1056,7 +1056,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     const checked = eventSource;
     try {
       const response = await chatApi.getStatus(convId, { withoutMessages: true });
-      noteTransport(response.data);
+      noteTransport(response.data, convId);
       // The stream finished the turn itself while the status was on its way:
       // its terminal already drew the answer, so nothing is reloaded over it.
       if (eventSource !== checked) return;
@@ -2578,7 +2578,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       };
       const response = await chatApi.start(applyJurisdiction(baseBody, choice));
       // How this answer will be delivered (answer-source/transports.ts).
-      noteTransport(response.data);
+      noteTransport(response.data, convId);
 
       if (response.success) {
         // The server closed the open card with this send: answered by these
@@ -2873,7 +2873,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
 
     try {
       const statusResponse = await chatApi.getStatus(convId);
-      noteTransport(statusResponse.data);
+      noteTransport(statusResponse.data, convId);
       const status = statusResponse.data;
 
       if (status.status === 'completed') {
@@ -2915,7 +2915,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(originalMsg.replyTo && { reply_to_message_id: originalMsg.replyTo.id }),
       };
       const response = await chatApi.start(applyJurisdiction(retryBody, jurisdiction));
-      noteTransport(response.data);
+      noteTransport(response.data, convId);
       if (response.success) {
         // As a send: no answer coming (a tag-only Space, untagged) ends the retry here.
         const retryExecution = response.data.execution_id;
@@ -2977,7 +2977,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       const response = await chatApi.getStatus(convId, { withoutMessages: true });
       // The host learns whose turn this is before the engine attaches to it.
       handlers.onStatusRead?.(convId, response);
-      noteTransport(response.data);
+      noteTransport(response.data, convId);
       const status = response.data;
       // "Pending" for a turn this screen has already seen end is a read that
       // lags the end: the turn is over, and there is nothing to attach to.

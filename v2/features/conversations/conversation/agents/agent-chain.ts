@@ -31,6 +31,8 @@ export interface ChainNode {
   words: string;
   /** The turn to stream while it runs; null otherwise. */
   executionId: string | null;
+  /** The conversation that called this agent: its turn comes over the same transport (answer-source/transports.ts). */
+  parentConversationId?: string;
   /** Whether this reader may stop it (only while it runs). */
   canStop: boolean;
   /** The start of this call's reply, as plain words, once it replied. */
@@ -70,6 +72,7 @@ function node(entry: AgentChainEntry, askedBy: string, children: ChainNode[]): C
   const reply = entry.state === 'replied' ? (entry.latest_call?.reply ?? null) : null;
   return {
     conversationId: entry.id,
+    parentConversationId: entry.parent_conversation_id,
     name: entry.agent.name,
     depth: entry.depth,
     state: entry.state,

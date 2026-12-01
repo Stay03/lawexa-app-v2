@@ -99,6 +99,18 @@ export function catchUpUrl(executionId: string, afterId: string): string {
   return `${API_BASE_URL}/api/chat/stream/${encodeURIComponent(executionId)}/events?after=${encodeURIComponent(afterId)}`;
 }
 
+/**
+ * An expired stream's (or a confidential chat's) terminal comes from the
+ * database, with no stream id and no seq (Backend, 1 December). It is still
+ * the answer's end, so it is kept, numbered after everything held.
+ */
+function readUnnumberedTerminal(raw: unknown): AnswerEvent | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { id, seq, type, data } = raw as Record<string, unknown>;
+  if (typeof type !== 'string' || (seq !== null && seq !== undefined) || (id !== null && id !== undefined)) return null;
+  return { id: '', seq: Number.MAX_SAFE_INTEGER, type, ...(data !== undefined ? { data } : {}) };
+}
+
 export function readCatchUp(raw: unknown): CatchUp {
   const body = (typeof raw === 'object' && raw !== null && 'data' in raw && !('events' in raw) ? (raw as { data: unknown }).data : raw) as {
     state?: unknown;
@@ -106,7 +118,11 @@ export function readCatchUp(raw: unknown): CatchUp {
   } | null;
   return {
     running: body?.state !== 'ended',
-    events: Array.isArray(body?.events) ? body.events.map(readEvent).filter((event): event is AnswerEvent => event !== null && !event.ref) : [],
+    events: Array.isArray(body?.events)
+      ? body.events
+          .map((item) => readEvent(item) ?? readUnnumberedTerminal(item))
+          .filter((event): event is AnswerEvent => event !== null && !event.ref)
+      : [],
   };
 }
 
