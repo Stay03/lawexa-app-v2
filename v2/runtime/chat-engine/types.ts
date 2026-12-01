@@ -285,6 +285,22 @@ export interface ChatEngineConfig extends ChatEngineHandlers {
   initialHistory?: ConversationData | null;
 
   /**
+   * A first message handed over from the homepage (conv_init), read once when
+   * the engine is built: its snapshot is born holding that question, so the
+   * chat's first frame shows it. `connectToStream` with the same message then
+   * attaches to the answer without drawing it a second time. Ignored when
+   * `initialHistory` is given.
+   */
+  initialHandoff?: {
+    conversationId: string;
+    message: string;
+    attachments?: MessageAttachment[];
+    redaction?: RedactionSummary;
+    userMessageId?: number | null;
+    voiceKey?: string;
+  } | null;
+
+  /**
    * Token-flush cadence in ms (foundation-standards §5 prescribes 50–80ms).
    * Defaults to 60. With smoothing ON this governs the DISABLED-mode publish cadence
    * (arrival mirroring); with smoothing OFF it is the publish cadence outright.

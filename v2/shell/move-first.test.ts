@@ -168,10 +168,11 @@ test('the conversation frame counts as a skeleton on screen, so the screen draws
   // (skeleton-hold.ts). The screen reads the mark in its first render, while
   // the layer is still mounted; the layer leaves in the commit that mounts it.
   assert.match(moveFirst, /import \{ RouteSkeletonMark \} from '@\/v2\/features\/conversations\/conversation\/route-skeleton-mark';/);
-  assert.match(moveFirst, /function ConversationMoveFrame\(\) \{\s*return \(\s*<>\s*<RouteSkeletonMark \/>\s*<ConversationFrame \/>\s*<\/>\s*\);\s*\}/);
+  // The frame also draws a homepage send's question instead of bars (HandedQuestion, 30 November 2026).
+  assert.match(moveFirst, /function ConversationMoveFrame\(\{ href \}: \{ href: string \}\) \{[\s\S]*?<RouteSkeletonMark \/>\s*<ConversationFrame>[\s\S]*?<HandedQuestionOrSkeleton conversationId=\{conversationId\} \/>[\s\S]*?<\/ConversationFrame>/);
   assert.match(moveFirst, /conversation: ConversationMoveFrame,/);
   // Kind-specific: only the conversation screen reads the counter.
-  const pageFrame = moveFirst.slice(moveFirst.indexOf('function PageFrame()'), moveFirst.indexOf('function ConversationMoveFrame()'));
+  const pageFrame = moveFirst.slice(moveFirst.indexOf('function PageFrame()'), moveFirst.indexOf('function ConversationMoveFrame('));
   assert.doesNotMatch(pageFrame, /RouteSkeletonMark/);
   assert.doesNotMatch(moveFirst.slice(moveFirst.indexOf('function PendingScreen(')), /RouteSkeletonMark/);
 });

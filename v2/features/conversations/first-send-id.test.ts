@@ -234,5 +234,6 @@ for (const mode of ['confidential', 'redacted'] as const) test(`a ${mode} first 
 test('the home box opens every new chat inside the app, private ones too', () => {
   const home = readFileSync(join(process.cwd(), 'v2', 'shell', 'designs', 'HomeComposer.tsx'), 'utf8');
   assert.doesNotMatch(home, /window\.location\.assign/);
-  assert.match(home, /router\.push\(target\);/);
+  // Inside the app, moving first as a tap does (move-first.tsx, 30 November 2026).
+  assert.match(home, /moveFirstTo\(target, 'conversation', \{ readAhead: false \}\);/);
 });

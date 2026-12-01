@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -122,12 +123,12 @@ export function ComposerSkeleton() {
  * before any route work starts. `aria-hidden` + `inert`: each consumer carries
  * its own `role="status"` announcement outside this subtree.
  */
-export function ConversationFrame() {
+export function ConversationFrame({ children }: { children?: ReactNode } = {}) {
   return (
     <>
       <div aria-hidden inert className="min-h-0 flex-1 overflow-hidden">
         <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-6 pb-[calc(var(--v2-conv-dock-h,7rem)+1rem)]">
-          <TranscriptSkeleton />
+          {children ?? <TranscriptSkeleton />}
         </div>
       </div>
     </>

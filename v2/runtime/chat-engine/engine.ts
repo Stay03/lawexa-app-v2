@@ -412,6 +412,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
    * adoption, the device-owned IDB load, and the first user turn of a live send.
    */
   let messagesConversationId: string | null = null;
+  /** The homepage question the engine was born holding (`initialHandoff`), until the handoff attaches to it. */
+  let handedAtBirth: { id: string; content: string } | null = null;
   /**
    * The EXACT server record the current rows were built from (`null` when they came
    * from anywhere else — the device-owned IDB transcript, or a live turn). Identity,
@@ -543,12 +545,29 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     replyTo?: MessageReplyTo,
     redaction?: RedactionSummary,
   ): EngineMessage {
+    const message = userRow(content, attachments, replyTo, redaction);
+    // A live turn is a transcript beginning too (the home handoff opens a brand-new
+    // conversation this way, with no history load at all), so the rows from here on
+    // belong to the conversation the engine is pointed at.
+    messagesConversationId = conversationId;
+    setMessages((msgs) => [...msgs, message]);
+    setState((prev) => ({ ...prev, error: null }));
+    return message;
+  }
+
+  /** A question drawn on this device, before the server names it. */
+  function userRow(
+    content: string,
+    attachments?: MessageAttachment[] | MessageAttachment,
+    replyTo?: MessageReplyTo,
+    redaction?: RedactionSummary,
+  ): ChatMessage {
     const list: MessageAttachment[] | undefined = Array.isArray(attachments)
       ? attachments
       : attachments
         ? [attachments]
         : undefined;
-    const message: ChatMessage = {
+    return {
       id: generateId(),
       role: 'user',
       content,
@@ -558,13 +577,6 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       ...(redaction && { redaction }),
       ...(list && list.length > 0 && { attachments: list, attachment: list[0] }),
     };
-    // A live turn is a transcript beginning too (the home handoff opens a brand-new
-    // conversation this way, with no history load at all), so the rows from here on
-    // belong to the conversation the engine is pointed at.
-    messagesConversationId = conversationId;
-    setMessages((msgs) => [...msgs, message]);
-    setState((prev) => ({ ...prev, error: null }));
-    return message;
   }
 
   function removeMessage(messageId: string) {
@@ -1424,7 +1436,15 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     }
 
     if (initialMessage) {
-      const handed = addUserMessage(initialMessage, initialAttachments, undefined, initialRedaction);
+      // Born holding this question (`initialHandoff`): attach to that row, never draw a second.
+      const seeded = handedAtBirth !== null && initialMessage === handedAtBirth.content
+        ? state.messages.find((m) => m.id === handedAtBirth?.id)
+        : // Or already on screen from the server's own record (a cached copy beat the handoff): that row.
+          typeof initialMessageId === 'number'
+          ? state.messages.find((m) => m.id === `${SERVER_ROW_PREFIX}${initialMessageId}`)
+          : undefined;
+      handedAtBirth = null;
+      const handed = seeded ?? addUserMessage(initialMessage, initialAttachments, undefined, initialRedaction);
       // The home composer's message is saved already (its start response gave
       // the id): drawn with it, as send() draws its own, so the jobs and agents
       // this turn starts find their question at once (Lucy's check 2, 13
@@ -1435,7 +1455,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       }
       // A dictated homepage question: its voice line, saving then playable, as
       // a question sent from this box draws it (voice-after-send).
-      const voiceClip = initialVoiceKey ? heldVoiceClip(initialVoiceKey) : null;
+      const voiceClip = initialVoiceKey && !('voiceClip' in handed && handed.voiceClip) ? heldVoiceClip(initialVoiceKey) : null;
       if (voiceClip) setMessages((msgs) => msgs.map((m) => (m.id === handed.id ? { ...m, voiceClip } : m)));
     }
 
@@ -3043,6 +3063,21 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
   // consistent because a server render has no browser query cache to seed from, so
   // `initialHistory` is only ever populated on the client — and on the one render
   // that both happens (a hard load), the client's cache is cold too.
+  if (!config.initialHistory && config.initialHandoff) {
+    const handoff = config.initialHandoff;
+    const row: ChatMessage = {
+      ...userRow(handoff.message, handoff.attachments, undefined, handoff.redaction),
+      ...(typeof handoff.userMessageId === 'number' && { savedId: handoff.userMessageId }),
+    };
+    const voiceClip = handoff.voiceKey ? heldVoiceClip(handoff.voiceKey) : null;
+    const seeded: ChatMessage = voiceClip ? { ...row, voiceClip } : row;
+    conversationId = handoff.conversationId;
+    messagesConversationId = handoff.conversationId;
+    handedAtBirth = { id: seeded.id, content: seeded.content };
+    // Assigned directly, as the warm-cache seed is (render phase; see below).
+    state = { ...INITIAL_SNAPSHOT, conversationId: handoff.conversationId, messages: [seeded] };
+  }
+
   if (config.initialHistory) {
     const seed = config.initialHistory;
     conversationId = seed.id;
