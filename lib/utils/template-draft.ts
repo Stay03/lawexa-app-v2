@@ -61,7 +61,7 @@ export function laterTemplateDraftCard(local: TemplateDraftCard, server: Templat
   return STAGE[server.status] >= STAGE[local.status] ? server : local;
 }
 
-/** "Template · 4 blanks · Property": what the draft is, from its own tags. */
+/** "New template · 4 blanks · Agreement · Property": what the draft is, from its own tags. */
 export function templateDraftKindLine(card: Pick<TemplateDraftCard, 'blanksCount' | 'documentType' | 'practiceArea'>): string {
   const parts = ['New template', card.blanksCount === 1 ? '1 blank' : `${card.blanksCount} blanks`];
   if (card.documentType) parts.push(card.documentType);

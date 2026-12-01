@@ -108,7 +108,7 @@ test("after a reload the card sits under its answer, and the answer still ends t
   assert.equal(reply.content, 'TEST DATA. Here is the template.');
   assert.deepEqual(reply.templateDraft, card('tdraft-2', 'proposed'));
   // A card this app cannot read stays a plain answer.
-  const unreadable = transformApiMessages([{ ...rows[1], metadata: { ...WIRE, status: 'archived' } } as ApiMessage]);
+  const unreadable = transformApiMessages([{ ...rows[1], metadata: { ...WIRE, status: 'archived' } } as unknown as ApiMessage]);
   assert.equal((unreadable[0] as ChatMessage).templateDraft, undefined);
   assert.equal((unreadable[0] as ChatMessage).content, 'TEST DATA. Here is the template.');
 });
