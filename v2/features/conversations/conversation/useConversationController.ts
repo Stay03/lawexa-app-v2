@@ -567,12 +567,12 @@ export function useConversationController(
       // creator is the owner (server-verified id threaded from the page).
       connectToStream(executionId, message, attachments, redaction, userMessageId, voiceKey);
       if (serverUserId != null) setLocalOwnerId(serverUserId);
-      // Drop the ?init=1 marker so a manual reload takes the recovery path —
-      // unless embedded, where the URL is the HOST's (`/cases/…?chat=…`, no
-      // init marker to drop) and rewriting it would hijack the reader's page.
-      if (!embedded && typeof window !== 'undefined') {
-        window.history.replaceState({}, '', `/c/${conversationId}`);
-      }
+      // The URL is left as it is. It used to carry a `?init=1` marker that this
+      // mount removed with history.replaceState; nothing read the marker (a
+      // reload takes the recovery path because the handoff above is consumed),
+      // and the rewrite could land while the move's own navigation was still
+      // finishing, so the page mounted a second time without the handoff: an
+      // empty chat for a moment (Lucy's phone check, 1 December 2026).
       return () => {
         cancelled = true;
         liveRef.current = null;

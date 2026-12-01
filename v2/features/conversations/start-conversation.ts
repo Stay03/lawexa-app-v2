@@ -129,7 +129,7 @@ export interface StartConversationDeps {
 }
 
 export type StartConversationResult =
-  /** A brand-new conversation: the handoff is written; navigate to `/c/{id}?init=1`
+  /** A brand-new conversation: the handoff is written; navigate to `/c/{id}`
    *  inside the app, private modes included (the marks are already in memory). */
   | { status: 'created'; conversationId: string }
   /** 409 — a pending conversation already exists; navigate to it (no handoff). */
