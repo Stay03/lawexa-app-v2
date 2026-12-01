@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Recording, RecordingListPage } from '@/types/recording';
-import { failedLine, withRecording, withStage } from './recordings-list-model';
+import { failedLine, finishedNow, withRecording, withStage } from './recordings-list-model';
 
 /* Try again on a failed recording from the Files page's Recordings tab (Arthur,
  * 30 November 2026: a 21-minute meeting failed to transcribe after the recorder
@@ -61,4 +61,15 @@ test('a failed row offers Try again, the same retry the recorder’s card uses',
   assert.match(list, /mutationFn: \(\) => recordingsApi\.retry\(recording\.uuid\)/);
   // The row follows the stage without a reload.
   assert.match(list, /onRecordingUpdated\(\(event\) =>/);
+});
+
+test('a recording that has just finished is read again once, for its new transcript', () => {
+  const list = pages([row('a', { stage: 'transcribing' }), row('b')]);
+  assert.equal(finishedNow(list, { uuid: 'a', stage: 'done', error: null }), true, 'moving into done');
+  assert.equal(finishedNow(list, { uuid: 'b', stage: 'done', error: null }), false, 'already done: no second read');
+  assert.equal(finishedNow(list, { uuid: 'a', stage: 'failed', error: 'TEST it failed again' }), false, 'not done');
+  assert.equal(finishedNow(list, { uuid: 'zz', stage: 'done', error: null }), false, 'not in this list');
+  assert.equal(finishedNow(undefined, { uuid: 'a', stage: 'done', error: null }), false, 'no list loaded yet');
+  const source = readFileSync(join(process.cwd(), 'v2', 'features', 'recording', 'RecordingsList.tsx'), 'utf8');
+  assert.match(source, /const before = queryClient\.getQueryData<RecordingPages>\(recordingsListQuery\.queryKey\);[\s\S]*?if \(finishedNow\(before, event\)\) void queryClient\.invalidateQueries\(\{ queryKey: recordingsListQuery\.queryKey \}\);/);
 });
