@@ -125,6 +125,7 @@ export function ConversationScreen({
     upsertEvent,
     removeEvent,
     setSkillDraftStatus,
+    setTemplateDraftStatus,
   } = stream;
   // A draft save's "edited" line, drawn at once for the reader who saved
   // (draft/draft-edit-line.ts). The engine's own functions, so this never changes.
@@ -582,6 +583,7 @@ export function ConversationScreen({
             applyDraftEditLine={onDraftEditLine}
             cardQuestions={cardQuestions}
             settleSkillDraft={setSkillDraftStatus}
+            settleTemplateDraft={setTemplateDraftStatus}
             followResumedTurn={followResumedTurn}
             inSpace={controller.space !== null}
           >

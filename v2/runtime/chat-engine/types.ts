@@ -32,6 +32,7 @@ import type {
 } from '@/types/chat';
 import type { StreamSmoothingConfig } from './stream-smoother';
 import type { SkillDraftStatus } from '@/types/skill-draft';
+import type { TemplateDraftStatus } from '@/types/template-draft';
 
 export type { StreamSmoothingConfig, StreamStyle } from './stream-smoother';
 
@@ -409,6 +410,12 @@ export interface ChatEngine {
    * that draft. Applies while a stream is live. Returns whether rows changed.
    */
   setSkillDraftStatus(draft: string, status: SkillDraftStatus): boolean;
+  /**
+   * A template draft the reader kept, sent or set aside on this screen (the
+   * draft_template tool): its card takes the server's status, and the template
+   * it became, at once on every row showing that draft. Returns whether rows changed.
+   */
+  setTemplateDraftStatus(draft: string, status: TemplateDraftStatus, template?: string | null): boolean;
 
   /**
    * Replace the live callbacks + mode resolvers on a long-lived engine. The React
