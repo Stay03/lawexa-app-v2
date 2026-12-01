@@ -1,6 +1,8 @@
 import { AuthedEventSource } from '@/lib/stream/authed-event-source';
 import { catchUpUrl, readCatchUp, sseUrl, type AnswerTransport, type CatchUp } from './contract';
 import { ReverbAnswerSource, type ChannelPort, type SseLike } from './reverb-source';
+import { echoChannelPort } from './echo-port';
+import { transportFor } from './transports';
 
 /**
  * ONE ANSWER SOURCE for the main chat and the helper agent panels (thread
@@ -18,10 +20,11 @@ export type AnswerSource = SseLike;
 
 export interface OpenAnswerSource {
   executionId: string;
-  transport: AnswerTransport;
   getToken: () => string | null | undefined;
-  /** The Reverb connection, when the app has one (echo-port.ts); null keeps SSE. */
-  channel: ChannelPort | null;
+  /** How this answer is delivered; by default what its start or status response named (transports.ts). */
+  transport?: AnswerTransport;
+  /** The Reverb connection; by default the one the app keeps open (echo-port.ts). Null keeps SSE. */
+  channel?: ChannelPort | null;
 }
 
 /** Once Reverb fails to carry an answer, the rest of the session uses SSE (the plan). */
@@ -55,9 +58,12 @@ async function fetchAfter(executionId: string, afterId: string, getToken: () => 
   return readCatchUp(await response.json());
 }
 
-export function openAnswerSource({ executionId, transport, getToken, channel }: OpenAnswerSource): AnswerSource {
+export function openAnswerSource({ executionId, getToken, ...options }: OpenAnswerSource): AnswerSource {
   const openSse = () => new AuthedEventSource(sseUrl(executionId), { getToken });
-  if (transport.mode !== 'reverb' || !channel || reverbBlocked()) return openSse();
+  const transport = options.transport ?? transportFor(executionId);
+  if (transport.mode !== 'reverb' || reverbBlocked()) return openSse();
+  const channel = options.channel === undefined ? echoChannelPort() : options.channel;
+  if (!channel) return openSse();
   return new ReverbAnswerSource(executionId, transport.channel, {
     channel,
     fetchAfter: (id, after) => fetchAfter(id, after, getToken),

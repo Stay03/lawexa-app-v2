@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { readBeat, readCatchUp, readFrame, readTransport, SSE_TRANSPORT, type AnswerEvent, type CatchUp } from './contract';
 import { ReverbAnswerSource, type ChannelPort, type SseLike } from './reverb-source';
@@ -238,4 +240,33 @@ test('the wire shapes are read tolerantly', () => {
   assert.equal(caught.running, false);
   assert.deepEqual(caught.events, [ev(1)]);
   assert.equal(readCatchUp(null).running, true);
+});
+
+test('each start or status response notes how its answer comes; an answer nothing named is SSE', async () => {
+  const { noteTransport, transportFor, forgetTransports } = await import('./transports');
+  forgetTransports();
+  assert.equal(transportFor('TEST-exec-9'), SSE_TRANSPORT, 'never named');
+  noteTransport({ execution_id: 'TEST-exec-9', transport: 'reverb', channel: 'answers.TEST-exec-9' });
+  assert.deepEqual(transportFor('TEST-exec-9'), { mode: 'reverb', channel: 'answers.TEST-exec-9' });
+  noteTransport({ execution_id: 'TEST-exec-9' }); // a later read without the field
+  assert.equal(transportFor('TEST-exec-9'), SSE_TRANSPORT);
+  noteTransport({ execution_id: null, transport: 'reverb', channel: 'x' });
+  noteTransport(null);
+  for (let i = 0; i < 60; i += 1) noteTransport({ execution_id: `TEST-many-${i}`, transport: 'reverb', channel: `answers.${i}` });
+  assert.equal(transportFor('TEST-many-0'), SSE_TRANSPORT, 'only the recent answers are kept');
+  assert.equal(transportFor('TEST-many-59').mode, 'reverb');
+});
+
+test('the chat and the helper panels open their answers through the one source, and every start and status read notes the transport', () => {
+  const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
+  const engine = read('v2', 'runtime', 'chat-engine', 'engine.ts');
+  assert.match(engine, /const es = openAnswerSource\(\{ executionId: execId, getToken \}\);/);
+  assert.doesNotMatch(engine, /new AuthedEventSource\(/);
+  const starts = engine.match(/await chatApi\.(start|getStatus)\(/g)?.length ?? 0;
+  const notes = engine.match(/noteTransport\((response|statusResponse)\.data\);/g)?.length ?? 0;
+  assert.equal(notes, starts, 'every start and status read in the engine notes the transport');
+  const panel = read('v2', 'features', 'conversations', 'conversation', 'agents', 'use-agent-stream.ts');
+  assert.match(panel, /openAnswerSource\(\{ executionId, getToken: /);
+  assert.match(read('v2', 'features', 'conversations', 'start-conversation.ts'), /noteTransport\(answer\.data\);/);
+  assert.match(read('v2', 'features', 'conversations', 'queries.ts'), /noteTransport\(status\.data\);/);
 });

@@ -24,6 +24,7 @@ import { conversationsQueries } from './queries';
 import { settleRedactionDefault } from './redaction-default-cache';
 import { expectsAiReply } from '@/v2/runtime/chat-engine/ai-reply';
 import { markConfidential, markRedacted } from './conversation/mode-marks';
+import { noteTransport } from '@/v2/runtime/answer-source/transports';
 
 /**
  * startConversation — the ONE create-a-conversation flow for v2, extracted so both
@@ -361,8 +362,12 @@ export async function startConversation(
       // A dictated message's voice; never in a private mode (the server refuses it there).
       ...(input.voiceClipId !== undefined && !confidential && !redacted && { voice_clip_id: input.voiceClipId }),
     };
-    const post = (clientRequestId: string) =>
-      chatApi.start(applyJurisdiction({ ...baseBody, client_request_id: clientRequestId }, jurisdiction));
+    const post = async (clientRequestId: string) => {
+      const answer = await chatApi.start(applyJurisdiction({ ...baseBody, client_request_id: clientRequestId }, jurisdiction));
+      // How the first answer will be delivered (answer-source/transports.ts).
+      noteTransport(answer.data);
+      return answer;
+    };
     let response = await post(requestIdFor(firstSend));
 
     // A RETRY OF A SEND THE SERVER ALREADY ANSWERED: its chat, with nothing

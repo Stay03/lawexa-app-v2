@@ -25,7 +25,9 @@ import { chatApi } from '@/lib/api/chat';
 import { eventFromApi, transformApiMessages } from '@/lib/utils/transform-api-messages';
 import { applyJurisdiction } from '@/lib/utils/jurisdiction-payload';
 import { extractBlockedReason, extractUploadLimit } from '@/lib/utils/api-error';
-import { AuthedEventSource, CLOSED, CONNECTING } from '@/lib/stream/authed-event-source';
+import { CLOSED, CONNECTING } from '@/lib/stream/authed-event-source';
+import { noteTransport } from '@/v2/runtime/answer-source/transports';
+import { openAnswerSource, type AnswerSource } from '@/v2/runtime/answer-source/answer-source';
 import {
   RUN_TOGETHER,
   batchFromParameters,
@@ -110,8 +112,6 @@ import { reportChatError } from '../chat-errors/report';
 import type { IBlockedReason } from '@/types/message-pack';
 import { createCallMatcher } from '@/lib/utils/tool-call-match';
 import { dropVoice, heldVoiceClip, sendHeldVoice } from '../voice-after-send';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /**
  * The id prefix `transformApiMessages` gives every row built from SERVER history
@@ -396,7 +396,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
   // no cursor has backlog and re-arm on the next setTarget (appendText / thinking).
 
   // ── Connection / resilience state (v1 refs, as closure vars) ──
-  let eventSource: AuthedEventSource | null = null;
+  let eventSource: AnswerSource | null = null;
   let watchdog: ReturnType<typeof setInterval> | null = null;
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   let lastEventTime = 0;
@@ -885,6 +885,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         // Only the status is read here, and the reload below leaves out the
         // steps' results (a step fetches its own): both answers stay small.
         const response = await chatApi.getStatus(convId, { withoutMessages: true });
+        noteTransport(response.data);
         if (response.data.status !== 'pending') {
           stopPolling();
           endTurnForServerCopy();
@@ -1055,6 +1056,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     const checked = eventSource;
     try {
       const response = await chatApi.getStatus(convId, { withoutMessages: true });
+      noteTransport(response.data);
       // The stream finished the turn itself while the status was on its way:
       // its terminal already drew the answer, so nothing is reloaded over it.
       if (eventSource !== checked) return;
@@ -1487,10 +1489,10 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     }));
     executionId = execId;
 
-    // The login token travels in the Authorization header, never in the address
-    // (addresses end up in logs and history). See AuthedEventSource.
-    const streamUrl = `${API_BASE_URL}/api/chat/stream/${execId}`;
-    const es = new AuthedEventSource(streamUrl, { getToken });
+    // Over Reverb when this answer's start or status response named it, else
+    // today's stream (answer-source.ts). Either way the login token travels in
+    // a header, never in an address (addresses end up in logs and history).
+    const es = openAnswerSource({ executionId: execId, getToken });
     eventSource = es;
     startWatchdog();
 
@@ -2575,6 +2577,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
           }),
       };
       const response = await chatApi.start(applyJurisdiction(baseBody, choice));
+      // How this answer will be delivered (answer-source/transports.ts).
+      noteTransport(response.data);
 
       if (response.success) {
         // The server closed the open card with this send: answered by these
@@ -2869,6 +2873,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
 
     try {
       const statusResponse = await chatApi.getStatus(convId);
+      noteTransport(statusResponse.data);
       const status = statusResponse.data;
 
       if (status.status === 'completed') {
@@ -2910,6 +2915,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(originalMsg.replyTo && { reply_to_message_id: originalMsg.replyTo.id }),
       };
       const response = await chatApi.start(applyJurisdiction(retryBody, jurisdiction));
+      noteTransport(response.data);
       if (response.success) {
         // As a send: no answer coming (a tag-only Space, untagged) ends the retry here.
         const retryExecution = response.data.execution_id;
@@ -2971,6 +2977,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       const response = await chatApi.getStatus(convId, { withoutMessages: true });
       // The host learns whose turn this is before the engine attaches to it.
       handlers.onStatusRead?.(convId, response);
+      noteTransport(response.data);
       const status = response.data;
       // "Pending" for a turn this screen has already seen end is a read that
       // lags the end: the turn is over, and there is nothing to attach to.

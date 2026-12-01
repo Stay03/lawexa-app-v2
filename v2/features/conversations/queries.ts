@@ -9,6 +9,7 @@ import type {
 import { GC_TIMES, REFETCH_ON_VISIT, STALE_TIMES } from '@/v2/runtime/query';
 import { awaitsBackgroundJob } from './conversation/background-jobs/model';
 import { SPACE_CHAT_POLL_MS, stopsPolling } from './conversation/space-turn';
+import { noteTransport } from '@/v2/runtime/answer-source/transports';
 
 /**
  * Conversations query policy — copies the `v2/features/cases/queries.ts`
@@ -451,7 +452,12 @@ export const conversationsQueries = {
   status: ({ conversationId, viewerId }: ConversationDetailOptions) =>
     queryOptions({
       queryKey: [...conversationsQueries.statuses(), conversationId, { viewerId }] as const,
-      queryFn: () => chatApi.getStatus(conversationId, { withoutMessages: true }),
+      queryFn: async () => {
+        const status = await chatApi.getStatus(conversationId, { withoutMessages: true });
+        // How a turn this chat is running is delivered (answer-source/transports.ts).
+        noteTransport(status.data);
+        return status;
+      },
       staleTime: STALE_TIMES.live,
       gcTime: 0,
       retry: false,

@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
-import { CLOSED, AuthedEventSource } from '@/lib/stream/authed-event-source';
+import { CLOSED } from '@/lib/stream/authed-event-source';
+import { openAnswerSource } from '@/v2/runtime/answer-source/answer-source';
 import { useAuthStore } from '@/lib/stores/authStore';
 import type { TextDeltaEvent, TextResetEvent, ToolCallingEvent, ToolCompleteEvent } from '@/types/chat';
 import { createLiveSeqFilter } from '@/v2/runtime/chat-engine/live-seq';
 import { stepsOnCalling, stepsOnComplete, type AgentLiveStep } from './agent-live-steps';
 
 export type { AgentLiveStep } from './agent-live-steps';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /** The events that end a turn's stream (docs/streaming/frontend-streaming-guide.md). */
 const TERMINAL_EVENTS = ['completed', 'error', 'cancelled', 'timeout', 'end'] as const;
@@ -58,9 +57,8 @@ function open(executionId: string): SharedTurn {
     turn.live = next(turn.live);
     for (const read of turn.readers) read();
   };
-  const source = new AuthedEventSource(`${API_BASE_URL}/api/chat/stream/${executionId}`, {
-    getToken: () => useAuthStore.getState().token,
-  });
+  // The helper agent's own answer, over Reverb or today's stream (answer-source.ts).
+  const source = openAnswerSource({ executionId, getToken: () => useAuthStore.getState().token });
   const repeated = createLiveSeqFilter();
   let iteration = -1;
   const end = () => {
