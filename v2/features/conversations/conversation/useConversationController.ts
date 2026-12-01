@@ -20,12 +20,10 @@ import type {
   MessageAttachment,
   MessageReplyTo,
   QuestionCardAnswers,
-  RedactionSummary,
 } from '@/types/chat';
 import { isEventMessage } from '@/types/chat';
 import type { JurisdictionChoice } from '@/types/jurisdiction';
 import { stripPastedTags } from '@/lib/utils';
-import { isRedactionSummary } from '@/lib/utils/redaction-summary';
 import { readRedactionCategories } from '@/lib/utils/redaction-categories';
 import type { RedactionCategory } from '@/types/redaction';
 import type { VoiceClip } from '@/types/dictation';
@@ -54,6 +52,7 @@ import { agentChainQueries, agentConversationQueries } from './agents/queries';
 import { useSpaceChainLive } from './agents/use-space-chain-live';
 import { onHeldMessagesAnswered } from './agents/chain-events';
 import { useAuthStore } from '@/lib/stores/authStore';
+import { peekConvInit, readConvInit } from './conv-init';
 import { toast } from 'sonner';
 import type { MentionOptions } from '@/v2/features/channels/model';
 import {
@@ -139,75 +138,8 @@ function historyErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Failed to load conversation';
 }
 
-const CONV_INIT_PREFIX = 'conv_init_';
 /** Narration auto-expiry so the calm status line returns to its resting label. */
 const NARRATION_TTL_MS = 8000;
-
-interface InitAttachment {
-  file_id: number;
-  file_name: string;
-  file_size: number;
-  mime_type?: string;
-}
-
-interface StoredInit {
-  msg?: string;
-  exec?: string;
-  /** What redaction hid in the first message, in a redacted chat. */
-  redaction?: unknown;
-  attachments?: InitAttachment[];
-  /** The first message's saved id (start-conversation.ts). */
-  uid?: number;
-  /** The key of the first message's voice, going up after it (voice-after-send). */
-  voice?: string;
-  file_id?: number;
-  file_name?: string;
-  file_size?: number;
-}
-
-/** Read + parse the byte-compatible `conv_init_{id}` handoff wave-2 writes. */
-function readConvInit(conversationId: string): {
-  message: string | null;
-  executionId: string | null;
-  attachments: MessageAttachment[] | undefined;
-  redaction?: RedactionSummary;
-  /** The first message's saved id, when the home composer handed it over. */
-  userMessageId: number | null;
-  /** The held voice's key, when the home composer sent one with it. */
-  voiceKey?: string;
-} {
-  if (typeof window === 'undefined') {
-    return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  }
-  const key = `${CONV_INIT_PREFIX}${conversationId}`;
-  const raw = window.sessionStorage.getItem(key);
-  if (!raw) return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  try {
-    const parsed = JSON.parse(raw) as StoredInit;
-    let attachments: MessageAttachment[] | undefined;
-    if (Array.isArray(parsed.attachments) && parsed.attachments.length > 0) {
-      attachments = parsed.attachments;
-    } else if (parsed.file_id && parsed.file_name && parsed.file_size) {
-      // Legacy single-file shape — wrap into the canonical array (v1 parity).
-      attachments = [
-        { file_id: parsed.file_id, file_name: parsed.file_name, file_size: parsed.file_size },
-      ];
-    }
-    return {
-      message: parsed.msg ?? null,
-      executionId: parsed.exec ?? null,
-      attachments,
-      userMessageId: typeof parsed.uid === 'number' ? parsed.uid : null,
-      ...(isRedactionSummary(parsed.redaction) && { redaction: parsed.redaction }),
-      ...(typeof parsed.voice === 'string' && parsed.voice && { voiceKey: parsed.voice }),
-    };
-  } catch {
-    return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  } finally {
-    // Consume once — a reload must not replay a finished handoff.
-    window.sessionStorage.removeItem(key);
-  }
-}
 
 /** Truncate narration to a calm one-line status (first sentence / 120 chars). */
 function truncateNarration(text: string): string {
@@ -456,8 +388,17 @@ export function useConversationController(
   const streamStyle = useStreamStyle();
   const smoothing = useMemo(() => ({ style: streamStyle }), [streamStyle]);
 
+  // THE HANDOFF SEED. A first message from the homepage is drawn by the engine
+  // from its first snapshot, so the chat's first frame already shows it (Lucy,
+  // 28 November 2026: a blank moment after the loading screen). Peeked, not
+  // consumed: the mount flow below consumes it as it attaches to the stream.
+  const [handoffSeed] = useState(() => {
+    const init = peekConvInit(conversationId);
+    return init.message && init.executionId ? { conversationId, ...init, message: init.message } : null;
+  });
   const stream = useConversationStream({
     smoothing,
+    initialHandoff: handoffSeed,
     // THE WARM-CACHE SEED. Read once, when the engine is constructed: on a revisit
     // this is already the full transcript, so the engine's first snapshot carries it
     // and the screen paints with no skeleton and no empty frame. On a cold open it is
