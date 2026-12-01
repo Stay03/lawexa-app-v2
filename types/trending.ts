@@ -25,6 +25,7 @@ export interface TrendingCaseItem extends TrendingItemBase {
   display_title: string;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   principles: string | null;
   tags: string[] | null;
   level: string | null;

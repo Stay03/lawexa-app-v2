@@ -192,8 +192,14 @@ test("a call made from the turn a wake starts gets its rows too, at the end of t
 test("the panel draws its own sub-agents with the chat's roster, named for the agent, and their return with Open", () => {
   const dir = join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', 'agents');
   const source = readFileSync(join(dir, 'AgentConversationPanel.tsx'), 'utf8');
-  assert.match(source, /agentConversationQueries\.of\(\{ parentId: conversationId, viewerId \}\)/);
-  assert.match(source, /places\.has\(index\) \? <AgentRoster messageId=\{places\.get\(index\) \?\? null\} askedBy=\{agentName \?\? 'This agent'\} \/>/);
+  // Chain view (25 November 2026): its agents come from the page's one chain read, hung from this agent.
+  assert.match(source, /const entry = useChainEntry\(conversationId\);/);
+  assert.match(
+    source,
+    /places\.has\(index\) \? \(\s*<AgentRoster\s*messageId=\{places\.get\(index\) \?\? null\}\s*parent=\{\{ id: conversationId, depth: entry\?\.depth \?\? 1, name: agentName \?\? 'This agent' \}\}\s*\/>/,
+  );
+  // The transcript is read through the panel's source: the owner's routes, or the admin view's snapshot (agent-panel-source.ts).
+  assert.match(source, /const transcript = useQuery\(source\.transcript\(\{ conversationId, viewerId \}\)\);/);
   assert.match(source, /subAgentReplyView\(row, useRosterReplyIds\(\)\)[\s\S]*?panel\.open\(\{ kind: 'agent', id: view\.openId \}\)[\s\S]*?Open its conversation/);
   const roster = readFileSync(join(dir, 'AgentRoster.tsx'), 'utf8');
   assert.match(roster, /aria-label=\{`Agents \$\{askedBy\} asked`\}/);

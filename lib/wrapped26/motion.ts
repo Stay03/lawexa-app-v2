@@ -30,13 +30,41 @@ export function prefersReducedMotion(): boolean {
 /**
  * One slide's animations, started together and stopped together: the player
  * pauses them on a hold and cancels them when the slide leaves.
+ *
+ * HELD (Stay, 30 November 2026: "the content shows, disappears, then animates
+ * in"). A slide's entrance is built when it mounts, before its first paint,
+ * with every animation paused on its first frame and every timer and count
+ * waiting; `start()` runs them when the slide has arrived. So the slide comes
+ * in already in its starting pose, and nothing on it shows before it animates.
  */
 export class SlideMotion {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly frames = new Set<number>();
+  private readonly waiting: Animation[] = [];
+  private readonly queued: (() => void)[] = [];
   private stopped = false;
+  private held: boolean;
+  readonly reduced: boolean;
 
-  constructor(readonly reduced: boolean) {}
+  constructor(reduced: boolean, held = false) {
+    this.reduced = reduced;
+    this.held = held;
+  }
+
+  /** Whether the entrance is waiting for `start()`. */
+  get isHeld(): boolean {
+    return this.held;
+  }
+
+  /** Run what a held entrance built: its animations from their first frame, its timers and counts from now. */
+  start() {
+    if (!this.held || this.stopped) return;
+    this.held = false;
+    for (const animation of this.waiting) animation.play();
+    this.waiting.length = 0;
+    const queued = this.queued.splice(0);
+    for (const run of queued) run();
+  }
 
   /** An animation on `el`, holding its first frame before its delay (`fill: both`). */
   animate(el: Element | null | undefined, keyframes: Keyframe[], options: KeyframeAnimationOptions = {}): Animation | null {
@@ -45,7 +73,13 @@ export class SlideMotion {
       const end = keyframes[keyframes.length - 1];
       return el.animate([end, end], { duration: 1, fill: 'both' });
     }
-    return el.animate(keyframes, { fill: 'both', easing: EASE_OUT, ...options });
+    const animation = el.animate(keyframes, { fill: 'both', easing: EASE_OUT, ...options });
+    if (this.held) {
+      animation.pause();
+      animation.currentTime = 0;
+      this.waiting.push(animation);
+    }
+    return animation;
   }
 
   /** The same animation on each element, `gap` ms apart. */
@@ -61,6 +95,10 @@ export class SlideMotion {
   /** `run` after `ms` (at once with reduced motion), unless the slide has gone. */
   after(ms: number, run: () => void) {
     if (this.stopped) return;
+    if (this.held) {
+      this.queued.push(() => this.after(ms, run));
+      return;
+    }
     const timer = setTimeout(() => {
       this.timers.delete(timer);
       if (!this.stopped) run();
@@ -73,6 +111,10 @@ export class SlideMotion {
     if (!el || this.stopped) return;
     if (this.reduced) {
       el.textContent = format(to);
+      return;
+    }
+    if (this.held) {
+      this.queued.push(() => this.countUp(el, to, duration, format, from));
       return;
     }
     const start = performance.now();
@@ -89,6 +131,10 @@ export class SlideMotion {
   /** A light vibration where the phone has one; never fails. */
   haptic(pattern: number | number[]) {
     if (this.stopped) return;
+    if (this.held) {
+      this.queued.push(() => this.haptic(pattern));
+      return;
+    }
     try {
       navigator.vibrate?.(pattern);
     } catch {
@@ -98,6 +144,8 @@ export class SlideMotion {
 
   stop() {
     this.stopped = true;
+    this.waiting.length = 0;
+    this.queued.length = 0;
     for (const timer of this.timers) clearTimeout(timer);
     for (const frame of this.frames) cancelAnimationFrame(frame);
     this.timers.clear();

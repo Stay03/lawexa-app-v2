@@ -10,6 +10,7 @@ import {
   ToolResultGroup,
 } from '../tools/ToolResultParts';
 import type { SingleEntity, WebResult } from '../tools/tool-content';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * SearchResultsCards — REDESIGNED for the shared tool-result language. The old
@@ -35,6 +36,7 @@ interface CaseResult {
   country?: { name: string } | null;
   judgment_date?: string | null;
   citation?: string | null;
+  display_citation?: string | null;
   course?: { name: string } | null;
 }
 
@@ -84,7 +86,7 @@ export function extractSearchResults(message: ToolMessage): SearchResults | null
 function caseMeta(item: CaseResult): string | undefined {
   const court = item.court?.abbreviation || item.court?.name;
   return (
-    [court, item.judgment_date ?? undefined, item.citation ?? undefined]
+    [court, item.judgment_date ?? undefined, shownCitation(item) ?? undefined]
       .filter(Boolean)
       .join(' · ') || undefined
   );

@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import type { Wrapped26Character } from '@/lib/wrapped26/characters';
-import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion } from '@/lib/wrapped26/motion';
+import { EASE_BACK, EASE_IN_OUT, FADE, RISE, SLAM, SlideMotion, formatCount } from '@/lib/wrapped26/motion';
 import type { Wrapped26Record } from '@/lib/wrapped26/types';
+import { Fit } from './Fit';
+import { wrapped26Heading, wrapped26Role } from '@/lib/wrapped26/headings';
 
 /**
  * Wrapped 2026's story slides, 00 to 09d (the kit's screens/01-story-flow and
@@ -21,17 +23,31 @@ export interface SlideProps {
   reduced: boolean;
 }
 
-type Enter = (root: HTMLElement, motion: SlideMotion, record: Wrapped26Record) => void;
+export type Enter = (root: HTMLElement, motion: SlideMotion, record: Wrapped26Record) => void;
 
-/** Runs a slide's entrance once it is active, and stops it when the slide leaves. */
-function useEnter<T extends HTMLElement>(enter: Enter, { active, reduced, record }: Pick<SlideProps, 'active' | 'reduced' | 'record'>) {
+/**
+ * A slide's entrance: built as the slide mounts, before it is painted, held on
+ * its first frame (SlideMotion, held), and run once the slide is active. A
+ * slide that leaves keeps its finished pose; it is stopped when it unmounts.
+ */
+export function useEnter<T extends HTMLElement>(enter: Enter, { active, reduced, record }: Pick<SlideProps, 'active' | 'reduced' | 'record'>) {
   const ref = useRef<T>(null);
-  useEffect(() => {
+  const motion = useRef<SlideMotion | null>(null);
+  useLayoutEffect(() => {
     const root = ref.current;
-    if (!active || !root) return;
-    const motion = new SlideMotion(reduced);
-    enter(root, motion, record);
-    return () => motion.stop();
+    if (!root) return;
+    const held = new SlideMotion(reduced, true);
+    // A card's heading fades in first, whatever else its entrance does.
+    held.animate(root.querySelector('[data-a="heading"]'), FADE, { duration: 400 });
+    enter(root, held, record);
+    motion.current = held;
+    return () => {
+      held.stop();
+      if (motion.current === held) motion.current = null;
+    };
+  }, [enter, reduced, record]);
+  useLayoutEffect(() => {
+    if (active) motion.current?.start();
   }, [active, enter, reduced, record]);
   return ref;
 }
@@ -40,6 +56,19 @@ const one = (root: HTMLElement, name: string) => root.querySelector(`[data-a="${
 const all = (root: HTMLElement, name: string) => root.querySelectorAll(`[data-a="${name}"]`);
 
 export const accentVar = (character: Wrapped26Character | null) => `var(--w26-${character?.accent ?? 'gold'})`;
+
+/** Where a headed card's content starts: under its heading (CardHeading). */
+const HEADED_TOP = 330;
+
+/** The line over a card that says what its number is (lib/wrapped26/headings.ts). */
+function CardHeading({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <div data-a="heading" className="w26-eyebrow w26-heading">
+      {text}
+    </div>
+  );
+}
 
 function Content({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
@@ -85,6 +114,7 @@ const enterIntro: Enter = (root, m) => {
 export function IntroSlide(props: SlideProps & { onStart: () => void }) {
   const { record, onStart } = props;
   const ref = useEnter<HTMLDivElement>(enterIntro, props);
+  const role = wrapped26Role(record);
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <Content style={{ justifyContent: 'center', gap: 64 }}>
@@ -94,12 +124,14 @@ export function IntroSlide(props: SlideProps & { onStart: () => void }) {
         <p data-a="sub" className="w26-body">
           Hi {record.user.firstName}. We looked back at your year on Lawexa so you don’t have to.
         </p>
-        <div data-a="track" style={{ border: '4px solid var(--line)', borderRadius: 8, padding: 40 }}>
-          <div className="w26-label">You’re here as</div>
-          <div className="w26-d7" style={{ fontSize: 56, marginTop: 8 }}>
-            {record.track === 'undergraduates' ? 'a student' : 'a lawyer'}
+        {role ? (
+          <div data-a="track" style={{ border: '4px solid var(--line)', borderRadius: 8, padding: 40 }}>
+            <div className="w26-label">You’re here as</div>
+            <div className="w26-d7" style={{ fontSize: 56, marginTop: 8 }}>
+              {role === 'student' ? 'a student' : 'a lawyer'}
+            </div>
           </div>
-        </div>
+        ) : null}
         <div data-a="go">
           <div data-a="go-pulse">
             <button
@@ -136,19 +168,20 @@ export function ColdOpenSlide(props: SlideProps) {
   const night = open.kind === 'night' && open.time;
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      <Content style={{ justifyContent: 'center' }}>
+      <CardHeading text={wrapped26Heading('01', props.record)} />
+      <Content style={{ top: HEADED_TOP, justifyContent: 'center' }}>
         {night ? (
           <>
             <div data-a="date" className="w26-label" style={{ marginBottom: 32 }}>
               {open.date}
             </div>
-            <div className="w26-d" style={{ fontSize: 300, whiteSpace: 'nowrap', perspective: 800 }} aria-label={`${open.time} ${open.ampm ?? ''}`}>
+            <Fit text={open.time ?? ''} max={300} className="w26-d" style={{ whiteSpace: 'nowrap', perspective: 800 }} aria-label={`${open.time} ${open.ampm ?? ''}`}>
               {[...(open.time ?? '')].map((c, i) => (
                 <span key={i} data-a="digit" style={{ display: 'inline-block' }} aria-hidden>
                   {c}
                 </span>
               ))}
-            </div>
+            </Fit>
             {open.ampm ? (
               <div data-a="ampm" className="w26-d" style={{ fontSize: 160, color: 'var(--w26-coral)' }} aria-hidden>
                 {open.ampm}
@@ -242,17 +275,18 @@ export function RevealSlide(props: SlideProps & { chosen: number | null }) {
   const guessed = guess.options[chosen ?? 1] ?? guess.options[0];
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      <Content style={{ justifyContent: 'center' }}>
-        <div data-a="guessed" className="w26-label" style={{ marginBottom: 24 }}>
+      <CardHeading text={wrapped26Heading('02b', props.record)} />
+      <Content style={{ top: HEADED_TOP, justifyContent: 'center' }}>
+        <div data-a="guessed" className="w26-label" style={{ marginBottom: 56 }}>
           You guessed{' '}
           <span style={{ position: 'relative' }}>
             {guessed}
             <i data-a="strike" style={{ position: 'absolute', left: -4, right: -4, top: '52%', height: 4, background: 'var(--w26-coral)', transformOrigin: 'left' }} />
           </span>
         </div>
-        <div data-a="n" className="w26-d" style={{ fontSize: 400, color: 'var(--w26-lilac)' }} aria-label={String(guess.actual)}>
+        <Fit text={formatCount(guess.actual)} max={400} data-a="n" className="w26-d" style={{ color: 'var(--w26-lilac)', whiteSpace: 'nowrap' }} aria-label={String(guess.actual)}>
           0
-        </div>
+        </Fit>
         <p data-a="line" className="w26-body" style={{ marginTop: 56, maxWidth: 860, fontSize: 56 }}>
           {guess.revealLine}
         </p>
@@ -286,11 +320,12 @@ export function PhysicalSlide(props: SlideProps) {
   const count = Math.max(1, Math.min(40, physical.stackCount));
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      <Content style={{ flexDirection: 'row', gap: 56, alignItems: 'flex-end', paddingBottom: 40 }}>
+      <CardHeading text={wrapped26Heading('03', props.record)} />
+      <Content style={{ top: HEADED_TOP, flexDirection: 'row', gap: 56, alignItems: 'flex-end', paddingBottom: 40 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-          <div data-a="n" className="w26-d" style={{ fontSize: 180 }} aria-label={String(physical.pages)}>
+          <Fit text={formatCount(physical.pages)} max={180} data-a="n" className="w26-d" style={{ whiteSpace: 'nowrap' }} aria-label={String(physical.pages)}>
             0
-          </div>
+          </Fit>
           <p data-a="line" className="w26-body" style={{ marginTop: 40, fontSize: 48 }}>
             {physical.line}
           </p>
@@ -387,12 +422,13 @@ export function ObsessionSlide(props: SlideProps) {
           ))}
         </div>
       ) : null}
-      <Content style={{ justifyContent: topic ? 'flex-end' : 'center' }}>
+      <CardHeading text={wrapped26Heading('05', props.record)} />
+      <Content style={{ top: HEADED_TOP, justifyContent: topic ? 'flex-end' : 'center' }}>
         {topic ? (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 24 }}>
-            <div data-a="n" className="w26-d" style={{ fontSize: 280, color: 'var(--w26-coral)' }} aria-label={`${topic}, ${obsession.count} times`}>
+            <Fit text={formatCount(obsession.count)} max={280} reserve={260} data-a="n" className="w26-d" style={{ color: 'var(--w26-coral)', whiteSpace: 'nowrap' }} aria-label={`${topic}, ${obsession.count} times`}>
               0
-            </div>
+            </Fit>
             <div data-a="times" className="w26-d7" style={{ fontSize: 60 }} aria-hidden>
               times
             </div>
@@ -429,7 +465,8 @@ export function BusiestDaySlide(props: SlideProps) {
   if (!day) return null;
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      <Content style={{ gap: 56, justifyContent: 'center' }}>
+      <CardHeading text={wrapped26Heading('06', props.record)} />
+      <Content style={{ top: HEADED_TOP, gap: 56, justifyContent: 'center' }}>
         <div data-a="month" className="w26-d" style={{ fontSize: 120 }}>
           {day.month}
         </div>
@@ -493,11 +530,12 @@ export function GlowUpSlide(props: SlideProps) {
   const short = (label: string) => label.slice(0, 3).toUpperCase();
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      <Content style={{ justifyContent: 'space-between' }}>
+      <CardHeading text={wrapped26Heading('07', props.record)} />
+      <Content style={{ top: HEADED_TOP, justifyContent: 'space-between' }}>
         <div data-a="from">
-          <div className="w26-d" style={{ fontSize: 200 }}>
+          <Fit text={String(glow.january)} max={200} className="w26-d" style={{ whiteSpace: 'nowrap' }}>
             {glow.january}
-          </div>
+          </Fit>
           <p className="w26-body" style={{ fontSize: 44, marginTop: 16, maxWidth: 760 }}>
             {glow.line}
           </p>
@@ -526,14 +564,16 @@ export function GlowUpSlide(props: SlideProps) {
         </svg>
         <div>
           {glow.december !== null ? (
-            <div
+            <Fit
+              text={formatCount(glow.december)}
+              max={240}
               data-a="n"
               className="w26-d"
-              style={{ fontSize: 240, display: 'inline-block', background: 'var(--w26-lime)', color: 'var(--w26-ink)', padding: '24px 32px 8px', border: '4px solid var(--w26-ink)' }}
+              style={{ display: 'inline-block', whiteSpace: 'nowrap', background: 'var(--w26-lime)', color: 'var(--w26-ink)', padding: '24px 32px 8px', border: '4px solid var(--w26-ink)' }}
               aria-label={String(glow.december)}
             >
               0
-            </div>
+            </Fit>
           ) : null}
           {glow.endLine ? (
             <p data-a="end" className="w26-body" style={{ marginTop: 24 }}>
@@ -570,12 +610,12 @@ export function PeersSlide(props: SlideProps) {
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       <Content style={{ justifyContent: 'center', gap: 56 }}>
-        <div className="w26-eyebrow" style={{ color: 'var(--muted)' }}>
-          Among {peers.group}
+        <div data-a="heading" className="w26-eyebrow" style={{ color: 'var(--muted)' }}>
+          {wrapped26Heading('08', props.record)}
         </div>
-        <div className="w26-d" style={{ fontSize: 260 }} aria-label={`Top ${peers.percentile}%`}>
+        <Fit text="Top 100%" max={260} className="w26-d" style={{ whiteSpace: 'nowrap' }} aria-label={`Top ${peers.percentile}%`}>
           Top <span data-a="n">100</span>%
-        </div>
+        </Fit>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 18, width: 640 }} aria-hidden>
           {Array.from({ length: 100 }, (_, i) => (
             <div key={i} data-a="dot" className="w26-dot" />

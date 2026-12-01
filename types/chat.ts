@@ -5,6 +5,7 @@ import type { IBlockedReason } from './message-pack';
 import type { SkillDraftCard } from './skill-draft';
 import type { TemplateDraftCard } from './template-draft';
 import type { RedactionCategory } from './redaction';
+import type { VoiceClip } from './dictation';
 
 // Message role types
 export type MessageRole = 'user' | 'assistant' | 'tool';
@@ -89,6 +90,12 @@ export interface ChatMessage {
    */
   replyTo?: MessageReplyTo;
   /**
+   * The voice of a dictated question (dictation, Arthur 25 November 2026):
+   * the server's {@link ApiMessage.voice_clip}, or, on the row this client
+   * drew, the clip it just uploaded. Absent on a typed question.
+   */
+  voiceClip?: VoiceClip;
+  /**
    * The people this question tags (space chats): the server's
    * {@link ApiMessage.mentions}. A reader outside the space gets names only,
    * with the `@handle`s in the text already written as names.
@@ -96,6 +103,13 @@ export interface ChatMessage {
   mentions?: MessageMention[];
   /** Handles the writer typed that matched nobody in the space: on their own rows only. */
   unmatchedHandles?: string[];
+  /**
+   * Sent while agents worked (chain view, option C): saved, and waiting for
+   * the agents' report, which Lawexa answers it with. `waitingOn` is the
+   * agent's name, or null when the server could not name one. Absent once a
+   * turn has taken it, and on every other row.
+   */
+  held?: HeldMark;
   /**
    * What redaction hid in this user turn, in a redacted chat: the POST's
    * `redaction`, or the stored `metadata.redaction` on a reload. Absent in other
@@ -378,6 +392,12 @@ export interface DraftEditEvent extends EventMessageBase {
 export interface BackgroundJobEvent extends EventMessageBase {
   eventType: 'background_job_result' | 'background_job_unanswered';
   jobs: import('@/types/background-jobs').BackgroundJobOutcome[];
+  /**
+   * The person stopped the chat's agents with messages held (chain view,
+   * `held_messages_answer`): Lawexa answers those messages now. Drawn as a
+   * return, with its own words.
+   */
+  stoppedForHeld?: true;
 }
 
 /**
@@ -504,6 +524,13 @@ export interface ToolCompleteEvent {
   /** Same value on a call and its result (Backend tool-call-ids); absent on older streams. */
   tool_call_id?: string;
   tool_result: ToolResult;
+  /**
+   * How many things came back, when the result is a list (its top-level list,
+   * or its results/items/cases array); null otherwise; absent on an older
+   * stream (Backend, 25 November 2026). An agent's card says "Searched cases:
+   * 3 results" with it.
+   */
+  result_count?: number | null;
   latency_ms: number;
   timestamp: string;
   context?: 'handover';
@@ -844,6 +871,10 @@ export interface ChatStartRequest {
   // conversation_id; a target outside the chat, a step, an error or a deleted
   // row is one 422 on this field.
   reply_to_message_id?: number;
+  // The voice of a dictated message (POST /dictation/clips): the sender's own
+  // unused clip. A confidential or redacted chat refuses it (422), so the app
+  // never sends one there.
+  voice_clip_id?: number;
 }
 
 export interface ChatStartResponse {
@@ -891,6 +922,19 @@ export interface ChatStartResponse {
     user_message_id?: number;
     /** Handles in this turn that matched nobody in the space (the writer's, space chats). */
     unmatched_handles?: string[];
+    /**
+     * Sent while the chat's agents work (chain view, option C; HTTP 202 with
+     * `ai_reply: false`): saved and charged, answered with their report.
+     */
+    held?: boolean;
+    /** The held message as saved: what it waits on (null in a rare race). */
+    message?: {
+      id: number;
+      content: string;
+      created_at: string;
+      state: 'held';
+      waiting_on: import('@/types/agent-chain').AgentWaitingOn | null;
+    };
     /**
      * A retry of a first send the server already answered (`client_request_id`):
      * only `conversation_id` comes with it, no execution, nothing charged. Open
@@ -941,6 +985,8 @@ export interface SendMessageOptions {
   replyTo?: MessageReplyTo;
   /** Answers to an open question card: sent as question_answers, and drawn as their bubble. */
   questionAnswers?: QuestionCardAnswers;
+  /** The voice of a dictated message: sent as voice_clip_id, and drawn under the question. */
+  voiceClip?: VoiceClip;
 }
 
 // Chat state for hook
@@ -976,6 +1022,8 @@ export interface ApiMessage {
       | 'draft_edit'
       | 'background_job_result'
       | 'background_job_unanswered'
+      // Stop with messages held (chain view): the USER-role row the answer to them starts from.
+      | 'held_messages_answer'
       // In an agent conversation: the calling agent's message (sub-agents contract, 1.4).
       | 'agent_message'
       | 'question_card'
@@ -1090,6 +1138,8 @@ export interface ApiMessage {
   author?: ConversationAuthor | null;
   /** The message this row replies to; `null` when it replies to nothing. Absent on a server before replies. */
   reply_to?: MessageReplyTo | null;
+  /** The kept voice of a dictated message; `null` when it was typed. Absent on a server before dictation. */
+  voice_clip?: VoiceClip | null;
   /** On an assistant message: whose own template or skill it used (thread 9ae498ae). */
   used_private_items?: UsedPrivateItem[];
   /** The people tagged in this row (`[]` when none, and in personal chats). */
@@ -1106,6 +1156,20 @@ export interface ApiMessage {
   failure_message?: string;
   /** Handles the writer typed that matched nobody in the space: on the writer's own rows only. */
   unmatched_handles?: string[];
+  /**
+   * A user message sent while the chat's agents worked (chain view): `held`
+   * until a turn takes it, then `answered`. Absent on every other row.
+   */
+  state?: 'held' | 'answered';
+  /** While held: the agent it waits on (null in a rare race). */
+  waiting_on?: import('@/types/agent-chain').AgentWaitingOn | null;
+  /** Once answered: the turn that answered it. */
+  answered_by_execution_id?: string | null;
+}
+
+/** A held message's mark on its row: the agent it waits on, by name, or null. */
+export interface HeldMark {
+  waitingOn: string | null;
 }
 
 // Document upload response (POST /api/files/documents)
@@ -1136,6 +1200,7 @@ export interface CaseReferenceContent {
   slug: string;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   is_bookmarked: boolean;
   bookmarks_count: number;
   views_count: number;

@@ -66,11 +66,13 @@ test('on a phone the bar room moves into the chat: its frame below the buttons, 
   // The scroller is a containing block, so nothing absolutely placed in the
   // transcript (the author line's sr-only text) can overflow into the shell
   // region and make the chat draggable as a whole (real-server pass 10).
-  assert.match(list, /data-v2-chat-scroller=""[\s\S]{0,600}?className="v2-quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain"/);
+  // Read in a page (`flow`, the admin view) it scrolls nothing, and is still the containing block.
+  assert.match(list, /data-v2-chat-scroller=""[\s\S]{0,900}?className=\{flow \? 'relative' : 'v2-quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain'\}/);
   const screen = read('v2', 'features', 'conversations', 'conversation', 'ConversationScreen.tsx');
   assert.match(screen, /data-v2-chat-frame=""/);
   // The skeleton the route shows first sits below the buttons too.
-  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /data-v2-chat-frame=""/);
+  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ChatRouteLoading>/);
+  assert.match(read('v2', 'features', 'conversations', 'conversation', 'ChatRouteLoading.tsx'), /data-v2-chat-frame=""/);
 });
 
 test('a chat draws no title and no space at its top, in the skeleton or the loaded page (Stay, 15 October 2026)', () => {

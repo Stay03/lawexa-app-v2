@@ -1,6 +1,7 @@
 import type { Bookmark, BookmarkType } from '@/types/bookmark';
 import type { StatuteStatus } from '@/types/statute';
 import { firstCitation, formatCaseName } from '@/v2/features/cases/case-name';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * ONE row model, FOUR sources — the bookmarks list's edge normalisation, the
@@ -148,7 +149,7 @@ export function bookmarkRow(bookmark: Bookmark): BookmarkRowModel | null {
         // heading stays on the `title` attribute).
         title: formatCaseName(raw),
         rawTitle: raw,
-        citation: firstCitation(content.citation),
+        citation: firstCitation(shownCitation(content)),
         judgmentDate: content.judgment_date,
       };
     }

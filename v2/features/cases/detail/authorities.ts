@@ -7,6 +7,7 @@ import type {
 } from '@/types/case';
 import { formatTreatment, type TreatmentTone } from '@/lib/utils/related-cases';
 import { firstCitation, formatCaseName } from '../case-name';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * authorities.ts — the shaping layer between the API's citation edges and the
@@ -184,9 +185,9 @@ export function citedCaseRows(edges: readonly CitedCaseEdge[]): CitedCaseRow[] {
     if (linked) {
       source = edge.display_title || edge.title || edge.raw || '';
       name = formatCaseName(source);
-      ref = firstCitation(edge.citation);
+      ref = firstCitation(shownCitation(edge));
     } else {
-      source = edge.raw || edge.citation || '';
+      source = edge.raw || shownCitation(edge) || '';
       if (!source) continue;
       const split = splitRawCitation(source);
       name = formatCaseName(split.name);

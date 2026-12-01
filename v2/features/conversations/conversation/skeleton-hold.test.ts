@@ -61,7 +61,9 @@ test('the route skeleton mark counts mounts, and a release twice does not underc
 test('when the route skeleton is up, the screen shows its own at once (no gap between the two)', () => {
   const hold = read('v2', 'features', 'conversations', 'conversation', 'skeleton-hold.ts');
   assert.match(hold, /useState<string \| null>\(\(\) => \(isRouteSkeletonShown\(\) \? scope : null\)\)/);
-  const loading = read('app', 'v2', 'c', '[conversationId]', 'loading.tsx');
+  // Both chat loading screens (the route's and the v2 segment's) are ChatRouteLoading.
+  assert.match(read('app', 'v2', 'c', '[conversationId]', 'loading.tsx'), /<ChatRouteLoading>/);
+  const loading = read('v2', 'features', 'conversations', 'conversation', 'ChatRouteLoading.tsx');
   assert.match(loading, /<RouteSkeletonMark \/>/);
 });
 

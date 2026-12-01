@@ -161,7 +161,9 @@ test('a second completed without text, after the live one on the same stream, le
 
 test('the same error delivered twice is drawn once', async () => {
   // No answer on screen and no transcript on this device (Node has no IndexedDB):
-  // each textless terminal reaches "ended on this device"; the second adds nothing.
+  // each textless terminal reaches the lost line; the second adds nothing. The
+  // handoff makes it the reader's own turn, so the line says to ask again
+  // (27 November 2026; it said "ended on this device" before).
   const engine = createChatEngine({ getToken: () => 'test-token', isConfidential: () => true });
   engine.setConversationId('conv-1');
   engine.connectToStream('exec-4', 'TEST DATA. Is the lease registered?');
@@ -178,6 +180,82 @@ test('the same error delivered twice is drawn once', async () => {
   await advance(2_000);
 
   const errors = assistantRows(engine).filter((m) => 'messageType' in m && m.messageType === 'error');
-  assert.deepEqual(errors.map((m) => m.content), ['This confidential conversation has ended on this device.']);
+  assert.deepEqual(errors.map((m) => m.content), ["The answer couldn't be shown on this device. Ask again."]);
+  engine.disconnect();
+});
+
+test('a homepage question handed over with its voice key shows its voice line at once', async () => {
+  const { holdVoice, dropVoice } = await import('../voice-after-send');
+  const key = holdVoice(new Blob(['TEST DATA voice']), 3_000);
+  const engine = createChatEngine({ getToken: () => 'test-token' });
+  engine.setConversationId('conv-voice');
+  engine.connectToStream('exec-voice', 'TEST DATA. Is the lease registered?', undefined, undefined, 41, key);
+  mock.timers.tick(0);
+  await settle();
+  const question = engine.getSnapshot().messages.find((m) => m.role === 'user');
+  assert.ok(question);
+  const voice = (question as { voiceClip?: { pending?: string; duration_ms: number } }).voiceClip;
+  assert.equal(voice?.pending, key, '"Saving the voice…" follows this upload');
+  assert.equal(voice?.duration_ms, 3_000);
+  engine.disconnect();
+  dropVoice(key);
+});
+
+test('a homepage question the engine is born holding is drawn from the first snapshot, and the handoff never draws it twice', async () => {
+  const { holdVoice, dropVoice } = await import('../voice-after-send');
+  const key = holdVoice(new Blob(['TEST DATA voice']), 2_000);
+  const question = 'TEST DATA. Is the lease registered?';
+  const engine = createChatEngine({
+    getToken: () => 'test-token',
+    initialHandoff: { conversationId: 'conv-born', message: question, userMessageId: 77, voiceKey: key },
+  });
+  // The first frame already shows it (Lucy's check, 28 November 2026).
+  const born = engine.getSnapshot().messages;
+  assert.equal(born.length, 1);
+  assert.equal(born[0].content, question);
+  assert.equal((born[0] as { savedId?: number }).savedId, 77);
+  assert.equal((born[0] as { voiceClip?: { pending?: string } }).voiceClip?.pending, key);
+  assert.equal(engine.getSnapshot().conversationId, 'conv-born');
+  // The mount flow attaches to the stream with the same handoff: one question, not two.
+  engine.setConversationId('conv-born');
+  engine.connectToStream('exec-born', question, undefined, undefined, 77, key);
+  mock.timers.tick(0);
+  await settle();
+  const questions = engine.getSnapshot().messages.filter((m) => m.role === 'user');
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].id, born[0].id);
+  assert.equal(engine.getSnapshot().isStreaming, true);
+  engine.disconnect();
+  dropVoice(key);
+});
+
+test('a handoff with a different message than the one the engine was born with draws its own row', async () => {
+  const engine = createChatEngine({ getToken: () => 'test-token', initialHandoff: { conversationId: 'conv-x', message: 'TEST DATA one' } });
+  engine.setConversationId('conv-x');
+  engine.connectToStream('exec-x', 'TEST DATA two');
+  mock.timers.tick(0);
+  await settle();
+  assert.deepEqual(engine.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.content), ['TEST DATA one', 'TEST DATA two']);
+  engine.disconnect();
+});
+
+test('a home send never draws its question twice, even when the server’s record of it is already on screen', async () => {
+  const question = 'TEST DATA. Is the lease registered?';
+  // The engine built from a cached record that already holds the saved question (id 501).
+  const engine = createChatEngine({
+    getToken: () => 'test-token',
+    initialHistory: {
+      id: 'conv-cached',
+      title: 'TEST DATA',
+      messages: [{ id: 501, conversation_id: 'conv-cached', agent_id: null, role: 'user', content: question, metadata: {}, created_at: at() }],
+    } as unknown as Parameters<typeof createChatEngine>[0]['initialHistory'],
+  });
+  engine.setConversationId('conv-cached');
+  engine.connectToStream('exec-cached', question, undefined, undefined, 501);
+  mock.timers.tick(0);
+  await settle();
+  const questions = engine.getSnapshot().messages.filter((m) => m.role === 'user');
+  assert.equal(questions.length, 1, 'the handoff attaches to the server’s row');
+  assert.equal(questions[0].id, 'msg_501');
   engine.disconnect();
 });

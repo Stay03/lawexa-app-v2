@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import type { BackgroundJobEvent, DraftEditEvent, EventMessage, QuizGameEvent } from '@/types/chat';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { notesQueries } from '@/v2/features/notes/queries';
+import { useDraftNotesSource } from '../draft/draft-notes-source';
 import { useLiveQuizRoom } from '@/v2/features/channels/quiz/live-quiz-room-context';
 import { QuizGameCard } from '@/v2/features/channels/quiz/QuizGameCard';
 import { useV2ChatContext } from '../chat-context';
@@ -40,9 +40,12 @@ export const EventLineRow = memo(function EventLineRow({ line }: { line: EventMe
  * come from the jobs it names, never its content, which is written for
  * Lawexa.
  */
+/** Stop with messages held (chain view): the agents ended, and Lawexa answers what was sent meanwhile. */
+const HELD_STOP_WORDS = 'The agents were stopped. Lawexa is answering your messages.';
+
 function BackgroundJobLine({ line }: { line: BackgroundJobEvent }) {
   const returned = line.eventType === 'background_job_result';
-  const words = returned ? backgroundReturnLine(line.jobs) : line.content;
+  const words = line.stoppedForHeld ? HELD_STOP_WORDS : returned ? backgroundReturnLine(line.jobs) : line.content;
   return (
     // One run of text, the icon and the time inline with it: the give-up
     // sentence is long, and as flex items its words, dot and time wrapped
@@ -109,8 +112,10 @@ function DraftEditLine({ line }: { line: DraftEditEvent }) {
   const chat = useV2ChatContext();
   const panel = useSidePanel();
   const { userId: viewerId } = useV2Session();
+  // The admin view names its chat and reads its list through the draft notes' source (draft-notes-source.ts).
+  const source = useDraftNotesSource();
   const drafts = useQuery({
-    ...notesQueries.draftNotes({ conversationId: chat?.conversationId ?? '', viewerId }),
+    ...source.draftNotes({ conversationId: chat?.conversationId ?? source.conversationId ?? '', viewerId }),
     enabled: false,
   });
   const ordinal = panel ? draftOrdinalForLine(drafts.data?.data.documents, line.noteId) : null;

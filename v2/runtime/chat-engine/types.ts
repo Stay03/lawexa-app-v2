@@ -286,6 +286,22 @@ export interface ChatEngineConfig extends ChatEngineHandlers {
   initialHistory?: ConversationData | null;
 
   /**
+   * A first message handed over from the homepage (conv_init), read once when
+   * the engine is built: its snapshot is born holding that question, so the
+   * chat's first frame shows it. `connectToStream` with the same message then
+   * attaches to the answer without drawing it a second time. Ignored when
+   * `initialHistory` is given.
+   */
+  initialHandoff?: {
+    conversationId: string;
+    message: string;
+    attachments?: MessageAttachment[];
+    redaction?: RedactionSummary;
+    userMessageId?: number | null;
+    voiceKey?: string;
+  } | null;
+
+  /**
    * Token-flush cadence in ms (foundation-standards §5 prescribes 50–80ms).
    * Defaults to 60. With smoothing ON this governs the DISABLED-mode publish cadence
    * (arrival mirroring); with smoothing OFF it is the publish cadence outright.
@@ -357,6 +373,8 @@ export interface ChatEngine {
     initialRedaction?: RedactionSummary,
     /** The handoff message's saved id, from the start response: the row is drawn as saved. */
     initialMessageId?: number | null,
+    /** The key of the handoff message's voice, still going up (voice-after-send): the row shows its voice line. */
+    initialVoiceKey?: string,
   ): void;
   /**
    * Adopt SERVER history the host fetched — from its cache or over the network.
@@ -416,6 +434,12 @@ export interface ChatEngine {
    * it became, at once on every row showing that draft. Returns whether rows changed.
    */
   setTemplateDraftStatus(draft: string, status: TemplateDraftStatus, template?: string | null): boolean;
+
+  /**
+   * The turn answering these held messages (saved ids) started (chain view):
+   * their rows lose the "Waiting for …" mark at once. Returns whether rows changed.
+   */
+  releaseHeld(savedIds: readonly number[]): boolean;
 
   /**
    * Replace the live callbacks + mode resolvers on a long-lived engine. The React
