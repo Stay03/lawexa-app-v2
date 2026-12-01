@@ -3,6 +3,7 @@ import { firstCitation, formatCaseName } from '@/v2/features/cases/case-name';
 import { viewKind, type ViewKind } from '@/v2/features/files/viewable';
 import { noteHasTitle, notePreviewText, noteDisplayTitle } from '@/v2/features/notes/note-text';
 import type { FolderItemRecord } from './types';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * ONE row model, SIX wire types, FOUR rendered — the folder page's edge
@@ -152,7 +153,7 @@ export function folderItemRow(item: FolderItemRecord): FolderItemRowModel | null
         title: formatCaseName(raw) || 'Untitled case',
         hasTitle: raw.trim().length > 0,
         rawTitle: raw,
-        citation: firstCitation(content.citation),
+        citation: firstCitation(shownCitation(content)),
         judgmentDate: content.judgment_date,
       };
     }

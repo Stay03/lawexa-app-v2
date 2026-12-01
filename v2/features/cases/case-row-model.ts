@@ -1,6 +1,7 @@
 import type { Case } from '@/types/case';
 import type { TrendingCaseDetailItem } from '@/types/trending';
 import { firstCitation, formatCaseName } from './case-name';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /** A renderable ISO alpha-2 flag code from whichever field carries one. */
 export function toAlpha2(
@@ -76,7 +77,7 @@ export function browseRow(item: Case): CaseRowModel {
     slug: item.slug,
     title: formatCaseName(raw),
     rawTitle: raw,
-    citation: firstCitation(item.citation),
+    citation: firstCitation(shownCitation(item)),
     court: item.court?.name ?? null,
     countryCode: toAlpha2(item.country?.code, item.country?.abbreviation),
     countryName: item.country?.name ?? null,
@@ -84,7 +85,7 @@ export function browseRow(item: Case): CaseRowModel {
     holding: item.principles?.trim() || item.excerpt?.trim() || null,
     tags: item.tags ?? [],
     isBookmarked: item.is_bookmarked,
-    fullCitation: item.citation?.trim() || null,
+    fullCitation: shownCitation(item),
     topic: item.topic?.trim() || null,
     isVerified: item.is_verified === true,
     bookmarksCount: item.bookmarks_count,
@@ -101,7 +102,7 @@ export function trendingRow(item: TrendingCaseDetailItem): CaseRowModel {
     slug: item.slug,
     title: formatCaseName(raw),
     rawTitle: raw,
-    citation: firstCitation(item.citation),
+    citation: firstCitation(shownCitation(item)),
     court: item.court,
     countryCode: toAlpha2(item.country?.code),
     countryName: item.country?.name ?? null,
@@ -109,7 +110,7 @@ export function trendingRow(item: TrendingCaseDetailItem): CaseRowModel {
     holding: item.principles?.trim() || null,
     tags: item.tags ?? [],
     isBookmarked: item.is_bookmarked,
-    fullCitation: item.citation?.trim() || null,
+    fullCitation: shownCitation(item),
     topic: item.topic?.trim() || null,
     isVerified: item.is_verified === true,
     bookmarksCount: item.bookmarks_count ?? null,

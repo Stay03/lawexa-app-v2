@@ -54,6 +54,7 @@ export interface RelatedCase {
   slug: string;
   excerpt: string;
   citation: string | null;
+  display_citation?: string | null;
   judgment_date: string | null;
   court: Court | null;
   country: Country | null;
@@ -98,6 +99,7 @@ export interface CitedCaseEdge {
   display_title: string | null;
   slug: string | null;
   citation: string | null;
+  display_citation?: string | null;
   treatment: CaseTreatment | null;
 }
 
@@ -118,6 +120,7 @@ export interface CitingCase {
   slug: string;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   /** The court's name, or null when the case has none recorded. */
   court: string | null;
   cited_by_count: number;
@@ -431,6 +434,7 @@ export interface Case {
   country: Country | null;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   views_count: number;
   is_bookmarked: boolean;
   bookmarks_count: number;

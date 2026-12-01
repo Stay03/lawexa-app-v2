@@ -39,6 +39,7 @@ export interface BookmarkCaseContent {
   slug: string;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   is_bookmarked: boolean;
   /**
    * UNRELIABLE HERE: observed as 0 immediately after a successful add that

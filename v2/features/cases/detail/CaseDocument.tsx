@@ -49,6 +49,7 @@ import {
 import { GuestOffer, ViewLimitNotice } from './states';
 import './case-masthead.css';
 import './case-document.css';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * CaseDocument — THE case reading surface.
@@ -215,7 +216,7 @@ export function CaseDocument({ detail }: { detail: CaseDetail }) {
           isVerified: detail.is_verified === true,
           name,
           rawTitle: raw,
-          citation: detail.citation ?? null,
+          citation: shownCitation(detail),
           suitNo: detail.suit_no ?? null,
           topic: detail.topic ?? null,
           outcome: detail.outcome ?? null,

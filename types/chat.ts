@@ -1186,6 +1186,7 @@ export interface CaseReferenceContent {
   slug: string;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
   is_bookmarked: boolean;
   bookmarks_count: number;
   views_count: number;

@@ -7,6 +7,7 @@ import type {
   RelatedCase,
 } from '@/types/case';
 import { getCaseDisplayTitle } from '@/lib/utils/case-title';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * Normalized view model every related-case renderer consumes, regardless of
@@ -34,7 +35,7 @@ export function relatedToDisplay(c: RelatedCase | CitedByCase): RelatedCaseDispl
     key: `case-${c.id}`,
     title: getCaseDisplayTitle(c),
     href: `/cases/${c.slug}`,
-    citation: c.citation,
+    citation: shownCitation(c),
     court: c.court,
     country: c.country,
     judgmentDate: c.judgment_date,
@@ -54,9 +55,9 @@ export function citedEdgeToDisplay(edge: CitedCaseEdge): RelatedCaseDisplay {
     title:
       edge.display_title || edge.title
         ? getCaseDisplayTitle(edge)
-        : edge.raw ?? edge.citation ?? 'Unlinked citation',
+        : edge.raw ?? shownCitation(edge) ?? 'Unlinked citation',
     href: linked ? `/cases/${edge.slug}` : null,
-    citation: edge.citation,
+    citation: shownCitation(edge),
     court: null,
     country: null,
     judgmentDate: null,

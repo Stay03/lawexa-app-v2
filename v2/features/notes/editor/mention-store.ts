@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import { casesQueries } from '@/v2/features/cases/queries';
 import { firstCitation, formatCaseName } from '@/v2/features/cases/case-name';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * mention-store — the state behind the `@` case picker, as a plain external
@@ -164,10 +165,11 @@ function toItem(source: {
   court: { name: string } | null;
   judgment_date: string | null;
   citation: string | null;
+  display_citation?: string | null;
 }): CaseMentionItem {
   const year = source.judgment_date?.slice(0, 4) ?? null;
   const meta =
-    [source.court?.name ?? null, year, firstCitation(source.citation)]
+    [source.court?.name ?? null, year, firstCitation(shownCitation(source))]
       .filter((part): part is string => Boolean(part))
       .join(' · ') || null;
   return {
