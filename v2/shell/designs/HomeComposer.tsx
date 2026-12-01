@@ -1,6 +1,6 @@
 'use client';
 
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMoveFirstTo } from '@/v2/shell/move-first';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,6 +89,7 @@ import { PlanEndedSlot } from '@/v2/features/chat-rating/PlanEndedRating';
 import { UsingItemChip, useUsingItem } from '@/v2/features/private-items/UsingItem';
 import type { MentionOptions } from '@/v2/features/channels/model';
 import { MentionList, useMentionPicker } from '@/v2/features/conversations/conversation/mention-picker';
+import { scrollParentOf } from './scroll-parent';
 
 /**
  * HomeComposer — the ONE v2-native composer both home designs share, now WIRED to
@@ -333,6 +334,17 @@ export function HomeComposer({
     : [];
   const modeError = refusedByMode.length > 0 ? fileRule.refused : null;
   const shownError = error ?? modeError;
+  // The message makes the sticky box taller; on a phone the page above already
+  // fills the screen, so the box would cover its last row. The page scrolls to
+  // its end, which puts that row just above the box (scroll-parent.ts).
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shownError) return;
+    const scroller = scrollParentOf(errorRef.current);
+    if (!scroller) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+  }, [shownError]);
   /** A refused file holds Send, as in the conversation composer: it used to
    *  be dropped from the message in silence. */
   const hasFailedUpload = uploads.some((u) => u.status === 'failed');
@@ -529,7 +541,9 @@ export function HomeComposer({
         return;
       }
 
-      const target = `/c/${result.conversationId}?init=1`;
+      // No marker in the URL: the chat must not rewrite its own address while the
+      // move is still landing (useConversationController, the handoff mount).
+      const target = `/c/${result.conversationId}`;
       // The new chat is the reader's own and they may send in it, so the
       // chat's docked box (ChatDock) is the real one from the move's first
       // frame, held while the first answer streams, not a skeleton until the
@@ -660,6 +674,7 @@ export function HomeComposer({
           below. Fades in/out (owner motion rule); cleared on the next keystroke. */}
       {shownError ? (
         <div
+          ref={errorRef}
           role="alert"
           className="mb-2 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
         >
