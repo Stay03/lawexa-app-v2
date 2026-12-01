@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { FileText, Loader2, Mic } from 'lucide-react';
+import { useEffect } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { FileText, Loader2, Mic, RotateCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,7 +13,10 @@ import type { Recording, RecordingListPage } from '@/types/recording';
 import { useOpenFileInNewTab } from '@/v2/features/channels/feed/use-file-url';
 import { formatEntryDate } from '@/v2/features/folders/file-list/entry-look';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
+import { extractApiError } from '@/lib/utils/api-error';
 import { clock } from './recording-model';
+import { onRecordingUpdated } from './recording-events';
+import { failedLine, finishedNow, withRecording, withStage, type RecordingPages } from './recordings-list-model';
 
 const PAGE_SIZE = 20;
 
@@ -35,7 +39,7 @@ function whereLine(recording: Recording): string | null {
 /** Still being finished, or failed: said on the row instead of the transcript. */
 function stageWord(recording: Recording): string | null {
   if (recording.stage === 'done') return null;
-  if (recording.stage === 'failed') return 'Finishing failed';
+  if (recording.stage === 'failed') return failedLine(recording);
   return 'Finishing';
 }
 
@@ -62,6 +66,50 @@ function TranscriptButton({ recording }: { recording: Recording }) {
 }
 
 /**
+ * Try again on a failed recording (Arthur, 30 November 2026: his 21-minute
+ * meeting failed to transcribe after he had closed the recorder, and nothing
+ * left on screen could try again). The same retry the recorder's own card
+ * offers (POST /recordings/{uuid}/retry). The list holds only the person's
+ * own recordings, and the server lets only the owner retry. The audio is never
+ * lost, so trying again is always safe.
+ */
+function RetryButton({ recording }: { recording: Recording }) {
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => recordingsApi.retry(recording.uuid),
+    onSuccess: (answer) => {
+      const updated = answer.data;
+      if (updated) queryClient.setQueryData(recordingsListQuery.queryKey, (pages: Parameters<typeof withRecording>[0]) => withRecording(pages, updated));
+    },
+  });
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={() => retry.mutate()}
+        disabled={retry.isPending}
+        className={cn(
+          'v2-interactive inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary disabled:opacity-60',
+          FOCUS_RING,
+        )}
+      >
+        {retry.isPending ? (
+          <Loader2 aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <RotateCcw aria-hidden className="size-3.5" />
+        )}
+        {retry.isPending ? 'Trying again…' : 'Try again'}
+      </button>
+      {retry.isError ? (
+        <span role="alert" className="max-w-56 text-right text-xs text-destructive">
+          {extractApiError(retry.error).message || 'It failed again. Try again later.'}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
  * The Files page's Recordings tab (thread ac47b1df; the design Stay OK'd on
  * 20 November 2026). One row per recording, not one per file: its title,
  * length, where it was recorded (a link there), its transcript and its date.
@@ -69,6 +117,19 @@ function TranscriptButton({ recording }: { recording: Recording }) {
 export function RecordingsList({ now }: { now: number }) {
   const list = useInfiniteQuery(recordingsListQuery);
   const rows = list.data?.pages.flatMap((page) => page?.data ?? []) ?? [];
+  // A recording moving on (after Stop, or after Try again) moves its row, with no
+  // reload. One that has just finished has a new transcript, which the broadcast
+  // does not carry, so the list is read again once to show its Transcript button.
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      onRecordingUpdated((event) => {
+        const before = queryClient.getQueryData<RecordingPages>(recordingsListQuery.queryKey);
+        queryClient.setQueryData(recordingsListQuery.queryKey, (pages: RecordingPages) => withStage(pages, event));
+        if (finishedNow(before, event)) void queryClient.invalidateQueries({ queryKey: recordingsListQuery.queryKey });
+      }),
+    [queryClient],
+  );
 
   if (list.isPending) {
     return (
@@ -133,6 +194,7 @@ export function RecordingsList({ now }: { now: number }) {
                 title
               )}
               <TranscriptButton recording={recording} />
+              {recording.stage === 'failed' ? <RetryButton recording={recording} /> : null}
               <span className="hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground md:block">{formatEntryDate(recording.created_at, now)}</span>
             </li>
           );

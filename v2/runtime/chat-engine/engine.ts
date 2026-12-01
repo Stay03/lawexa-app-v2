@@ -93,7 +93,7 @@ import type {
 } from './types';
 import { expectsAiReply } from './ai-reply';
 import { answerMessageId, stampAnswerId } from './answer-id';
-import { answerAlreadyShown, textlessTerminalDraw, turnEndsWithError, withoutReplayedRows } from './replayed-answer';
+import { answerAlreadyShown, lostAnswerLine, textlessTerminalDraw, turnEndsWithError, withoutReplayedRows } from './replayed-answer';
 import { adoptDraftEditResults, adoptServerFields } from './server-fields';
 import { answersPayload, cardRefusalSentence, withCardFromCompleted, withOpenCardClosed } from './question-card-rows';
 import { withSkillDraftFromCompleted, withSkillDraftStatus } from './skill-draft-rows';
@@ -105,9 +105,11 @@ import { labelDocuments, withServerLabels } from './document-labels';
 import { largestSavedId, savedTurnId } from './saved-turn';
 import { STALL_CHECK_MS, hiddenDuring, quietCheckDue, stallVerdict, type StallVerdict } from './stall';
 import { createLiveSeqFilter } from './live-seq';
+import { heldMarkFromSend, withHeldReleased } from './held-messages';
 import { reportChatError } from '../chat-errors/report';
 import type { IBlockedReason } from '@/types/message-pack';
 import { createCallMatcher } from '@/lib/utils/tool-call-match';
+import { dropVoice, heldVoiceClip, sendHeldVoice } from '../voice-after-send';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -410,6 +412,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
    * adoption, the device-owned IDB load, and the first user turn of a live send.
    */
   let messagesConversationId: string | null = null;
+  /** The homepage question the engine was born holding (`initialHandoff`), until the handoff attaches to it. */
+  let handedAtBirth: { id: string; content: string } | null = null;
   /**
    * The EXACT server record the current rows were built from (`null` when they came
    * from anywhere else — the device-owned IDB transcript, or a live turn). Identity,
@@ -541,12 +545,29 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     replyTo?: MessageReplyTo,
     redaction?: RedactionSummary,
   ): EngineMessage {
+    const message = userRow(content, attachments, replyTo, redaction);
+    // A live turn is a transcript beginning too (the home handoff opens a brand-new
+    // conversation this way, with no history load at all), so the rows from here on
+    // belong to the conversation the engine is pointed at.
+    messagesConversationId = conversationId;
+    setMessages((msgs) => [...msgs, message]);
+    setState((prev) => ({ ...prev, error: null }));
+    return message;
+  }
+
+  /** A question drawn on this device, before the server names it. */
+  function userRow(
+    content: string,
+    attachments?: MessageAttachment[] | MessageAttachment,
+    replyTo?: MessageReplyTo,
+    redaction?: RedactionSummary,
+  ): ChatMessage {
     const list: MessageAttachment[] | undefined = Array.isArray(attachments)
       ? attachments
       : attachments
         ? [attachments]
         : undefined;
-    const message: ChatMessage = {
+    return {
       id: generateId(),
       role: 'user',
       content,
@@ -556,13 +577,6 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       ...(redaction && { redaction }),
       ...(list && list.length > 0 && { attachments: list, attachment: list[0] }),
     };
-    // A live turn is a transcript beginning too (the home handoff opens a brand-new
-    // conversation this way, with no history load at all), so the rows from here on
-    // belong to the conversation the engine is pointed at.
-    messagesConversationId = conversationId;
-    setMessages((msgs) => [...msgs, message]);
-    setState((prev) => ({ ...prev, error: null }));
-    return message;
   }
 
   function removeMessage(messageId: string) {
@@ -1401,6 +1415,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     initialAttachments?: MessageAttachment[] | MessageAttachment,
     initialRedaction?: RedactionSummary,
     initialMessageId?: number | null,
+    initialVoiceKey?: string,
   ) {
     const token = getToken();
     if (!token) {
@@ -1421,7 +1436,15 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     }
 
     if (initialMessage) {
-      const handed = addUserMessage(initialMessage, initialAttachments, undefined, initialRedaction);
+      // Born holding this question (`initialHandoff`): attach to that row, never draw a second.
+      const seeded = handedAtBirth !== null && initialMessage === handedAtBirth.content
+        ? state.messages.find((m) => m.id === handedAtBirth?.id)
+        : // Or already on screen from the server's own record (a cached copy beat the handoff): that row.
+          typeof initialMessageId === 'number'
+          ? state.messages.find((m) => m.id === `${SERVER_ROW_PREFIX}${initialMessageId}`)
+          : undefined;
+      handedAtBirth = null;
+      const handed = seeded ?? addUserMessage(initialMessage, initialAttachments, undefined, initialRedaction);
       // The home composer's message is saved already (its start response gave
       // the id): drawn with it, as send() draws its own, so the jobs and agents
       // this turn starts find their question at once (Lucy's check 2, 13
@@ -1430,6 +1453,10 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         rememberAuthoredIds([initialMessageId]);
         setMessages((msgs) => msgs.map((m) => (m.id === handed.id ? { ...m, savedId: initialMessageId } : m)));
       }
+      // A dictated homepage question: its voice line, saving then playable, as
+      // a question sent from this box draws it (voice-after-send).
+      const voiceClip = initialVoiceKey && !('voiceClip' in handed && handed.voiceClip) ? heldVoiceClip(initialVoiceKey) : null;
+      if (voiceClip) setMessages((msgs) => msgs.map((m) => (m.id === handed.id ? { ...m, voiceClip } : m)));
     }
 
     // A TURN BEGINS. Counted here rather than in `send()` because this is the one
@@ -1836,8 +1863,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
           } catch {
             savedAnswer = null;
           }
-          const lostLine = () =>
-            addErrorMessage('This confidential conversation has ended on this device.', 'TRANSCRIPT_LOST', false, null);
+          const lostLine = () => addErrorMessage(lostAnswerLine(state.turnOrigin), 'TRANSCRIPT_LOST', false, null);
           const placeholderId = streamingMessageId;
           if (placeholderId) {
             if (!savedAnswer) {
@@ -2507,6 +2533,11 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     const optimisticMsg = addUserMessage(message, shownAttachments, options.replyTo);
     // Answers to a question card: the row is drawn as a bubble of the questions and answers.
     const questionAnswers = options.questionAnswers;
+    // A dictated question carries its voice, drawn under it at once.
+    const voiceClip = options.voiceClip;
+    if (voiceClip) {
+      setMessages((msgs) => msgs.map((m) => (m.id === optimisticMsg.id ? { ...m, voiceClip } : m)));
+    }
     if (questionAnswers) {
       setMessages((msgs) => msgs.map((m) => (m.id === optimisticMsg.id ? { ...m, cardAnswers: questionAnswers } : m)));
     }
@@ -2530,6 +2561,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(isConfidentialTurnN && { messages: priorHistory }),
         // A reply names its target by its saved id (space chat replies).
         ...(convId && options.replyTo && { reply_to_message_id: options.replyTo.id }),
+        // A voice held on the device goes up after the send, linked to the saved message.
+        ...(voiceClip && !voiceClip.pending && { voice_clip_id: voiceClip.id }),
         // Answers to the open question card, one per question in order. A
         // confidential chat's card has no saved id: its answers are the message.
         ...(convId &&
@@ -2555,6 +2588,11 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         // `persisted_message_ids` cannot cover. Absent for confidential turns, which
         // persist nothing; `rememberAuthoredIds` ignores that.
         const userMessageId = response.data.user_message_id;
+        // The words are in; their voice now goes up, linked to the message they were saved as.
+        if (voiceClip?.pending) {
+          if (userMessageId !== undefined) void sendHeldVoice(voiceClip.pending, userMessageId);
+          else dropVoice(voiceClip.pending);
+        }
         if (userMessageId !== undefined) {
           rememberAuthoredIds([userMessageId]);
           // …and the row itself carries it, as a streamed answer carries its own
@@ -2614,10 +2652,18 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
             }
           }
         }
+        // Sent while the chat's agents work (chain view, option C): saved, and
+        // answered later with their report. The row says what it waits for, and
+        // no turn starts here (the server sends `ai_reply: false` with it).
+        const held = heldMarkFromSend(response.data);
+        if (held) {
+          setMessages((msgs) => msgs.map((m) => (m.id === optimisticMsg.id ? { ...m, held } : m)));
+        }
         // No AI reply is coming (a Space where Lawexa answers only when tagged,
-        // and this message does not tag it): the message is saved and the turn
-        // ends here, with no thinking and nothing to wait for. A server before
-        // the switch sends no `ai_reply`, which reads as a reply coming.
+        // and this message does not tag it; or a held message): the message is
+        // saved and the turn ends here, with no thinking and nothing to wait
+        // for. A server before the switch sends no `ai_reply`, which reads as a
+        // reply coming.
         if (!expectsAiReply(response.data)) {
           setState((prev) => ({ ...prev, isStreaming: false, isCancelling: false }));
           return null;
@@ -2631,6 +2677,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         connectToStream(executionId);
       } else {
         removeMessage(optimisticMsg.id);
+        if (voiceClip?.pending) dropVoice(voiceClip.pending);
         setState((prev) => ({
           ...prev,
           isStreaming: false,
@@ -2640,6 +2687,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       }
       return null;
     } catch (err) {
+      // Not sent: a voice held for it has nothing to join (the composer gives the words back).
+      if (voiceClip?.pending) dropVoice(voiceClip.pending);
       // 409 PENDING_RESPONSE — a response is already generating. In a space chat
       // it may be another member's (backend B4 names them). The refusal goes back
       // to the host, which gives the message back to the composer and follows the
@@ -2977,6 +3026,17 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     return true;
   }
 
+  /**
+   * The turn answering these held messages started (chain view,
+   * `held_messages.answered`): their rows lose the "Waiting for …" mark at
+   * once, before the transcript is read again.
+   */
+  function releaseHeld(savedIds: readonly number[]): boolean {
+    if (disposed || withHeldReleased(state.messages, savedIds) === state.messages) return false;
+    setState((prev) => ({ ...prev, messages: [...withHeldReleased(prev.messages, savedIds)] }));
+    return true;
+  }
+
   function followUntilAnswered(convId: string): boolean {
     if (disposed || eventSource || pollInterval || state.isStreaming) return false;
     const last = lastTurnRow(state.messages);
@@ -3003,6 +3063,21 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
   // consistent because a server render has no browser query cache to seed from, so
   // `initialHistory` is only ever populated on the client — and on the one render
   // that both happens (a hard load), the client's cache is cold too.
+  if (!config.initialHistory && config.initialHandoff) {
+    const handoff = config.initialHandoff;
+    const row: ChatMessage = {
+      ...userRow(handoff.message, handoff.attachments, undefined, handoff.redaction),
+      ...(typeof handoff.userMessageId === 'number' && { savedId: handoff.userMessageId }),
+    };
+    const voiceClip = handoff.voiceKey ? heldVoiceClip(handoff.voiceKey) : null;
+    const seeded: ChatMessage = voiceClip ? { ...row, voiceClip } : row;
+    conversationId = handoff.conversationId;
+    messagesConversationId = handoff.conversationId;
+    handedAtBirth = { id: seeded.id, content: seeded.content };
+    // Assigned directly, as the warm-cache seed is (render phase; see below).
+    state = { ...INITIAL_SNAPSHOT, conversationId: handoff.conversationId, messages: [seeded] };
+  }
+
   if (config.initialHistory) {
     const seed = config.initialHistory;
     conversationId = seed.id;
@@ -3058,6 +3133,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     upsertEvent,
     removeEvent,
     setSkillDraftStatus,
+    releaseHeld,
     updateHandlers(next) {
       handlers = next;
     },

@@ -23,6 +23,7 @@ import {
 } from '../detail/states';
 import '../detail/case-masthead.css';
 import '../detail/case-document.css';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * CaseReportScreen — the full judgment.
@@ -171,8 +172,8 @@ export function CaseReportScreen({ slug }: { slug: string }) {
             <h1 className="doc-title text-foreground" title={rawTitle ?? undefined}>
               {title}
             </h1>
-            {detail.citation ? (
-              <p className="doc-citation">{detail.citation}</p>
+            {shownCitation(detail) ? (
+              <p className="doc-citation">{shownCitation(detail)}</p>
             ) : null}
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
               {[detail.court?.name, detail.country?.name, date]

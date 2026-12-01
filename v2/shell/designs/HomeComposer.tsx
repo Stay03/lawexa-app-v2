@@ -1,7 +1,8 @@
 'use client';
 
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
+import { useMoveFirstTo } from '@/v2/shell/move-first';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import {
@@ -40,10 +41,17 @@ import {
 
 import { cn } from '@/lib/utils';
 import { uploadAttachment } from '@/v2/features/conversations/attachment-upload';
+import { accountRequiredOf } from '@/lib/utils/account-required';
 import { seedEarlyRuling } from '@/v2/features/conversations/conversation/early-ruling';
 import { ActivityStatus } from '@/v2/features/conversations/conversation/ActivityStatus';
 import { REDACTING_LABEL } from '@/v2/features/conversations/conversation/redaction-wait';
 import { useV2Session } from '@/v2/runtime/session-context';
+import { DictateButton } from '@/v2/features/dictation/DictateButton';
+import { dropVoice, holdVoice } from '@/v2/runtime/voice-after-send';
+import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
+import type { DictationResult } from '@/v2/features/dictation/dictation-controller';
+import { dictateOffer, dictationProblemLine, joinText, keepsVoice } from '@/v2/features/dictation/dictation-model';
+import { isDictating, useDictation } from '@/v2/features/dictation/use-dictation';
 import { reportChatError } from '@/v2/runtime/chat-errors/report';
 import { extractApiError, extractBlockedReason, extractUploadLimit } from '@/lib/utils/api-error';
 import { PlansLink } from '@/v2/features/files/PlansLink';
@@ -81,6 +89,7 @@ import { PlanEndedSlot } from '@/v2/features/chat-rating/PlanEndedRating';
 import { UsingItemChip, useUsingItem } from '@/v2/features/private-items/UsingItem';
 import type { MentionOptions } from '@/v2/features/channels/model';
 import { MentionList, useMentionPicker } from '@/v2/features/conversations/conversation/mention-picker';
+import { scrollParentOf } from './scroll-parent';
 
 /**
  * HomeComposer — the ONE v2-native composer both home designs share, now WIRED to
@@ -181,6 +190,8 @@ export interface HomeComposerHandle {
 interface HomeComposerBaseProps {
   value: string;
   onValueChange: (value: string) => void;
+  /** A first message was sent: its saved draft goes. The words stay on screen until the page changes. */
+  onSent?: () => void;
   /** Who `@` offers: a Space's page passes its members and Lawexa (Arthur, 16
    *  November 2026); the server reads the tags in a new chat's first message as
    *  in any other. Absent: no picker. */
@@ -247,6 +258,7 @@ export type HomeComposerProps = HomeComposerBaseProps &
 export function HomeComposer({
   value,
   onValueChange,
+  onSent,
   signedIn,
   role,
   confidential = false,
@@ -263,6 +275,7 @@ export function HomeComposer({
   mentionOptions = null,
 }: HomeComposerProps) {
   const router = useRouter();
+  const moveFirstTo = useMoveFirstTo();
   const boxRef = useRef<HTMLDivElement>(null);
   const mentionPicker = useMentionPicker({
     options: mentionOptions,
@@ -271,7 +284,7 @@ export function HomeComposer({
     textarea: () => boxRef.current?.querySelector('textarea') ?? null,
   });
   const queryClient = useQueryClient();
-  const { userId } = useV2Session();
+  const { userId, canDictate } = useV2Session();
   // A template or skill brought here by "Use in chat" (?use=), sent with the first message.
   const using = useUsingItem();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -321,6 +334,17 @@ export function HomeComposer({
     : [];
   const modeError = refusedByMode.length > 0 ? fileRule.refused : null;
   const shownError = error ?? modeError;
+  // The message makes the sticky box taller; on a phone the page above already
+  // fills the screen, so the box would cover its last row. The page scrolls to
+  // its end, which puts that row just above the box (scroll-parent.ts).
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shownError) return;
+    const scroller = scrollParentOf(errorRef.current);
+    if (!scroller) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+  }, [shownError]);
   /** A refused file holds Send, as in the conversation composer: it used to
    *  be dropped from the message in silence. */
   const hasFailedUpload = uploads.some((u) => u.status === 'failed');
@@ -411,6 +435,11 @@ export function HomeComposer({
             ),
           );
         } catch (err) {
+          // A guest's upload: the sign-up prompt says why, so the chip goes.
+          if (accountRequiredOf(err)) {
+            setUploads((prev) => prev.filter((u) => u.key !== entry.key));
+            return;
+          }
           setUploads((prev) => prev.map((u) => (u.key === entry.key ? failedUpload(u, err) : u)));
         }
       }),
@@ -442,8 +471,10 @@ export function HomeComposer({
   };
 
   // ── Submit ───────────────────────────────────────────────────────────────
-  const handleSubmit = async () => {
-    const message = value.trim();
+  const handleSubmit = () => submit(value.trim());
+
+  /** Send the first message: typed (the box's words), or dictated (its words and, when kept, its voice). */
+  const submit = async (message: string, voiceKey?: string) => {
     // A refusal for messages holds Send until the text changes (Enter alone
     // would only ask again and be refused again).
     if (
@@ -454,6 +485,7 @@ export function HomeComposer({
       hasFailedUpload ||
       refusedByMode.length > 0
     ) {
+      if (voiceKey) dropVoice(voiceKey);
       return;
     }
 
@@ -488,14 +520,17 @@ export function HomeComposer({
           references,
           spaceUuid: space?.uuid,
           ...(using.item && { useItems: [using.item] }),
+          ...(voiceKey !== undefined && { voiceKey }),
         },
         { queryClient },
       );
       using.clear();
 
-      // The turn is committed — clear the draft (removes it from storage) and the
-      // attachment chips. We are navigating away, so no further local reset needed.
-      onValueChange('');
+      // The turn is committed: its saved draft goes (onSent), but the words stay
+      // on screen until the page changes, so the box never shows empty for a
+      // frame before the chat opens (Lucy's check, 28 November 2026). The box
+      // leaves with the page. The attachment chips go now.
+      onSent?.();
       mentionPicker.close();
       // Every thumbnail made for this turn is released as the tray empties.
       for (const u of uploads) if (u.preview) URL.revokeObjectURL(u.preview);
@@ -506,30 +541,33 @@ export function HomeComposer({
         return;
       }
 
-      const target = `/c/${result.conversationId}?init=1`;
+      // No marker in the URL: the chat must not rewrite its own address while the
+      // move is still landing (useConversationController, the handoff mount).
+      const target = `/c/${result.conversationId}`;
       // The new chat is the reader's own and they may send in it, so the
       // chat's docked box (ChatDock) is the real one from the move's first
       // frame, held while the first answer streams, not a skeleton until the
       // chat's screen says so (message box B).
-      if (!result.hardNavigate && userId !== null) {
+      if (userId !== null) {
         seedEarlyRuling(result.conversationId, {
           ownerId: userId,
           canSend: true,
           viewOnlyReason: 'shared',
           spaceUuid: space?.uuid ?? null,
-          isConfidential: false,
+          isConfidential: confidential,
         });
       }
-      if (result.hardNavigate) {
-        // Confidential / redacted: a fresh load so v1's session mode store hydrates
-        // the mark we wrote, regardless of whether its module was already resident.
-        window.location.assign(target);
-      } else {
-        router.push(target);
-      }
+      // Private chats too: startConversation marked them in memory, so no
+      // reload, and the chat joins its first answer's stream at once. The move
+      // goes first, as a tap on a chat does: the chat's frame, with this
+      // question in it, paints now, over this page (move-first.tsx). No read
+      // ahead: the chat was just made, and the handoff draws its first turn
+      // (a cached record would draw the question a second time).
+      moveFirstTo(target, 'conversation', { readAhead: false });
       // Keep `isSubmitting` true through navigation so the button never re-arms for
       // a double-submit before the home unmounts.
     } catch (err) {
+      if (voiceKey) dropVoice(voiceKey);
       // Failure: keep the draft + attachments so the user can simply retry.
       const limit = extractUploadLimit(err);
       if (err instanceof RedactionUnavailableError) {
@@ -564,6 +602,41 @@ export function HomeComposer({
       setIsSubmitting(false);
       onRedactingChange?.(false);
     }
+  };
+
+  // ── Dictation (design A2; Arthur, 26 November 2026: every message box has it) ──
+  // A new confidential or redacted chat keeps no voice (the server refuses the clip there): its words go alone.
+  const voiceKept = keepsVoice({ isConfidential: confidential, isRedacted: redacted });
+  const sendHeld = blocked !== null || isSubmitting || isUploading || hasFailedUpload || refusedByMode.length > 0;
+  /**
+   * Listening ended with Send: the words go at once; the voice (when kept)
+   * goes up after them, linked to the chat's first message (voice-after-send).
+   */
+  const sendDictated = async ({ text, clip, durationMs }: DictationResult) => {
+    // Something holds Send: the words wait in the box as typed words.
+    if (sendHeld) {
+      onValueChange(joinText(value, text));
+      return;
+    }
+    // The words stand in the box while the chat is made, as typed words do
+    // (Lucy's check, 27 November 2026: the box sat empty about a second). A send
+    // that fails leaves them there to send again.
+    onValueChange(text);
+    await submit(text, clip && voiceKept ? holdVoice(clip, durationMs) : undefined);
+  };
+  const { state: dictating, dictation } = useDictation({
+    onSend: (result) => void sendDictated(result),
+    onProblem: (kind, message) => setError(dictationProblemLine(kind, message)),
+    // Leaving mid-dictation: the words wait in the home box's draft (in memory only while confidential).
+    onLeave: (words) => onValueChange(joinText(value, words)),
+  });
+  const dictationOpen = isDictating(dictating);
+  // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.
+  const dictatePlace = dictateOffer(signedIn && canDictate, dictationOpen, value, uploads.length);
+  const offerDictate = dictatePlace === 'instead';
+  const startDictation = () => {
+    if (error) setError(null);
+    void dictation.start();
   };
 
   // Keep clicks inside portaled menus from bubbling to PromptInput's root (see
@@ -601,6 +674,7 @@ export function HomeComposer({
           below. Fades in/out (owner motion rule); cleared on the next keystroke. */}
       {shownError ? (
         <div
+          ref={errorRef}
           role="alert"
           className="mb-2 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
         >
@@ -634,6 +708,8 @@ export function HomeComposer({
         </div>
       ) : null}
 
+      <DictationCountdown state={dictating} dictation={dictation} />
+
       {/* Confidential surface cue — a soft emerald ring that fades in/out with the
           mode (the primitive swaps its own outline; this animates the whole surface
           so the change never just snaps). */}
@@ -656,6 +732,8 @@ export function HomeComposer({
           }}
           onSubmit={handleSubmit}
           disabled={isSubmitting}
+          // Never more than about a third of the visible screen (a phone with its keyboard up).
+          maxHeight="min(240px, 35dvh)"
           variant={confidential ? 'confidential' : 'default'}
           className={className}
         >
@@ -754,150 +832,180 @@ export function HomeComposer({
             />
           ) : null}
 
-          <PromptInputTextarea
-            placeholder={placeholder}
-            className={cn('text-foreground placeholder:text-muted-foreground', textareaClassName)}
-            /* Pasting a picture here does what the attach button does, and what
-               pasting one into the conversation composer does. A screenshot
-               landing in one box and vanishing in the other is the kind of
-               difference somebody finds by accident. */
-            onPasteFiles={(files) => void handleFilesAdded(files)}
-            {...mentionPicker.textareaProps}
-          />
+          {dictationOpen ? (
+            <div className="px-1 pt-1 pb-1">
+              <DictationPanel
+                state={dictating}
+                dictation={dictation}
+                canSend={!sendHeld}
+                isSending={isSubmitting}
+                onAttach={() => fileInputRef.current?.click()}
+              />
+            </div>
+          ) : (
+            <>
+              <PromptInputTextarea
+                placeholder={placeholder}
+                className={cn('text-foreground placeholder:text-muted-foreground', textareaClassName)}
+                /* Pasting a picture here does what the attach button does, and what
+                   pasting one into the conversation composer does. A screenshot
+                   landing in one box and vanishing in the other is the kind of
+                   difference somebody finds by accident. */
+                onPasteFiles={(files) => void handleFilesAdded(files)}
+                {...mentionPicker.textareaProps}
+              />
 
-          <PromptInputActions className="flex items-center gap-2 px-2 pb-1">
-            {signedIn ? (
-              // Horizontally-scrollable toolbar keeps every control reachable at
-              // 320px without wrapping the row. py-0.5: overflow-x-auto forces
-              // overflow-y to auto, which would clip the + focus ring otherwise.
-              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {/* Plus-menu: Attach + consolidated privacy toggles. */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Attach files and privacy options"
-                      onClick={stop}
-                      disabled={isSubmitting}
-                      className="v2-interactive relative flex size-9 shrink-0 items-center justify-center rounded-full text-primary transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Plus className="size-5" />
-                      {/* Redacted dot — scales+fades both ways, never a hard pop. */}
-                      <span
-                        aria-hidden
-                        className={cn(
-                          'absolute right-1 top-1 size-1.5 rounded-full bg-indigo-500 ring-2 ring-background transition-all duration-150 motion-reduce:transition-none',
-                          redacted ? 'scale-100 opacity-100' : 'scale-0 opacity-0',
+              <PromptInputActions className="flex items-center gap-2 px-2 pb-1">
+                {signedIn ? (
+                  // Horizontally-scrollable toolbar keeps every control reachable at
+                  // 320px without wrapping the row. py-0.5: overflow-x-auto forces
+                  // overflow-y to auto, which would clip the + focus ring otherwise.
+                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {/* Plus-menu: Attach + consolidated privacy toggles. */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Attach files and privacy options"
+                          onClick={stop}
+                          disabled={isSubmitting}
+                          className="v2-interactive relative flex size-9 shrink-0 items-center justify-center rounded-full text-primary transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Plus className="size-5" />
+                          {/* Redacted dot — scales+fades both ways, never a hard pop. */}
+                          <span
+                            aria-hidden
+                            className={cn(
+                              'absolute right-1 top-1 size-1.5 rounded-full bg-indigo-500 ring-2 ring-background transition-all duration-150 motion-reduce:transition-none',
+                              redacted ? 'scale-100 opacity-100' : 'scale-0 opacity-0',
+                            )}
+                          />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        side="top"
+                        sideOffset={8}
+                        className="w-72"
+                        onClick={stop}
+                      >
+                        <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+                          <Paperclip className="text-muted-foreground" />
+                          <span className="flex-1">Attach files</span>
+                          <span className="text-xs text-muted-foreground">
+                            {attachmentHintIn(privateMode, uploadLimits, fileRule)}
+                          </span>
+                        </DropdownMenuItem>
+
+                        {/* No private modes in a space: the server refuses both there. */}
+                        {space ? null : (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel>Privacy</DropdownMenuLabel>
+
+                            <DropdownMenuCheckboxItem
+                              checked={redacted}
+                              onCheckedChange={setRedacted}
+                              onSelect={(event) => event.preventDefault()}
+                            >
+                              <VenetianMask
+                                className={redacted ? 'text-indigo-500' : 'text-muted-foreground'}
+                              />
+                              <span className="flex flex-col">
+                                <span className="font-medium leading-tight">Redacted mode</span>
+                                <span className="text-xs text-muted-foreground">
+                                  Hide names, addresses &amp; IDs from the model
+                                </span>
+                              </span>
+                            </DropdownMenuCheckboxItem>
+
+                            <DropdownMenuCheckboxItem
+                              checked={confidential}
+                              onCheckedChange={onConfidentialChange}
+                              onSelect={(event) => event.preventDefault()}
+                            >
+                              <ShieldCheck
+                                className={
+                                  confidential
+                                    ? 'text-emerald-600 dark:text-emerald-500'
+                                    : 'text-muted-foreground'
+                                }
+                              />
+                              <span className="flex flex-col">
+                                <span className="font-medium leading-tight">Confidential mode</span>
+                                <span className="text-xs text-muted-foreground">
+                                  Stored only on this device until you delete it
+                                </span>
+                              </span>
+                            </DropdownMenuCheckboxItem>
+                          </>
                         )}
-                      />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="start"
-                    side="top"
-                    sideOffset={8}
-                    className="w-72"
-                    onClick={stop}
-                  >
-                    <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
-                      <Paperclip className="text-muted-foreground" />
-                      <span className="flex-1">Attach files</span>
-                      <span className="text-xs text-muted-foreground">
-                        {attachmentHintIn(privateMode, uploadLimits, fileRule)}
-                      </span>
-                    </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
 
-                    {/* No private modes in a space: the server refuses both there. */}
-                    {space ? null : (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Privacy</DropdownMenuLabel>
+                    {/* Role-aware workflow selector — v1's Lite/Expert or admin list. */}
+                    <WorkflowField
+                      options={workflow.options}
+                      value={workflow.value}
+                      onChange={workflow.setValue}
+                      isLoading={workflow.isLoading}
+                      disabled={isSubmitting}
+                      stop={stop}
+                    />
 
-                        <DropdownMenuCheckboxItem
-                          checked={redacted}
-                          onCheckedChange={setRedacted}
-                          onSelect={(event) => event.preventDefault()}
-                        >
-                          <VenetianMask
-                            className={redacted ? 'text-indigo-500' : 'text-muted-foreground'}
-                          />
-                          <span className="flex flex-col">
-                            <span className="font-medium leading-tight">Redacted mode</span>
-                            <span className="text-xs text-muted-foreground">
-                              Hide names, addresses &amp; IDs from the model
-                            </span>
-                          </span>
-                        </DropdownMenuCheckboxItem>
-
-                        <DropdownMenuCheckboxItem
-                          checked={confidential}
-                          onCheckedChange={onConfidentialChange}
-                          onSelect={(event) => event.preventDefault()}
-                        >
-                          <ShieldCheck
-                            className={
-                              confidential
-                                ? 'text-emerald-600 dark:text-emerald-500'
-                                : 'text-muted-foreground'
-                            }
-                          />
-                          <span className="flex flex-col">
-                            <span className="font-medium leading-tight">Confidential mode</span>
-                            <span className="text-xs text-muted-foreground">
-                              Stored only on this device until you delete it
-                            </span>
-                          </span>
-                        </DropdownMenuCheckboxItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                {/* Role-aware workflow selector — v1's Lite/Expert or admin list. */}
-                <WorkflowField
-                  options={workflow.options}
-                  value={workflow.value}
-                  onChange={workflow.setValue}
-                  isLoading={workflow.isLoading}
-                  disabled={isSubmitting}
-                  stop={stop}
-                />
-
-              </div>
-            ) : (
-              <span className="flex-1" />
-            )}
-
-            {/* Send — the primary action. ≥44px on mobile; spins while creating. */}
-            <PromptInputAction tooltip="Send message">
-              <Button
-                type="button"
-                size="icon"
-                className={cn(
-                  'v2-interactive size-11 shrink-0 rounded-full bg-primary hover:bg-primary/90',
-                  sendButtonClassName,
-                )}
-                onClick={handleSubmit}
-                disabled={
-                  !canSend ||
-                  blocked !== null ||
-                  isUploading ||
-                  isSubmitting ||
-                  hasFailedUpload ||
-                  refusedByMode.length > 0
-                }
-                aria-label="Send message"
-              >
-                {isSubmitting ? (
-                  <Loader2 className="size-5 animate-spin" />
+                  </div>
                 ) : (
-                  <ArrowUp className="size-5" />
+                  <span className="flex-1" />
                 )}
-              </Button>
-            </PromptInputAction>
-          </PromptInputActions>
+
+                {/* Beside Send when only files are attached. */}
+                {dictatePlace === 'beside' ? (
+                  <PromptInputAction tooltip="Dictate">
+                    <DictateButton onStart={startDictation} disabled={isSubmitting} className="size-11" />
+                  </PromptInputAction>
+                ) : null}
+
+                {/* Dictate holds Send's place while the box is empty (≥44px, as Send). */}
+                {offerDictate ? (
+                  <PromptInputAction tooltip="Dictate">
+                    <DictateButton onStart={startDictation} disabled={isSubmitting} className="size-11" />
+                  </PromptInputAction>
+                ) : (
+                  /* Send — the primary action. ≥44px on mobile; spins while creating. */
+                  <PromptInputAction tooltip="Send message">
+                    <Button
+                      type="button"
+                      size="icon"
+                      className={cn(
+                        'v2-interactive size-11 shrink-0 rounded-full bg-primary hover:bg-primary/90',
+                        sendButtonClassName,
+                      )}
+                      onClick={handleSubmit}
+                      disabled={
+                        !canSend ||
+                        blocked !== null ||
+                        isUploading ||
+                        isSubmitting ||
+                        hasFailedUpload ||
+                        refusedByMode.length > 0
+                      }
+                      aria-label="Send message"
+                    >
+                      {isSubmitting ? (
+                        <Loader2 className="size-5 animate-spin" />
+                      ) : (
+                        <ArrowUp className="size-5" />
+                      )}
+                    </Button>
+                  </PromptInputAction>
+                )}
+              </PromptInputActions>
+            </>
+          )}
         </PromptInput>
       </div>
+
+      {dictationOpen ? <DictationHint state={dictating} /> : null}
 
       {/* Drag-and-drop overlay — signed-in only (guests get no attachments). */}
       {signedIn ? (

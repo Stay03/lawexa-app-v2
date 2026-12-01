@@ -52,6 +52,15 @@ export interface NoteRecord {
   content?: string | null;
   content_preview: string;
   content_preview_html?: string;
+  /**
+   * Detail only (server guest-locks, 27 November 2026). `true` when `content`
+   * is a cut: a guest reading someone else's note gets whole blocks up to
+   * about 600 characters of text. A guest's own notes and every signed-in
+   * reader get the whole note and `false`. Absent on a server from before.
+   */
+  content_locked?: boolean;
+  /** Words in the whole note; sent only when `content_locked` is true. */
+  total_words?: number;
   /** Detail only. */
   is_private?: boolean;
   /**
@@ -268,8 +277,11 @@ export interface DraftNoteDocument {
  *   moved    the chat moved in or out of a Space since the note was made;
  *            the note stays where it was and takes no new versions.
  *   hidden   the note is one this reader may not see.
+ *   not_made_yet  the owner's next open of the list makes it. Only the admin
+ *            read says so (Backend 7b74631e): the owner's own read makes the
+ *            note on the spot, so the owner never sees it.
  */
-export type DraftNoteMissing = 'deleted' | 'limit' | 'moved' | 'hidden';
+export type DraftNoteMissing = 'deleted' | 'limit' | 'moved' | 'hidden' | 'not_made_yet';
 
 export interface DraftNotesEnvelope {
   success: boolean;

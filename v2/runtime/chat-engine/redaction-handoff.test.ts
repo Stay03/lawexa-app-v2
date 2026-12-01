@@ -48,7 +48,8 @@ test('the home send writes the summary into the handoff and the chat reads it ba
   assert.match(start, /redacted && isRedactionSummary\(response\.data\.redaction\) \? response\.data\.redaction : undefined/);
   assert.match(start, /\.\.\.\(data\.redaction && \{ redaction: data\.redaction \}\)/);
   const controller = read('conversation', 'useConversationController.ts');
-  assert.match(controller, /isRedactionSummary\(parsed\.redaction\) && \{ redaction: parsed\.redaction \}/);
+  // The handoff is read in conv-init.ts (shared with the loading screen and the engine's seed, 30 November 2026).
+  assert.match(read('conversation', 'conv-init.ts'), /isRedactionSummary\(parsed\.redaction\) && \{ redaction: parsed\.redaction \}/);
   // The handoff's saved id rides along too (Lucy's check 2, handoff-saved-id.test.ts).
-  assert.match(controller, /connectToStream\(executionId, message, attachments, redaction, userMessageId\)/);
+  assert.match(controller, /connectToStream\(executionId, message, attachments, redaction, userMessageId, voiceKey\)/);
 });

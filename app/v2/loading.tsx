@@ -1,4 +1,4 @@
-import { SegmentFallback } from '@/v2/shell/segment-fallback';
+import { DestinationFallback } from '@/v2/shell/destination-fallback';
 
 /**
  * The v2 SEGMENT boundary — the fallback for ANY v2 page whose shell is not
@@ -30,7 +30,13 @@ import { SegmentFallback } from '@/v2/shell/segment-fallback';
  *      frames the wait, the destination's own boundary takes over the moment
  *      its shell arrives, and a quiet beat is honest where any silhouette
  *      would be a lie about where the reader is going.
+ *   4. UNLESS THE ADDRESS NAMES THE DESTINATION. The fallback paints after the
+ *      router has moved to the new address, so a chat's address is a fact,
+ *      not a guess: it draws the chat's own loading screen
+ *      (`DestinationFallback`). Lucy's probe, 1 December 2026: a first send
+ *      from the home page on a phone showed the question, this screen empty
+ *      for a quarter second, then the question again.
  */
 export default function V2SegmentLoading() {
-  return <SegmentFallback label="Loading page" />;
+  return <DestinationFallback label="Loading page" />;
 }

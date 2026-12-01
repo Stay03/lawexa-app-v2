@@ -1,0 +1,133 @@
+# Builds the app image on GitHub's machines and pushes it to GHCR (Stay, 30 Nov
+# 2026: "Let's see the GitHub machine option"), so a push no longer compiles
+# the app on the server that runs Lawexa.
+#
+# Stage 1: build and push. Stage 2 (deploy on Coolify) runs only when the
+# repository variable COOLIFY_DEPLOY_ENABLED is "true".
+name: Build app image
+
+on:
+  push:
+    branches: [main, app-image-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-app-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/stay03/lawexa-app-v2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_PUBLIC_REVERB_APP_KEY: ${{ vars.NEXT_PUBLIC_REVERB_APP_KEY }}
+      NEXT_PUBLIC_REVERB_HOST: ${{ vars.NEXT_PUBLIC_REVERB_HOST }}
+      NEXT_PUBLIC_REVERB_PORT: ${{ vars.NEXT_PUBLIC_REVERB_PORT }}
+      NEXT_PUBLIC_REVERB_SCHEME: ${{ vars.NEXT_PUBLIC_REVERB_SCHEME }}
+      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
+      NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_VAPID_KEY }}
+      V2_ENABLED: ${{ vars.V2_ENABLED }}
+      V2_DEFAULT: ${{ vars.V2_DEFAULT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A missing NEXT_PUBLIC_* value would build a broken app, so the build
+      # stops here instead (and the secret must be there too).
+      - name: Check the build settings are all set
+        env:
+          HAS_SSR_KEY: ${{ secrets.LAWEXA_SSR_KEY != '' }}
+        run: |
+          missing=""
+          for name in NEXT_PUBLIC_API_URL NEXT_PUBLIC_APP_URL NEXT_PUBLIC_REVERB_APP_KEY NEXT_PUBLIC_REVERB_HOST \
+            NEXT_PUBLIC_REVERB_PORT NEXT_PUBLIC_REVERB_SCHEME NEXT_PUBLIC_FIREBASE_API_KEY NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN \
+            NEXT_PUBLIC_FIREBASE_PROJECT_ID NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID \
+            NEXT_PUBLIC_FIREBASE_APP_ID NEXT_PUBLIC_FIREBASE_VAPID_KEY V2_ENABLED V2_DEFAULT; do
+            if [ -z "${!name// /}" ]; then missing="$missing $name"; fi
+          done
+          if [ "$HAS_SSR_KEY" != "true" ]; then missing="$missing LAWEXA_SSR_KEY(secret)"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::Empty build settings:$missing"
+            exit 1
+          fi
+          echo "All build settings are set."
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:${{ github.ref_name == 'main' && 'main' || 'branch-test' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          secrets: |
+            lawexa_ssr_key=${{ secrets.LAWEXA_SSR_KEY }}
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
+            NEXT_PUBLIC_API_URL=${{ env.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_APP_URL=${{ env.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_REVERB_APP_KEY=${{ env.NEXT_PUBLIC_REVERB_APP_KEY }}
+            NEXT_PUBLIC_REVERB_HOST=${{ env.NEXT_PUBLIC_REVERB_HOST }}
+            NEXT_PUBLIC_REVERB_PORT=${{ env.NEXT_PUBLIC_REVERB_PORT }}
+            NEXT_PUBLIC_REVERB_SCHEME=${{ env.NEXT_PUBLIC_REVERB_SCHEME }}
+            NEXT_PUBLIC_FIREBASE_API_KEY=${{ env.NEXT_PUBLIC_FIREBASE_API_KEY }}
+            NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+            NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ env.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+            NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${{ env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+            NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${{ env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+            NEXT_PUBLIC_FIREBASE_APP_ID=${{ env.NEXT_PUBLIC_FIREBASE_APP_ID }}
+            NEXT_PUBLIC_FIREBASE_VAPID_KEY=${{ env.NEXT_PUBLIC_FIREBASE_VAPID_KEY }}
+            V2_ENABLED=${{ env.V2_ENABLED }}
+            V2_DEFAULT=${{ env.V2_DEFAULT }}
+            LAWEXA_ASSET_TOKEN=${{ vars.LAWEXA_ASSET_TOKEN }}
+            LAWEXA_ASSET_CHECK_ORIGIN=${{ vars.LAWEXA_ASSET_CHECK_ORIGIN }}
+
+      # Stage 2: Coolify pulls the moving :main tag and swaps the container.
+      # The token is Stay's deploy-only Coolify token, so this step only asks
+      # for a deploy (the app's image tag is set to "main" once in Coolify).
+      # It runs only when the repository variable COOLIFY_DEPLOY_ENABLED is
+      # "true". Manual fallback: ~/.lawexa/tools/backend/app-deploy.sh <sha>.
+      - name: Deploy on Coolify
+        if: github.ref_name == 'main' && vars.COOLIFY_DEPLOY_ENABLED == 'true'
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" -d "{\"uuid\":\"$COOLIFY_APP_UUID\",\"force\":true}" "$COOLIFY_URL/api/v1/deploy"
+
+      # The deploy is done when both domains serve this commit's build id.
+      - name: Check lawexa.com serves this commit
+        if: github.ref_name == 'main' && vars.COOLIFY_DEPLOY_ENABLED == 'true'
+        run: |
+          for i in $(seq 1 60); do
+            a=$(curl -s --max-time 10 https://lawexa.com/ | grep -o 'data-dpl-id="[^"]*"' | head -1)
+            w=$(curl -s --max-time 10 https://www.lawexa.com/ | grep -o 'data-dpl-id="[^"]*"' | head -1)
+            case "$a$w" in *"$GITHUB_SHA"*"$GITHUB_SHA"*) echo "lawexa.com and www serve $GITHUB_SHA"; exit 0;; esac
+            sleep 10
+          done
+          echo "::error::lawexa.com still serves ${a:-nothing} / ${w:-nothing} after 10 minutes"
+          exit 1

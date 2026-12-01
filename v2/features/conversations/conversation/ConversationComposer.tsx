@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/prompt-input';
 import { cn, serializePastedContent } from '@/lib/utils';
 import { uploadAttachment } from '@/v2/features/conversations/attachment-upload';
+import { accountRequiredOf } from '@/lib/utils/account-required';
 import { extractApiError, extractUploadLimit } from '@/lib/utils/api-error';
 import { PlansLink } from '@/v2/features/files/PlansLink';
 import type { JurisdictionChoice } from '@/types/jurisdiction';
@@ -64,6 +65,13 @@ import { usePastedContent } from './usePastedContent';
 import { useV2Session } from '@/v2/runtime/session-context';
 import { RecordingConsent, RecordingPanel } from '@/v2/features/recording/RecorderPanel';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
+import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
+import { DictateButton } from '@/v2/features/dictation/DictateButton';
+import { holdVoice } from '@/v2/runtime/voice-after-send';
+import { isDictating, useDictation } from '@/v2/features/dictation/use-dictation';
+import { dictateOffer, dictationProblemLine, joinText, keepsVoice } from '@/v2/features/dictation/dictation-model';
+import type { DictationResult } from '@/v2/features/dictation/dictation-controller';
+import type { VoiceClip } from '@/types/dictation';
 
 /**
  * ConversationComposer — the FLOATING PILL for the conversation screen. It is rendered
@@ -208,6 +216,8 @@ export interface ConversationComposerProps {
     message: string,
     attachments: MessageAttachment[],
     replyTo: MessageReplyTo | null,
+    /** The voice of a dictated message, already uploaded; absent when typed. */
+    voiceClip?: VoiceClip | null,
   ) => Promise<SendRefused | undefined>;
   onStop: () => void;
   /** Textarea placeholder — embedding surfaces brand it ("Ask about this case"). */
@@ -293,6 +303,13 @@ export interface ConversationComposerProps {
   recordInto?: string | null;
   /** The chat's title, at the top of the phone's recording screen. */
   recordingTitle?: string | null;
+  /**
+   * Whether a dictated message here keeps its voice. False where the send
+   * cannot carry one (a document's first question, which starts a new chat):
+   * the words go alone. Confidential and redacted chats never keep it.
+   * Default true.
+   */
+  dictationKeepsVoice?: boolean;
 }
 
 export function ConversationComposer({
@@ -324,6 +341,7 @@ export function ConversationComposer({
   spaceUuid = null,
   recordInto = null,
   recordingTitle = null,
+  dictationKeepsVoice = true,
 }: ConversationComposerProps) {
   // A card joined on top takes the jurisdiction row's place: nothing sits between the two.
   const showMeta = showMetaProp && !joinedAbove;
@@ -413,7 +431,8 @@ export function ConversationComposer({
   const [errorPlans, setErrorPlans] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Recording a meeting (thread ac47b1df): the recorder takes the box's place while it runs.
-  const { canRecord } = useV2Session();
+  // Dictation (Arthur, 25 November 2026, design A2): staff first, behind `user.can_dictate`.
+  const { canRecord, canDictate } = useV2Session();
   // Never in a confidential or redacted chat: the server refuses both (422 not_recordable, Backend 21 November 2026).
   const recordable = recordInto !== null && canRecord && !isConfidential && !isRedacted;
   const { state: recording, recorder } = useRecorder({ conversation_uuid: recordInto ?? '' });
@@ -533,6 +552,11 @@ export function ConversationComposer({
             ),
           );
         } catch (err) {
+          // A guest's upload: the sign-up prompt says why, so the chip goes.
+          if (accountRequiredOf(err)) {
+            setUploads((prev) => prev.filter((u) => u.key !== entry.key));
+            return;
+          }
           setUploads((prev) => prev.map((u) => (u.key === entry.key ? failedUpload(u, err) : u)));
         }
       }),
@@ -582,9 +606,9 @@ export function ConversationComposer({
     }, CHIP_EXIT_MS);
   };
 
-  const handleSubmit = async () => {
-    if (isStreaming || isSubmitting || isUploading || hasFailedUpload || disabled || holdSend) return;
-    const fullMessage = serializePastedContent(pastedItems.map((i) => i.text), input);
+  /** The draft goes: `typed` is the box's words, typed or dictated, with the voice when kept. */
+  const sendDraft = async (typed: string, voiceClip: VoiceClip | null) => {
+    const fullMessage = serializePastedContent(pastedItems.map((i) => i.text), typed);
     if (!fullMessage) return;
 
     const attachmentsSnapshot: MessageAttachment[] = uploadedFiles.map((u) => ({
@@ -596,7 +620,7 @@ export function ConversationComposer({
 
     // The draft clears as the message goes, and is kept here until the send is
     // answered, so a refusal can give it all back.
-    const draft = { input, pasted: pastedItems.map((i) => i.text), uploads, reply: replyTo };
+    const draft = { input: typed, pasted: pastedItems.map((i) => i.text), uploads, reply: replyTo };
     setInput('');
     clearPasted();
     setUploads([]);
@@ -605,7 +629,7 @@ export function ConversationComposer({
     setIsSubmitting(true);
     let outcome: SendRefused | undefined;
     try {
-      outcome = await onSubmit(fullMessage, attachmentsSnapshot, draft.reply);
+      outcome = await onSubmit(fullMessage, attachmentsSnapshot, draft.reply, voiceClip);
     } finally {
       setIsSubmitting(false);
       // A sent tray is gone, so every thumbnail made for it is released here.
@@ -622,6 +646,49 @@ export function ConversationComposer({
     // No messages left: the row under the chat already says so (finding 20).
     // Over the plan's files limit: a fault to fix (remove a file), with the plans when a bigger one allows more.
     if (outcome.refused) showError(outcome.refused, outcome.limit ? 'error' : 'notice', outcome.limit?.plans === true);
+  };
+
+  const sendHeld = isStreaming || isUploading || hasFailedUpload || disabled || holdSend;
+
+  const handleSubmit = async () => {
+    if (sendHeld || isSubmitting) return;
+    await sendDraft(input, null);
+  };
+
+  // ── Dictation (design A2) ──────────────────────────────────────────────
+  const voiceKept = dictationKeepsVoice && keepsVoice({ isConfidential, isRedacted });
+  /**
+   * Listening ended with Send: the words go at once and stay on screen; the
+   * voice (when kept) plays from this device under them and goes up after the
+   * send, linked to the saved message (v2/runtime/voice-after-send; Arthur,
+   * 27 November 2026: the words vanishing while the voice uploaded).
+   */
+  const sendDictated = async ({ text, clip, durationMs }: DictationResult) => {
+    // A turn or a file holds Send: the words wait in the box as typed words.
+    if (sendHeld || isSubmitting) {
+      updateInput((current) => joinText(current, text));
+      return;
+    }
+    const voiceClip: VoiceClip | null =
+      clip && voiceKept
+        ? { id: 0, url: URL.createObjectURL(clip), duration_ms: Math.round(durationMs), pending: holdVoice(clip, durationMs) }
+        : null;
+    await sendDraft(text, voiceClip);
+  };
+  const { state: dictating, dictation } = useDictation({
+    onSend: (result) => void sendDictated(result),
+    onProblem: (kind, message) => showError(dictationProblemLine(kind, message)),
+    // Leaving mid-dictation: the words wait in this chat's draft for the reader's return.
+    onLeave: (words) => updateInput((current) => joinText(current, words)),
+  });
+  const dictationOpen = isDictating(dictating);
+  // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.
+  const dictatePlace = dictateOffer(canDictate, dictationOpen, input, uploads.length + pastedItems.length);
+  const offerDictate = dictatePlace === 'instead';
+  const startDictation = () => {
+    if (errorOpen) hideError();
+    onEngage?.();
+    void dictation.start();
   };
 
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
@@ -948,7 +1015,9 @@ export function ConversationComposer({
           </>
         ) : null}
 
-        {/* ── The pill: the PromptInput card holds ONLY the single input row. ── */}
+        <DictationCountdown state={dictating} dictation={dictation} />
+
+        {/* ── The pill: the PromptInput card holds ONLY the single input row (or a dictation). ── */}
         {recordable && recorderOpen ? null : (
         <PromptInput
           value={input}
@@ -961,7 +1030,8 @@ export function ConversationComposer({
           }}
           onSubmit={handleSubmit}
           disabled={ownTurnRunning || isSubmitting || disabled}
-          maxHeight={150}
+          // Never more than a third of the visible screen (a phone with its keyboard up), as dictation's words.
+          maxHeight="min(150px, 30dvh)"
           variant={isConfidential ? 'confidential' : 'default'}
           onClick={onEngage}
           // Downward-biased soft drop (not shadow-lg) so the floating pill casts NO
@@ -969,150 +1039,178 @@ export function ConversationComposer({
           className="shadow-[0_6px_16px_-8px_rgba(0,0,0,0.28)]"
           joinedAbove={joinedAbove}
         >
-          {/* ── The single input row: + menu | textarea | Send/Stop. ── */}
-          <div className="flex items-end gap-1.5">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Attach files and privacy options"
-                  onClick={(event) => {
-                    stop(event);
-                    onEngage?.();
-                  }}
-                  disabled={ownTurnRunning || isSubmitting || disabled}
-                  className="v2-interactive text-primary hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Plus className="size-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-72" onClick={stop}>
-                <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
-                  <Paperclip className="text-muted-foreground" />
-                  <span className="flex-1">Attach files</span>
-                  {/* THE LIMIT IS STATED WHERE THE CHOICE IS MADE. A person who
-                      picks an 8MB photo should learn it here, not from a 422
-                      after watching it upload. Two numbers because the caps
-                      genuinely differ, and one of them would be a lie. */}
-                  <span className="text-muted-foreground text-xs">
-                    {attachmentHintIn(privateMode, uploadLimits, fileRule)}
-                  </span>
-                </DropdownMenuItem>
-
-                {(isRedacted || isConfidential) && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel>Privacy (locked for this chat)</DropdownMenuLabel>
-                    {isRedacted && (
-                      <DropdownMenuCheckboxItem
-                        checked
-                        disabled
-                        onSelect={(e) => e.preventDefault()}
-                      >
-                        <VenetianMask className="text-indigo-500" />
-                        <span className="flex flex-col">
-                          <span className="font-medium leading-tight">Redacted mode</span>
-                          <span className="text-muted-foreground text-xs">
-                            {hiddenNames ? `Hides ${hiddenNames} from the model` : 'Hides personal details from the model'}
-                          </span>
-                        </span>
-                      </DropdownMenuCheckboxItem>
-                    )}
-                    {isConfidential && (
-                      <DropdownMenuCheckboxItem
-                        checked
-                        disabled
-                        onSelect={(e) => e.preventDefault()}
-                      >
-                        <ShieldCheck className="text-emerald-600 dark:text-emerald-500" />
-                        <span className="flex flex-col">
-                          <span className="font-medium leading-tight">Confidential mode</span>
-                          <span className="text-muted-foreground text-xs">
-                            Stored only on this device until you delete it
-                          </span>
-                        </span>
-                      </DropdownMenuCheckboxItem>
-                    )}
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <PromptInputTextarea
-              placeholder={pastedItems.length > 0 ? 'Add a message…' : placeholder}
-              onFocus={onEngage}
-              // The `@` picker's keys, caret and combobox (mention-picker.tsx).
-              {...mentionPicker.textareaProps}
-              // Compact v1-floating-prompt scale (min-h-9 = 36px, py-2). Font size is
-              // NOT shrunk — the base Textarea stays text-base on mobile (iOS zoom).
-              className="text-foreground placeholder:text-muted-foreground min-h-9 flex-1 px-2 py-2"
-              // Measured only when it has text: a measurement lays out the whole
-              // transcript behind it, which cost an open ~200 ms (prompt-input.tsx).
-              lazyAutosize
-              onLargePaste={addPasted}
-              /* A pasted picture goes down the SAME path as one chosen with the
-                 attach button, so the type check, the size cap, the duplicate
-                 check and the chip are all one implementation rather than two
-                 that can drift. */
-              onPasteFiles={(files) => void handleFilesAdded(files)}
+          {dictationOpen ? (
+            <DictationPanel
+              state={dictating}
+              dictation={dictation}
+              canSend={!sendHeld}
+              isSending={isSubmitting}
+              onAttach={() => fileInputRef.current?.click()}
             />
+          ) : (
+            /* ── The single input row: + menu | textarea | Dictate/Send/Stop. ── */
+            <div className="flex items-end gap-1.5">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Attach files and privacy options"
+                    onClick={(event) => {
+                      stop(event);
+                      onEngage?.();
+                    }}
+                    disabled={ownTurnRunning || isSubmitting || disabled}
+                    className="v2-interactive text-primary hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Plus className="size-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-72" onClick={stop}>
+                  <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+                    <Paperclip className="text-muted-foreground" />
+                    <span className="flex-1">Attach files</span>
+                    {/* THE LIMIT IS STATED WHERE THE CHOICE IS MADE. A person who
+                        picks an 8MB photo should learn it here, not from a 422
+                        after watching it upload. Two numbers because the caps
+                        genuinely differ, and one of them would be a lie. */}
+                    <span className="text-muted-foreground text-xs">
+                      {attachmentHintIn(privateMode, uploadLimits, fileRule)}
+                    </span>
+                  </DropdownMenuItem>
+                  {recordable && canDictate ? (
+                    <DropdownMenuItem onSelect={recorder.ask}>
+                      <Mic className="text-muted-foreground" />
+                      <span className="flex-1">Record a meeting</span>
+                    </DropdownMenuItem>
+                  ) : null}
 
-            {recordable ? (
-              <PromptInputAction tooltip="Record a meeting">
-                <button
-                  type="button"
-                  aria-label="Record a meeting"
-                  onClick={recorder.ask}
-                  disabled={ownTurnRunning || isSubmitting || disabled}
-                  className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Mic className="size-4" />
-                </button>
-              </PromptInputAction>
-            ) : null}
+                  {(isRedacted || isConfidential) && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>Privacy (locked for this chat)</DropdownMenuLabel>
+                      {isRedacted && (
+                        <DropdownMenuCheckboxItem
+                          checked
+                          disabled
+                          onSelect={(e) => e.preventDefault()}
+                        >
+                          <VenetianMask className="text-indigo-500" />
+                          <span className="flex flex-col">
+                            <span className="font-medium leading-tight">Redacted mode</span>
+                            <span className="text-muted-foreground text-xs">
+                              {hiddenNames ? `Hides ${hiddenNames} from the model` : 'Hides personal details from the model'}
+                            </span>
+                          </span>
+                        </DropdownMenuCheckboxItem>
+                      )}
+                      {isConfidential && (
+                        <DropdownMenuCheckboxItem
+                          checked
+                          disabled
+                          onSelect={(e) => e.preventDefault()}
+                        >
+                          <ShieldCheck className="text-emerald-600 dark:text-emerald-500" />
+                          <span className="flex flex-col">
+                            <span className="font-medium leading-tight">Confidential mode</span>
+                            <span className="text-muted-foreground text-xs">
+                              Stored only on this device until you delete it
+                            </span>
+                          </span>
+                        </DropdownMenuCheckboxItem>
+                      )}
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-            {isStreaming && canStop ? (
-              <PromptInputAction tooltip={isCancelling ? 'Cancelling' : 'Stop generating'}>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="destructive"
-                  className="v2-interactive size-8 shrink-0 rounded-full disabled:opacity-70"
-                  onClick={onStop}
-                  disabled={isCancelling}
-                  aria-label={isCancelling ? 'Cancelling' : 'Stop generating'}
-                >
-                  {isCancelling ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Square className="size-4" />
-                  )}
-                </Button>
-              </PromptInputAction>
-            ) : (
-              // While a turn runs that this reader may not stop (a colleague's,
-              // Spaces F4), Send stays in place, held, and says whose answer it
-              // waits for.
-              <PromptInputAction tooltip={arrowLabel}>
-                <Button
-                  type="button"
-                  size="icon"
-                  className="v2-interactive bg-primary hover:bg-primary/90 size-8 shrink-0 rounded-full"
-                  onClick={handleSubmit}
-                  disabled={!canSend || isStreaming}
-                  aria-label={arrowLabel}
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <ArrowUp className="size-4" />
-                  )}
-                </Button>
-              </PromptInputAction>
-            )}
-          </div>
+              <PromptInputTextarea
+                placeholder={pastedItems.length > 0 ? 'Add a message…' : placeholder}
+                onFocus={onEngage}
+                // The `@` picker's keys, caret and combobox (mention-picker.tsx).
+                {...mentionPicker.textareaProps}
+                // Compact v1-floating-prompt scale (min-h-9 = 36px, py-2). Font size is
+                // NOT shrunk — the base Textarea stays text-base on mobile (iOS zoom).
+                className="text-foreground placeholder:text-muted-foreground min-h-9 flex-1 px-2 py-2"
+                // Measured only when it has text: a measurement lays out the whole
+                // transcript behind it, which cost an open ~200 ms (prompt-input.tsx).
+                lazyAutosize
+                onLargePaste={addPasted}
+                /* A pasted picture goes down the SAME path as one chosen with the
+                   attach button, so the type check, the size cap, the duplicate
+                   check and the chip are all one implementation rather than two
+                   that can drift. */
+                onPasteFiles={(files) => void handleFilesAdded(files)}
+              />
+
+              {recordable && !canDictate ? (
+                <PromptInputAction tooltip="Record a meeting">
+                  <button
+                    type="button"
+                    aria-label="Record a meeting"
+                    onClick={recorder.ask}
+                    disabled={ownTurnRunning || isSubmitting || disabled}
+                    className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Mic className="size-4" />
+                  </button>
+                </PromptInputAction>
+              ) : null}
+
+              {dictatePlace === 'beside' && !(isStreaming && canStop) ? (
+                <PromptInputAction tooltip="Dictate">
+                  <DictateButton onStart={startDictation} disabled={isSubmitting || disabled} />
+                </PromptInputAction>
+              ) : null}
+
+              {isStreaming && canStop ? (
+                <PromptInputAction tooltip={isCancelling ? 'Cancelling' : 'Stop generating'}>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="destructive"
+                    className="v2-interactive size-8 shrink-0 rounded-full disabled:opacity-70"
+                    onClick={onStop}
+                    disabled={isCancelling}
+                    aria-label={isCancelling ? 'Cancelling' : 'Stop generating'}
+                  >
+                    {isCancelling ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Square className="size-4" />
+                    )}
+                  </Button>
+                </PromptInputAction>
+              ) : offerDictate ? (
+                <PromptInputAction tooltip="Dictate">
+                  <DictateButton onStart={startDictation} disabled={isSubmitting || disabled} />
+                </PromptInputAction>
+              ) : (
+                // While a turn runs that this reader may not stop (a colleague's,
+                // Spaces F4), Send stays in place, held, and says whose answer it
+                // waits for.
+                <PromptInputAction tooltip={arrowLabel}>
+                  <Button
+                    type="button"
+                    size="icon"
+                    className="v2-interactive bg-primary hover:bg-primary/90 size-8 shrink-0 rounded-full"
+                    onClick={handleSubmit}
+                    disabled={!canSend || isStreaming}
+                    aria-label={arrowLabel}
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ArrowUp className="size-4" />
+                    )}
+                  </Button>
+                </PromptInputAction>
+              )}
+            </div>
+          )}
         </PromptInput>
         )}
+
+        {dictationOpen ? <DictationHint state={dictating} /> : null}
 
         <FileUploadContent>
           <div className="flex min-h-[200px] w-full items-center justify-center">

@@ -4,6 +4,7 @@ import type {
   PublicQuizPodiumRow,
 } from '@/types/channel-quiz';
 import type { StatuteStatus } from '@/types/statute';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 export interface SeoMeta {
   title: string;
@@ -143,6 +144,7 @@ interface PublicCaseFields {
   title: string;
   display_title?: string | null;
   citation?: string | null;
+  display_citation?: string | null;
   court?: { name?: string | null } | null;
   country?: { name?: string | null } | null;
   judgment_date?: string | null;
@@ -168,7 +170,7 @@ export function caseMetadataFrom(answer: unknown): CaseMetadata | null {
   return {
     title: data.title,
     displayTitle: data.display_title || data.title,
-    citation: data.citation ?? null,
+    citation: shownCitation(data),
     court: data.court?.name ?? null,
     country: data.country?.name ?? null,
     judgmentDate: data.judgment_date ?? null,

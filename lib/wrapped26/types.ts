@@ -38,6 +38,11 @@ export interface Wrapped26Record {
     school?: string | null;
     /** Lawyers. Null when the profile has none. */
     yearOfCall?: number | null;
+    /**
+     * "lawyer" only when the profile says lawyer; null otherwise (Backend,
+     * 30 November 2026). Missing on a record built before that change.
+     */
+    roleLabel?: 'lawyer' | null;
   };
   coldOpen: {
     /** `night`: a session after 10pm. `busiest`: their biggest day; no time then. */

@@ -10,6 +10,7 @@ import { firstCitation, formatCaseName } from '../case-name';
 import { formatCaseDate } from '../case-row-model';
 import { meaningfulTreatment } from '../detail/authorities';
 import type { AuthorityItem } from '../detail/AuthorityList';
+import { shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * cited-by/model — the pure shaping behind "Cited by": the section on the case
@@ -96,7 +97,7 @@ export function caseReference(
 /** Map one row of the paged endpoint to the case page's row grammar: the
  *  name, then the reference line (`caseReference`). */
 export function citingCaseItem(row: CitingCase): AuthorityItem {
-  const reference = caseReference(row.citation, row.court, row.judgment_date);
+  const reference = caseReference(shownCitation(row), row.court, row.judgment_date);
   return {
     key: `case-${row.id}`,
     // The bare title: the display title has the citation appended, and the

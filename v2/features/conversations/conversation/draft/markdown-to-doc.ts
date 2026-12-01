@@ -108,10 +108,13 @@ const CLAUSE_NUMBER = /^(?:\d{1,9}\\?[.)]|\d{1,9}(?:\.\d{1,9})+\.?|\((?:[a-z]{1,
  * A numbered clause's paragraph keeps its layout with a hanging indent:
  * `hang: 1` on the paragraph, saved as `<p data-hang="1">` (spec R3 v3). Only
  * a paragraph of the draft's own: never a heading, a list item, a quote, a
- * cell, or an aligned line.
+ * cell, or a centred or right-aligned line. A justified clause hangs too
+ * (Techlead, 30 November 2026, on Stay's option 1: "a wrapped line lines up
+ * under the text"; fixture v7): legal templates justify their clauses.
  */
 function withHang(node: JSONContent): JSONContent {
-  if (node.type !== 'paragraph' || node.attrs?.textAlign) return node;
+  const align = node.attrs?.textAlign;
+  if (node.type !== 'paragraph' || (align && align !== 'justify')) return node;
   const first = node.content?.[0];
   if (first?.type !== 'text' || !CLAUSE_NUMBER.test(first.text ?? '')) return node;
   return { ...node, attrs: { ...node.attrs, hang: 1 } };
@@ -168,7 +171,7 @@ const LINE_START = /^( {0,3}(?:- +)?)/;
  * rules, its tags left as written ({@link KEEP_AS_WRITTEN}).
  */
 function isRawHtmlLine(line: string): boolean {
-  return ALIGNED_LINE.test(line.trim()) || OPENING_LINE.test(line) || CLOSING_LINE.test(line) || BREAKS_ONLY.test(line);
+  return ALIGNED_LINE.test(line.trim()) || indentedLine(line.trim()) !== null || OPENING_LINE.test(line) || CLOSING_LINE.test(line) || BREAKS_ONLY.test(line);
 }
 
 /** A font span's opening or closing tag alone on its line. */
@@ -272,6 +275,55 @@ type Align = 'center' | 'right' | 'justify';
  */
 const ALIGNED_LINE = /^<(p|h[1-3]|div)\s+style\s*=\s*(["'])\s*text-align\s*:\s*(center|right|justify)\s*;?\s*\2\s*>(.*?)(<\/\1\s*>)?$/i;
 
+/**
+ * An indented paragraph line (template indents, Stay's option 1, thread
+ * 2b658111; Backend's format): `<p data-indent="N">words</p>` alone on its
+ * line, N from 1 to 4, optionally with `style="text-align: …"` as well, the
+ * two attributes in either order and nothing else on the tag. Its words follow
+ * the aligned-line rules. `closed`: its `</p>` has arrived.
+ */
+export interface IndentedLine {
+  indent: 1 | 2 | 3 | 4;
+  align: Align | null;
+  words: string;
+  closed: boolean;
+}
+
+const INDENT_OPEN = /^<p((?:\s+[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'))+)\s*>/i;
+const ATTRIBUTE = /([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const ALIGN_STYLE = /^\s*text-align\s*:\s*(center|right|justify)\s*;?\s*$/i;
+
+export function indentedLine(line: string): IndentedLine | null {
+  const open = INDENT_OPEN.exec(line);
+  if (!open) return null;
+  let indent: IndentedLine['indent'] | null = null;
+  let align: Align | null = null;
+  for (const [, rawName, double, single] of open[1].matchAll(ATTRIBUTE)) {
+    const name = rawName.toLowerCase();
+    const value = double ?? single ?? '';
+    if (name === 'data-indent' && /^[1-4]$/.test(value)) indent = Number(value) as IndentedLine['indent'];
+    else if (name === 'style') {
+      const aligned = ALIGN_STYLE.exec(value);
+      if (!aligned) return null;
+      align = aligned[1].toLowerCase() as Align;
+    } else return null;
+  }
+  if (indent === null) return null;
+  const rest = line.slice(open[0].length);
+  const close = /<\/p\s*>$/i.exec(rest);
+  return { indent, align, words: close ? rest.slice(0, close.index) : rest, closed: close !== null };
+}
+
+/**
+ * An indented block's opening tag alone on its line, up to three spaces in:
+ * the tag itself (to write the joined lines with), or null when the line is
+ * not one (the same attribute rules as {@link indentedLine}).
+ */
+function splitIndentOpening(line: string): string | null {
+  const tag = /^ {0,3}(<p\s[^>]*>)\s*$/i.exec(line)?.[1];
+  return tag && indentedLine(`${tag}</p>`) ? tag : null;
+}
+
 /** An aligned line's opening tag still being typed: nothing to show yet. */
 const OPENING_TAG = /^<(?:p|h[1-3]|div)(?:\s[^>]*)?$/i;
 
@@ -306,6 +358,20 @@ function alignedLines(value: string, font: DraftFont, streaming: boolean): JSONC
       aligned = true;
       flush();
       content.push({ type: 'paragraph' });
+      return;
+    }
+    const indented = indentedLine(line);
+    if (indented && (indented.closed || open)) {
+      aligned = true;
+      flush();
+      // Still being written: a tag half typed at the end is not words yet.
+      const words = open && !indented.closed ? indented.words.replace(/<[^>]*$/, '') : indented.words;
+      const paragraph = withContent(
+        { type: 'paragraph', attrs: { indent: indented.indent, ...(indented.align && { textAlign: indented.align }) } },
+        inlineMarkdown(words, font),
+      );
+      // A clause line hangs at its level too, justified or not; a centred or right-aligned one never does (withHang).
+      content.push(withHang(paragraph));
       return;
     }
     const match = ALIGNED_LINE.exec(line);
@@ -421,6 +487,19 @@ function alignedSlipsAsLines(markdown: string): string {
       // Alone between blank lines, so it is an HTML block of its own and not a break inside a paragraph.
       out.push('', '<br>', '');
       continue;
+    }
+    const indentOpening = splitIndentOpening(line);
+    if (indentOpening) {
+      let close = index + 1;
+      while (close < lines.length && !FENCE.test(lines[close]) && !/^ {0,3}<\/p\s*>\s*$/i.test(lines[close])) close++;
+      const inner = close < lines.length && !FENCE.test(lines[close]) ? lines.slice(index + 1, close).map((rest) => rest.trim()).filter(Boolean) : null;
+      // Each line inside is one indented paragraph at the block's level (fixture v6, indent-split-block);
+      // a tag of its own inside keeps the block text, as an aligned split block does.
+      if (inner && !inner.some((rest) => TAG_LINE.test(rest))) {
+        out.push('', ...inner.map((words) => `${indentOpening}${words}</p>`), '');
+        index = close;
+        continue;
+      }
     }
     const opening = OPENING_LINE.exec(line);
     if (!opening) {

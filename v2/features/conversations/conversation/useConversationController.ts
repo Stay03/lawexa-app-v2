@@ -20,14 +20,13 @@ import type {
   MessageAttachment,
   MessageReplyTo,
   QuestionCardAnswers,
-  RedactionSummary,
 } from '@/types/chat';
 import { isEventMessage } from '@/types/chat';
 import type { JurisdictionChoice } from '@/types/jurisdiction';
 import { stripPastedTags } from '@/lib/utils';
-import { isRedactionSummary } from '@/lib/utils/redaction-summary';
 import { readRedactionCategories } from '@/lib/utils/redaction-categories';
 import type { RedactionCategory } from '@/types/redaction';
+import type { VoiceClip } from '@/types/dictation';
 import { setHeaderContext, clearHeaderContext } from '@/v2/shell/header-context';
 import { useStreamStyle } from '@/v2/stream-style';
 import { conversationsCache, listedConversation, spaceOfListedChat } from '../cache';
@@ -48,9 +47,12 @@ import { rosterFromMembers, rosterFromRecord } from './record-roster';
 import { spaceMentionOptions } from './mention-options';
 import { awaitsBackgroundJob, toolResultNamesBackgroundJob } from './background-jobs/model';
 import type { BackgroundJob } from '@/types/background-jobs';
-import type { AgentConversation } from '@/types/agent-conversations';
-import { agentConversationQueries } from './agents/queries';
+import type { AgentChain } from '@/types/agent-chain';
+import { agentChainQueries, agentConversationQueries } from './agents/queries';
+import { useSpaceChainLive } from './agents/use-space-chain-live';
+import { onHeldMessagesAnswered } from './agents/chain-events';
 import { useAuthStore } from '@/lib/stores/authStore';
+import { peekConvInit, readConvInit } from './conv-init';
 import { toast } from 'sonner';
 import type { MentionOptions } from '@/v2/features/channels/model';
 import {
@@ -124,7 +126,6 @@ import {
 const NO_REFERENCES: ConversationReference[] = [];
 /** Stable empty reference for a chat with no jobs read (yet). */
 const NO_BACKGROUND_JOBS: readonly BackgroundJob[] = [];
-const NO_AGENT_CONVERSATIONS: readonly AgentConversation[] = [];
 
 /**
  * Map a failed history load onto the sentinel strings the screen renders. Byte-identical
@@ -137,70 +138,8 @@ function historyErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Failed to load conversation';
 }
 
-const CONV_INIT_PREFIX = 'conv_init_';
 /** Narration auto-expiry so the calm status line returns to its resting label. */
 const NARRATION_TTL_MS = 8000;
-
-interface InitAttachment {
-  file_id: number;
-  file_name: string;
-  file_size: number;
-  mime_type?: string;
-}
-
-interface StoredInit {
-  msg?: string;
-  exec?: string;
-  /** What redaction hid in the first message, in a redacted chat. */
-  redaction?: unknown;
-  attachments?: InitAttachment[];
-  /** The first message's saved id (start-conversation.ts). */
-  uid?: number;
-  file_id?: number;
-  file_name?: string;
-  file_size?: number;
-}
-
-/** Read + parse the byte-compatible `conv_init_{id}` handoff wave-2 writes. */
-function readConvInit(conversationId: string): {
-  message: string | null;
-  executionId: string | null;
-  attachments: MessageAttachment[] | undefined;
-  redaction?: RedactionSummary;
-  /** The first message's saved id, when the home composer handed it over. */
-  userMessageId: number | null;
-} {
-  if (typeof window === 'undefined') {
-    return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  }
-  const key = `${CONV_INIT_PREFIX}${conversationId}`;
-  const raw = window.sessionStorage.getItem(key);
-  if (!raw) return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  try {
-    const parsed = JSON.parse(raw) as StoredInit;
-    let attachments: MessageAttachment[] | undefined;
-    if (Array.isArray(parsed.attachments) && parsed.attachments.length > 0) {
-      attachments = parsed.attachments;
-    } else if (parsed.file_id && parsed.file_name && parsed.file_size) {
-      // Legacy single-file shape — wrap into the canonical array (v1 parity).
-      attachments = [
-        { file_id: parsed.file_id, file_name: parsed.file_name, file_size: parsed.file_size },
-      ];
-    }
-    return {
-      message: parsed.msg ?? null,
-      executionId: parsed.exec ?? null,
-      attachments,
-      userMessageId: typeof parsed.uid === 'number' ? parsed.uid : null,
-      ...(isRedactionSummary(parsed.redaction) && { redaction: parsed.redaction }),
-    };
-  } catch {
-    return { message: null, executionId: null, attachments: undefined, userMessageId: null };
-  } finally {
-    // Consume once — a reload must not replay a finished handoff.
-    window.sessionStorage.removeItem(key);
-  }
-}
 
 /** Truncate narration to a calm one-line status (first sentence / 120 chars). */
 function truncateNarration(text: string): string {
@@ -281,8 +220,12 @@ export interface ConversationController {
   isOwnerResolved: boolean;
   /** The reader's background jobs in this chat (Backend 063d9cc3), oldest first; empty until read. */
   backgroundJobs: readonly BackgroundJob[];
-  /** The agents Lawexa messaged in this chat (sub-agents contract 3.1), for their rows (C1); empty until read. */
-  agentConversations: readonly AgentConversation[];
+  /**
+   * The agents this chat's turns called, at every depth, the messages held
+   * while they work, and whether the chain is open (chain view); null until
+   * read, and for a chat that has none.
+   */
+  agentChain: AgentChain | null;
   /**
    * Whether the transcript is still being loaded and there is NOTHING to show yet.
    * The union of both history paths (the device-owned IndexedDB load and the server
@@ -331,6 +274,8 @@ export interface ConversationController {
     replyTo?: MessageReplyTo | null,
     /** Answers to the open question card, sent with `message` as their line. */
     questionAnswers?: QuestionCardAnswers | null,
+    /** The voice of a dictated message, already uploaded. */
+    voiceClip?: VoiceClip | null,
   ) => Promise<SendRefused | undefined>;
   /** Graceful cancel (cancel POST; the engine waits for the terminal SSE event). */
   stop: () => void;
@@ -443,8 +388,17 @@ export function useConversationController(
   const streamStyle = useStreamStyle();
   const smoothing = useMemo(() => ({ style: streamStyle }), [streamStyle]);
 
+  // THE HANDOFF SEED. A first message from the homepage is drawn by the engine
+  // from its first snapshot, so the chat's first frame already shows it (Lucy,
+  // 28 November 2026: a blank moment after the loading screen). Peeked, not
+  // consumed: the mount flow below consumes it as it attaches to the stream.
+  const [handoffSeed] = useState(() => {
+    const init = peekConvInit(conversationId);
+    return init.message && init.executionId ? { conversationId, ...init, message: init.message } : null;
+  });
   const stream = useConversationStream({
     smoothing,
+    initialHandoff: handoffSeed,
     // THE WARM-CACHE SEED. Read once, when the engine is constructed: on a revisit
     // this is already the full transcript, so the engine's first snapshot carries it
     // and the screen paints with no skeleton and no empty frame. On a cold open it is
@@ -555,7 +509,7 @@ export function useConversationController(
     onCancelled: () => setRefusedTurn(null),
   });
 
-  const { connectToStream, adoptConversationHistory, loadConversationHistoryFromIDB, setConversationId, setError, recoverPendingState, followUntilAnswered, send, cancelStream, disconnect, fetchConversationTitle, isStreaming, messages, conversationTitle, turnOrigin } = stream;
+  const { connectToStream, adoptConversationHistory, loadConversationHistoryFromIDB, setConversationId, setError, recoverPendingState, followUntilAnswered, releaseHeld, send, cancelStream, disconnect, fetchConversationTitle, isStreaming, messages, conversationTitle, turnOrigin } = stream;
 
   // ── Jurisdiction slot: seed once per conversation, persist on change. ──
   useEffect(() => {
@@ -605,20 +559,20 @@ export function useConversationController(
     let cancelled = false;
     liveRef.current = conversationId;
 
-    const { message, executionId, attachments, redaction, userMessageId } = readConvInit(conversationId);
+    const { message, executionId, attachments, redaction, userMessageId, voiceKey } = readConvInit(conversationId);
     setConversationId(conversationId);
 
     if (executionId && message) {
       // Fresh handoff from the home composer: attach to the live execution. The
       // creator is the owner (server-verified id threaded from the page).
-      connectToStream(executionId, message, attachments, redaction, userMessageId);
+      connectToStream(executionId, message, attachments, redaction, userMessageId, voiceKey);
       if (serverUserId != null) setLocalOwnerId(serverUserId);
-      // Drop the ?init=1 marker so a manual reload takes the recovery path —
-      // unless embedded, where the URL is the HOST's (`/cases/…?chat=…`, no
-      // init marker to drop) and rewriting it would hijack the reader's page.
-      if (!embedded && typeof window !== 'undefined') {
-        window.history.replaceState({}, '', `/c/${conversationId}`);
-      }
+      // The URL is left as it is. It used to carry a `?init=1` marker that this
+      // mount removed with history.replaceState; nothing read the marker (a
+      // reload takes the recovery path because the handoff above is consumed),
+      // and the rewrite could land while the move's own navigation was still
+      // finishing, so the page mounted a second time without the handoff: an
+      // empty chat for a moment (Lucy's phone check, 1 December 2026).
       return () => {
         cancelled = true;
         liveRef.current = null;
@@ -1011,20 +965,28 @@ export function useConversationController(
   // flag to know that before the first read.
   const backgroundJobsRefused = stopsPolling(backgroundJobsQuery.error);
 
-  // ── The agents Lawexa messaged (sub-agents contract 3.1; C1) ──
-  // One row each after the turn that called them, for every reader of the
-  // chat, as Lawexa's answer is: the list carries each call's state, the turn
-  // to stream and whether this reader may stop it. Never on a confidential
+  // ── The agents this chat's turns called (chain view, thread 694678cf) ──
+  // Every agent at every depth, for every reader of the chat, as Lawexa's
+  // answer is: each one's state, the turn to stream, whether this reader may
+  // stop it, and the messages held while they work. Never on a confidential
   // chat, which has none; a chat the server keeps none for (404) is not asked
-  // again. Not polled: read again when a turn here ends (below) and when an
-  // agent's streamed turn ends (AgentRoster).
-  const readsAgentConversations = detailData !== null && !isConfidential && !isGoneOnServer;
-  const agentConversationsQuery = useQuery({
-    ...agentConversationQueries.of({ parentId: conversationId, viewerId: serverUserId }),
-    enabled: readsAgentConversations,
+  // again. The server pushes each change (the spine, the Space listener); it is
+  // also read again when a turn here ends (below) and when an agent's streamed
+  // turn ends (AgentRoster), and on a beat only while the socket is down.
+  const readsAgentChain = detailData !== null && !isConfidential && !isGoneOnServer;
+  const agentChainQuery = useQuery({
+    ...agentChainQueries.of({ conversationId, viewerId: serverUserId }),
+    enabled: readsAgentChain,
   });
-  const agentConversations = agentConversationsQuery.data ?? NO_AGENT_CONVERSATIONS;
-  const agentConversationsRefused = stopsPolling(agentConversationsQuery.error);
+  const agentChain = agentChainQuery.data ?? null;
+  const agentChainRefused = stopsPolling(agentChainQuery.error);
+  // A Space chat's members who did not ask get the chain's pushes on the
+  // Space's channel. Only a member may join it: a reader of a published chat
+  // who is not one keeps the fallback beat.
+  useSpaceChainLive(
+    conversationId,
+    readsAgentChain && !agentChainRefused && isSpaceMember ? (detailData?.space?.uuid ?? null) : null,
+  );
 
   // A turn on this screen just ended: it may have started a job, whose label
   // belongs under its question now rather than at the next beat, or messaged
@@ -1037,15 +999,16 @@ export function useConversationController(
     if (ended && readsBackgroundJobs && !backgroundJobsRefused) {
       void queryClient.invalidateQueries({ queryKey: conversationsQueries.backgroundJobsOf(conversationId) });
     }
-    if (ended && readsAgentConversations && !agentConversationsRefused) {
+    if (ended && readsAgentChain && !agentChainRefused) {
+      void queryClient.invalidateQueries({ queryKey: [...agentChainQueries.all(), conversationId] });
       void queryClient.invalidateQueries({ queryKey: [...agentConversationQueries.all(), conversationId] });
     }
   }, [
     isStreaming,
     readsBackgroundJobs,
     backgroundJobsRefused,
-    readsAgentConversations,
-    agentConversationsRefused,
+    readsAgentChain,
+    agentChainRefused,
     queryClient,
     conversationId,
   ]);
@@ -1127,6 +1090,31 @@ export function useConversationController(
       void followTurn(executionId, () => liveRef.current === conversationId, true);
     },
     [followTurn, conversationId],
+  );
+
+  // The turn answering the messages sent while agents worked started (chain
+  // view, `held_messages.answered`, pushed to the owner and a Space's
+  // members): their rows lose the "Waiting for …" mark, and an idle screen
+  // follows the answer as it streams. A screen already following a turn
+  // leaves it; the status read attaches to the next one when that ends.
+  // Engine calls only, no setState.
+  const streamingNowRef = useRef(isStreaming);
+  useEffect(() => {
+    streamingNowRef.current = isStreaming;
+  }, [isStreaming]);
+  // The same answer arrives more than once: Stop lands it here, and the server pushes it (twice for a Space's
+  // owner: their own channel and the Space's). One follow per turn (review of 60ef98b8).
+  const followedAnswerRef = useRef<string | null>(null);
+  useEffect(
+    () =>
+      onHeldMessagesAnswered((event) => {
+        if (event.conversation_id !== conversationId) return;
+        releaseHeld(event.message_ids);
+        if (followedAnswerRef.current === event.execution_id) return;
+        followedAnswerRef.current = event.execution_id;
+        if (!streamingNowRef.current) followResumedTurn(event.execution_id);
+      }),
+    [conversationId, releaseHeld, followResumedTurn],
   );
 
   // React to each new status read, once. An engine action and query calls,
@@ -1226,6 +1214,7 @@ export function useConversationController(
       replyTo: MessageReplyTo | null = null,
       /** Answers to the open question card, sent with `message` as their line. */
       questionAnswers: QuestionCardAnswers | null = null,
+      voiceClip: VoiceClip | null = null,
     ) => {
       // The last status read is from before this send: dropped, so a stale
       // "pending, by a colleague" can never label the reader's own turn, and
@@ -1248,6 +1237,7 @@ export function useConversationController(
         ...(fileIds.length > 0 && { fileIds, attachments }),
         ...(questionAnswers && { questionAnswers }),
         ...(replyTo && { replyTo }),
+        ...(voiceClip && { voiceClip }),
       });
       if (refusal === null) return undefined;
       takeRefusal(refusal);
@@ -1338,9 +1328,15 @@ export function useConversationController(
     );
   }, [messages]);
 
+  // While the agents Lawexa asked still work (the chain is open), its "I've
+  // asked…" line offers no "Ask again": a new turn then would run beside the
+  // chain. It returns once the answer has come (Techlead, CH3 run 3, 26
+  // November 2026).
+  const chainOpen = agentChain?.chain_open === true;
   const canRegenerate =
     isOwner &&
     !isStreaming &&
+    !chainOpen &&
     lastIsCompletedAssistant &&
     !endsWithGiveUp &&
     lastUserTurn !== null &&
@@ -1387,7 +1383,7 @@ export function useConversationController(
     canStop,
     isOwnerResolved: ownerId !== null,
     backgroundJobs,
-    agentConversations,
+    agentChain,
     isLoadingHistory,
     showHistorySkeleton,
     isGoneOnServer,
