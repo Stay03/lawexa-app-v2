@@ -6,7 +6,8 @@ import type { Recording, RecordingListPage, RecordingUpdatedEvent } from '@/type
  * a retried recording takes the server's answer, and a `.recording.updated`
  * broadcast moves its row's stage. Pure, so it is tested.
  */
-type Pages = InfiniteData<RecordingListPage | undefined, number> | undefined;
+export type RecordingPages = InfiniteData<RecordingListPage | undefined, number> | undefined;
+type Pages = RecordingPages;
 
 function mapRows(pages: Pages, change: (row: Recording) => Recording): Pages {
   if (!pages) return pages;
@@ -33,6 +34,17 @@ export function withStage(pages: Pages, event: RecordingUpdatedEvent): Pages {
   return mapRows(pages, (row) =>
     row.uuid === event.uuid && (row.stage !== event.stage || row.error !== event.error) ? { ...row, stage: event.stage, error: event.error } : row,
   );
+}
+
+/**
+ * A broadcast that takes a listed recording to done for the first time. Its
+ * transcript file is new, and the broadcast carries only the stage, so the
+ * list is read again once (Lucy's live check, 1 December 2026: after Try
+ * again the row said done, but the Transcript button came only on a reload).
+ */
+export function finishedNow(pages: Pages, event: RecordingUpdatedEvent): boolean {
+  if (event.stage !== 'done' || !pages) return false;
+  return pages.pages.some((page) => page?.data.some((row) => row.uuid === event.uuid && row.stage !== 'done') ?? false);
 }
 
 /** What a row says when its recording failed: the server's sentence, else a plain line. */

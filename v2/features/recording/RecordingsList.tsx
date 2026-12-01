@@ -16,7 +16,7 @@ import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { extractApiError } from '@/lib/utils/api-error';
 import { clock } from './recording-model';
 import { onRecordingUpdated } from './recording-events';
-import { failedLine, withRecording, withStage } from './recordings-list-model';
+import { failedLine, finishedNow, withRecording, withStage, type RecordingPages } from './recordings-list-model';
 
 const PAGE_SIZE = 20;
 
@@ -117,13 +117,17 @@ function RetryButton({ recording }: { recording: Recording }) {
 export function RecordingsList({ now }: { now: number }) {
   const list = useInfiniteQuery(recordingsListQuery);
   const rows = list.data?.pages.flatMap((page) => page?.data ?? []) ?? [];
-  // A recording moving on (after Stop, or after Try again) moves its row, with no reload.
+  // A recording moving on (after Stop, or after Try again) moves its row, with no
+  // reload. One that has just finished has a new transcript, which the broadcast
+  // does not carry, so the list is read again once to show its Transcript button.
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      onRecordingUpdated((event) =>
-        queryClient.setQueryData(recordingsListQuery.queryKey, (pages: Parameters<typeof withStage>[0]) => withStage(pages, event)),
-      ),
+      onRecordingUpdated((event) => {
+        const before = queryClient.getQueryData<RecordingPages>(recordingsListQuery.queryKey);
+        queryClient.setQueryData(recordingsListQuery.queryKey, (pages: RecordingPages) => withStage(pages, event));
+        if (finishedNow(before, event)) void queryClient.invalidateQueries({ queryKey: recordingsListQuery.queryKey });
+      }),
     [queryClient],
   );
 
