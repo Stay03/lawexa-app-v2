@@ -1,17 +1,16 @@
-/** The API origin, as the chat engine and the agent panels read it. */
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-
 /**
  * THE SERVER CONTRACT FOR ANSWERS OVER REVERB, in one place (thread 0f1d0f02,
- * card 1092261d). Every point here is the app's reading of Backend's 26 Nov
- * build plan and Stay's settled decisions (1c item-ready notes, 2a one channel
- * per answer, v1 stays on SSE). Backend confirms or corrects each one when the
- * server side starts; a correction changes this file and nothing else.
+ * card 1092261d). Confirmed by Backend on 1 December 2026 against the 24 Nov
+ * design Stay approved; a later change to the server's shapes changes this
+ * file and nothing else.
  *
  * Until the server says otherwise, every answer is delivered over SSE: a start
  * or status response with no `transport` reads as SSE, so this can be live
- * before the server part exists.
+ * before the server part is switched on (AI_ANSWER_TRANSPORT = off | accounts | all).
  */
+
+/** The API origin, as the chat engine and the agent panels read it. */
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /** How one answer is delivered. */
 export type AnswerTransport = { mode: 'sse' } | { mode: 'reverb'; channel: string };
@@ -19,8 +18,8 @@ export type AnswerTransport = { mode: 'sse' } | { mode: 'reverb'; channel: strin
 export const SSE_TRANSPORT: AnswerTransport = { mode: 'sse' };
 
 /**
- * Point 1: the start (send, resume) and status responses name the transport,
- * with the channel when it is Reverb. Anything else, or nothing, is SSE.
+ * 1. The send, resume and status responses name the transport, with
+ * `channel: "answers.{executionId}"` when it is Reverb. Anything else is SSE.
  */
 export function readTransport(raw: unknown): AnswerTransport {
   if (typeof raw !== 'object' || raw === null) return SSE_TRANSPORT;
@@ -32,76 +31,83 @@ export function readTransport(raw: unknown): AnswerTransport {
 }
 
 /**
- * Point 3: the events, with the same names and payloads as the SSE stream, each
- * sent as its own Reverb event of that name. The app listens for these.
+ * 2. The channel is private, one per answer: `echo.private('answers.' + id)`,
+ * `private-answers.{id}` on the wire, authorised with the SSE watch rule.
  */
-export const ANSWER_EVENTS = [
-  'connected',
-  'iteration',
-  'thinking',
-  'text_delta',
-  'text_done',
-  'text_reset',
-  'tool_calling',
-  'tool_complete',
-  'tool_batch_calling',
-  'tool_batch_complete',
-  'handover_started',
-  'handover_complete',
-  'context_compacted',
-  'stream_paused',
-  'completed',
-  'cancelled',
-  'error',
-  'timeout',
-  'end',
-] as const;
 
 /**
- * Point 6: while a new reader takes over after a push, the server sends a small
- * keep-alive. It is passed on as the SSE stream's own `heartbeat`, which the
- * callers already treat as "alive, no progress".
+ * 3. Two events come on the channel.
+ * - A FRAME batches the answer's events (text for at most 40 ms; anything
+ *   else at once). Each inner event is exactly an SSE event: `type` is its
+ *   `event:`, `data` its `data:`, `id` its stream entry id, and `seq` runs from
+ *   1 with no gaps, text included.
+ * - A BEAT, every 5 s while the turn runs and nothing else is sent, carries
+ *   the last seq published: alive, no progress (and a gap if it is ahead).
  */
+export const FRAME_EVENT = 'answer.frame';
+export const BEAT_EVENT = 'answer.beat';
+
+/** Passed on to the callers as the SSE stream's own `heartbeat`. */
 export const KEEPALIVE_EVENT = 'heartbeat';
-export const SERVER_KEEPALIVE_EVENT = 'still_here';
 
-/** Point 3: every event carries `seq`, a gap-free number per answer. */
-export function seqOf(payload: unknown): number | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const seq = (payload as { seq?: unknown }).seq;
-  return typeof seq === 'number' && Number.isInteger(seq) && seq > 0 ? seq : null;
-}
-
-/** One event as the catch-up request returns it. */
-export interface CaughtUpEvent {
-  event: string;
-  data: unknown;
+/** One answer event. `ref` (5): too big for a frame, or different per reader; load it by catch-up. */
+export interface AnswerEvent {
+  id: string;
   seq: number;
+  type: string;
+  data?: unknown;
+  ref?: 'size' | 'reader';
 }
 
-/** Point 4: "everything after N", in order, and whether the answer still runs. */
+function readEvent(raw: unknown): AnswerEvent | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { id, seq, type, data, ref } = raw as Record<string, unknown>;
+  if (typeof type !== 'string' || typeof seq !== 'number' || !Number.isInteger(seq) || seq < 1) return null;
+  if (typeof id !== 'string' && typeof id !== 'number') return null;
+  return {
+    id: String(id),
+    seq,
+    type,
+    ...(data !== undefined ? { data } : {}),
+    ...(ref === 'size' || ref === 'reader' ? { ref } : {}),
+  };
+}
+
+export function readFrame(raw: unknown): AnswerEvent[] {
+  const events = (raw as { events?: unknown } | null)?.events;
+  return Array.isArray(events) ? events.map(readEvent).filter((event): event is AnswerEvent => event !== null) : [];
+}
+
+export function readBeat(raw: unknown): { seq: number; id: string } | null {
+  const { seq, id } = (raw ?? {}) as { seq?: unknown; id?: unknown };
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) return null;
+  return { seq, id: typeof id === 'string' || typeof id === 'number' ? String(id) : '' };
+}
+
+/**
+ * 4. Catch-up: everything after a stream entry id, as one JSON object. Full
+ * events (refs resolved, masked for this reader); consecutive text of one
+ * iteration merged into one event that carries the last merged id and seq, so
+ * seq may skip here. `after=0` on joining or a reload.
+ */
 export interface CatchUp {
-  events: CaughtUpEvent[];
   running: boolean;
+  events: AnswerEvent[];
 }
 
-export function catchUpUrl(executionId: string, afterSeq: number): string {
-  return `${API_BASE_URL}/api/chat/stream/${encodeURIComponent(executionId)}/after?seq=${afterSeq}`;
+export function catchUpUrl(executionId: string, afterId: string): string {
+  return `${API_BASE_URL}/api/chat/stream/${encodeURIComponent(executionId)}/events?after=${encodeURIComponent(afterId)}`;
 }
 
 export function readCatchUp(raw: unknown): CatchUp {
-  const body = (typeof raw === 'object' && raw !== null && 'data' in raw ? (raw as { data: unknown }).data : raw) as {
+  const body = (typeof raw === 'object' && raw !== null && 'data' in raw && !('events' in raw) ? (raw as { data: unknown }).data : raw) as {
+    state?: unknown;
     events?: unknown;
-    running?: unknown;
   } | null;
-  const events: CaughtUpEvent[] = [];
-  for (const item of Array.isArray(body?.events) ? body.events : []) {
-    if (typeof item !== 'object' || item === null) continue;
-    const { event, data, seq } = item as { event?: unknown; data?: unknown; seq?: unknown };
-    const number = typeof seq === 'number' ? seq : seqOf(data);
-    if (typeof event === 'string' && typeof number === 'number' && number > 0) events.push({ event, data, seq: number });
-  }
-  return { events, running: body?.running !== false };
+  return {
+    running: body?.state !== 'ended',
+    events: Array.isArray(body?.events) ? body.events.map(readEvent).filter((event): event is AnswerEvent => event !== null && !event.ref) : [],
+  };
 }
 
 /** Today's stream, the fallback (and v1's only way). */
@@ -109,5 +115,8 @@ export function sseUrl(executionId: string): string {
   return `${API_BASE_URL}/api/chat/stream/${executionId}`;
 }
 
-/** Plan: a network that blocks WebSocket falls back to SSE within 2 seconds. */
+/** The plan: a network that blocks WebSocket falls back to SSE within 2 seconds. */
 export const JOIN_TIMEOUT_MS = 2_000;
+
+/** 6. No frame and no beat for this long: catch up first (SSE only if the socket stays down). */
+export const SILENCE_MS = 12_000;

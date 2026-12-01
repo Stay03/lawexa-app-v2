@@ -46,9 +46,9 @@ function markReverbBlocked(): void {
   }
 }
 
-async function fetchAfter(executionId: string, afterSeq: number, getToken: () => string | null | undefined): Promise<CatchUp> {
+async function fetchAfter(executionId: string, afterId: string, getToken: () => string | null | undefined): Promise<CatchUp> {
   const token = getToken();
-  const response = await fetch(catchUpUrl(executionId, afterSeq), {
+  const response = await fetch(catchUpUrl(executionId, afterId), {
     headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   if (!response.ok) throw new Error(`catch-up ${response.status}`);

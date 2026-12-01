@@ -1,9 +1,12 @@
 import {
-  ANSWER_EVENTS,
+  BEAT_EVENT,
+  FRAME_EVENT,
   JOIN_TIMEOUT_MS,
   KEEPALIVE_EVENT,
-  SERVER_KEEPALIVE_EVENT,
-  seqOf,
+  SILENCE_MS,
+  readBeat,
+  readFrame,
+  type AnswerEvent,
   type CatchUp,
 } from './contract';
 
@@ -12,16 +15,21 @@ import {
  * and the agent panels already read (answer-source.ts), so their event
  * handlers do not change.
  *
- * ORDER AND COMPLETENESS (Backend's 26 Nov plan). Every event carries a
- * gap-free `seq` per answer. Events are passed on strictly in that order:
- * - one already passed on is dropped (a takeover after a push may send one
- *   twice; catch-up and live events overlap);
- * - one that skips ahead is held, and "everything after N" is asked for once;
- * - on joining, after a reconnect, and on any gap, the catch-up request fills
- *   in what this reader missed.
+ * ORDER AND COMPLETENESS (contract.ts, confirmed by Backend 1 December).
+ * Frames carry the answer's events, each with a gap-free `seq`. They are
+ * passed on strictly in that order:
+ * - one already passed on is dropped (a crash between relay and save sends
+ *   one twice; catch-up and live frames overlap);
+ * - one that skips ahead is held, and catch-up is asked for once;
+ * - a REF (too big for a frame, or different per reader) stops the line: the
+ *   catch-up after the previous id returns it in full, masked for this reader;
+ * - on joining (after 0), after a reconnect, on a gap, on a beat ahead of what
+ *   is held, and after 12 s with no frame or beat, catch-up fills in what this
+ *   reader missed. Catch-up merges consecutive text, so its numbers may skip:
+ *   what it returns is taken as it comes, and the held line resumes after it.
  *
- * A KEEP-ALIVE (no seq) is passed on as `heartbeat`: alive, no progress. While
- * a new reader takes over (about a minute) only keep-alives arrive, and the
+ * A BEAT is passed on as `heartbeat`: alive, no progress. While a new reader
+ * takes over after a push (up to about a minute) only beats arrive, and the
  * callers keep waiting instead of reporting a stall or switching transport.
  *
  * FALLBACK. If the channel is not joined within 2 seconds, or the join is
@@ -52,7 +60,7 @@ export interface ChannelPort {
 
 export interface ReverbSourcePorts {
   channel: ChannelPort;
-  fetchAfter: (executionId: string, afterSeq: number) => Promise<CatchUp>;
+  fetchAfter: (executionId: string, afterId: string) => Promise<CatchUp>;
   /** Today's stream for this answer, when Reverb cannot carry it. */
   openSse: () => SseLike;
   /** Told when Reverb could not be joined, so the session stays on SSE. */
@@ -85,7 +93,10 @@ export class ReverbAnswerSource implements SseLike {
   private stopReconnect: (() => void) | null = null;
   private joinTimer: unknown = null;
   private lastSeq = 0;
-  private readonly held = new Map<number, { name: string; payload: unknown }>();
+  /** The stream entry id of the last event passed on: catch-up asks for what comes after it. */
+  private lastId = '0';
+  private readonly held = new Map<number, AnswerEvent>();
+  private silenceTimer: unknown = null;
   private catchingUp = false;
   private catchUpAgain = false;
   /** A reconnect came while a catch-up ran: what was sent during the drop may be newer than it. */
@@ -144,36 +155,53 @@ export class ReverbAnswerSource implements SseLike {
     this.joinTimer = null;
     this.state = OPEN;
     this.onopen?.(new Event('open'));
+    this.heardFromServer();
     this.catchUp();
   }
 
   private received(name: string, payload: unknown) {
     if (this.state === CLOSED || this.sse) return;
-    if (name === SERVER_KEEPALIVE_EVENT || name === KEEPALIVE_EVENT) {
-      this.dispatch(KEEPALIVE_EVENT, payload ?? {}, null);
+    this.heardFromServer();
+    if (name === BEAT_EVENT) {
+      const beat = readBeat(payload);
+      this.dispatch(KEEPALIVE_EVENT, {}, '');
+      // A beat ahead of what is held: something was missed.
+      if (beat && beat.seq > this.lastSeq) this.catchUp();
       return;
     }
-    if (!(ANSWER_EVENTS as readonly string[]).includes(name)) return;
-    const seq = seqOf(payload);
-    if (seq === null) {
-      // Not numbered: nothing to order it by, so it goes straight through.
-      this.dispatch(name, payload, null);
-      return;
+    if (name !== FRAME_EVENT) return;
+    for (const event of readFrame(payload)) {
+      if (event.seq > this.lastSeq) this.held.set(event.seq, event);
     }
-    if (seq <= this.lastSeq) return;
-    this.held.set(seq, { name, payload });
     this.drain();
     if (this.held.size > 0) this.catchUp();
   }
 
-  /** Pass on held events while the next number is there. */
+  /** Pass on held events while the next number is there and carries its data. */
   private drain() {
-    for (let next = this.held.get(this.lastSeq + 1); next; next = this.held.get(this.lastSeq + 1)) {
-      this.held.delete(this.lastSeq + 1);
-      this.lastSeq += 1;
-      this.dispatch(next.name, next.payload, this.lastSeq);
+    for (let next = this.held.get(this.lastSeq + 1); next && !next.ref; next = this.held.get(this.lastSeq + 1)) {
+      this.held.delete(next.seq);
+      this.passOn(next);
       if (this.state === CLOSED) return;
     }
+  }
+
+  private passOn(event: AnswerEvent) {
+    this.lastSeq = event.seq;
+    this.lastId = event.id;
+    this.dispatch(event.type, event.data, event.id);
+  }
+
+  /** No frame and no beat for 12 s: ask what happened (contract 6). */
+  private heardFromServer() {
+    if (this.silenceTimer !== null) this.clearTimer(this.silenceTimer);
+    this.silenceTimer = this.setTimer(() => {
+      this.silenceTimer = null;
+      if (this.state === OPEN && !this.sse) {
+        this.catchUp();
+        this.heardFromServer();
+      }
+    }, SILENCE_MS);
   }
 
   private catchUp(reconnected = false) {
@@ -186,19 +214,22 @@ export class ReverbAnswerSource implements SseLike {
     this.catchingUp = true;
     this.catchUpAgain = false;
     this.reconnectedMeanwhile = false;
-    const after = this.lastSeq;
     this.ports
-      .fetchAfter(this.executionId, after)
+      .fetchAfter(this.executionId, this.lastId)
       .then((caught) => {
         if (this.state === CLOSED || this.sse) return;
-        for (const item of caught.events) {
-          if (item.seq > this.lastSeq && !this.held.has(item.seq)) this.held.set(item.seq, { name: item.event, payload: item.data });
+        // Taken as it comes: merged text skips numbers, and every event is full.
+        for (const event of caught.events) {
+          if (event.seq <= this.lastSeq) continue;
+          this.passOn(event);
+          if (this.state === CLOSED) return;
         }
+        for (const seq of [...this.held.keys()]) if (seq <= this.lastSeq) this.held.delete(seq);
         this.drain();
       })
       .catch(() => {
-        // The next gap, reconnect or keep-alive asks again; the callers' own
-        // status check covers an answer that goes quiet.
+        // The next gap, beat, reconnect or silence asks again; the callers'
+        // own status check covers an answer that goes quiet.
       })
       .finally(() => {
         this.catchingUp = false;
@@ -209,10 +240,11 @@ export class ReverbAnswerSource implements SseLike {
       });
   }
 
-  private dispatch(type: string, payload: unknown, seq: number | null) {
+  /** As the SSE stream delivers it: `data` is the event's JSON, `lastEventId` its stream entry id. */
+  private dispatch(type: string, data: unknown, id: string) {
     const event = new MessageEvent<string>(type, {
-      data: JSON.stringify(payload),
-      lastEventId: seq === null ? '' : String(seq),
+      data: typeof data === 'string' ? data : JSON.stringify(data ?? {}),
+      lastEventId: id,
     });
     for (const listener of [...(this.listeners.get(type) ?? [])]) {
       listener(event);
@@ -237,6 +269,8 @@ export class ReverbAnswerSource implements SseLike {
   private leaveChannel() {
     if (this.joinTimer !== null) this.clearTimer(this.joinTimer);
     this.joinTimer = null;
+    if (this.silenceTimer !== null) this.clearTimer(this.silenceTimer);
+    this.silenceTimer = null;
     this.stopReconnect?.();
     this.stopReconnect = null;
     this.subscription?.leave();

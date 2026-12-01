@@ -1,5 +1,5 @@
 import { getV2Echo } from '@/v2/runtime/realtime/echo';
-import { ANSWER_EVENTS, SERVER_KEEPALIVE_EVENT } from './contract';
+import { BEAT_EVENT, FRAME_EVENT } from './contract';
 import type { ChannelPort } from './reverb-source';
 
 /**
@@ -20,13 +20,13 @@ export function echoChannelPort(): ChannelPort | null {
   if (!echo) return null;
   return {
     join(channel, { onJoined, onRefused, onEvent }) {
-      // Echo adds the `private-` prefix itself.
+      // `answers.{executionId}` from the server; Echo adds the `private-` prefix itself.
       const name = channel.replace(/^private-/, '');
       const subscription = echo.private(name);
       subscription.subscribed(onJoined);
       subscription.error(onRefused);
       // A leading dot: the server's own event names, not Laravel class names.
-      for (const event of [...ANSWER_EVENTS, SERVER_KEEPALIVE_EVENT]) {
+      for (const event of [FRAME_EVENT, BEAT_EVENT]) {
         subscription.listen(`.${event}`, (payload: unknown) => onEvent(event, payload));
       }
       return { leave: () => echo.leave(name) };
