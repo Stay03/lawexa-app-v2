@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, Loader2, Mic, RotateCcw } from 'lucide-react';
+import { FileText, Loader2, Mic, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,6 +17,7 @@ import { extractApiError } from '@/lib/utils/api-error';
 import { clock } from './recording-model';
 import { onRecordingUpdated } from './recording-events';
 import { failedLine, finishedNow, withRecording, withStage, type RecordingPages } from './recordings-list-model';
+import { RecordingControls, useRecordingAudio } from './recording-player';
 
 const PAGE_SIZE = 20;
 
@@ -30,10 +31,15 @@ export const recordingsListQuery = {
     last && last.pagination.current_page < last.pagination.last_page ? last.pagination.current_page + 1 : undefined,
 };
 
-/** Where a recording was made, as its row says it. */
+/** Where a recording was made, as its row's link says it. */
 function whereLine(recording: Recording): string | null {
   if (!recording.target) return null;
   return `${recording.target.type === 'space' ? 'Space' : 'Chat'}: ${recording.target.name}`;
+}
+
+/** A recording that can be played: finished, with its audio kept. */
+function playable(recording: Recording): boolean {
+  return recording.stage === 'done' && recording.audio_file !== null;
 }
 
 /** Still being finished, or failed: said on the row instead of the transcript. */
@@ -54,13 +60,14 @@ function TranscriptButton({ recording }: { recording: Recording }) {
       onClick={() => (openInTab.ready ? openInTab.save() : openInTab.open(file.id, { name: file.name }))}
       disabled={openInTab.opening}
       className={cn(
-        'v2-interactive hidden shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary sm:inline-flex',
+        'v2-interactive inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary',
         FOCUS_RING,
       )}
     >
       <FileText aria-hidden className="size-3.5 text-blue-600 dark:text-blue-400" />
       {openInTab.opening ? 'Opening…' : openInTab.ready ? 'Save transcript' : 'Transcript'}
-      {speakers ? <span className="text-muted-foreground">· {speakers === 1 ? '1 speaker' : `${speakers} speakers`}</span> : null}
+      {/* On a phone the button stays (Arthur, thread 04425e8e); the speaker count makes room. */}
+      {speakers ? <span className="hidden text-muted-foreground sm:inline">· {speakers === 1 ? '1 speaker' : `${speakers} speakers`}</span> : null}
     </button>
   );
 }
@@ -116,6 +123,8 @@ function RetryButton({ recording }: { recording: Recording }) {
  */
 export function RecordingsList({ now }: { now: number }) {
   const list = useInfiniteQuery(recordingsListQuery);
+  // One player for the list: a row's tap loads and plays it, another row's moves it there.
+  const player = useRecordingAudio();
   const rows = list.data?.pages.flatMap((page) => page?.data ?? []) ?? [];
   // A recording moving on (after Stop, or after Try again) moves its row, with no
   // reload. One that has just finished has a new transcript, which the broadcast
@@ -170,32 +179,66 @@ export function RecordingsList({ now }: { now: number }) {
 
   return (
     <>
+      {player.element}
       <ul className="mt-1 flex flex-col divide-y divide-border/50">
         {rows.map((recording) => {
           const where = whereLine(recording);
           const stage = stageWord(recording);
-          const details = [recording.duration_seconds !== null ? clock(recording.duration_seconds) : null, where, stage].filter(Boolean).join(' · ');
-          const title = (
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[15px] leading-snug font-medium text-foreground">{recording.title}</span>
-              <span className={cn('truncate text-[13px] leading-snug', recording.stage === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{details}</span>
-            </span>
-          );
+          const details = [recording.duration_seconds !== null ? clock(recording.duration_seconds) : null, stage].filter(Boolean).join(' · ');
+          const canPlay = playable(recording);
+          const open = player.current === recording.uuid;
+          const nowPlaying = open && player.playing;
+          const play = () => void player.toggle(recording.uuid, async () => (await recordingsApi.get(recording.uuid)).data?.audio_url);
           return (
-            <li key={recording.uuid} className="flex items-center gap-3.5 py-3">
-              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Mic className="size-[18px]" />
-              </span>
-              {recording.target ? (
-                <Link href={recording.target.url} className={cn('flex min-w-0 flex-1 rounded-md', FOCUS_RING)}>
-                  {title}
+            <li key={recording.uuid} className="flex flex-col gap-2.5 py-3">
+              <div className="flex items-center gap-3.5">
+                {/* A tap plays it (Arthur, 1 December 2026: it used to go to the Space). */}
+                <button
+                  type="button"
+                  onClick={play}
+                  disabled={!canPlay}
+                  aria-label={`${nowPlaying ? 'Pause' : 'Play'} ${recording.title}`}
+                  aria-expanded={open}
+                  className={cn('v2-interactive flex min-w-0 flex-1 items-center gap-3.5 rounded-md text-left disabled:cursor-default', FOCUS_RING)}
+                >
+                  <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    {open && player.loading ? (
+                      <Loader2 className="size-[18px] animate-spin motion-reduce:animate-none" />
+                    ) : nowPlaying ? (
+                      <Pause className="size-[18px] fill-current" />
+                    ) : canPlay ? (
+                      <Play className="size-[18px] translate-x-px fill-current" />
+                    ) : (
+                      <Mic className="size-[18px]" />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[15px] leading-snug font-medium text-foreground">{recording.title}</span>
+                    <span className={cn('truncate text-[13px] leading-snug', recording.stage === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{details}</span>
+                  </span>
+                </button>
+                <TranscriptButton recording={recording} />
+                {recording.stage === 'failed' ? <RetryButton recording={recording} /> : null}
+                <span className="hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground md:block">{formatEntryDate(recording.created_at, now)}</span>
+              </div>
+              {where && recording.target ? (
+                <Link
+                  href={recording.target.url}
+                  className={cn('ml-[3.375rem] self-start truncate text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline', FOCUS_RING)}
+                >
+                  {where}
                 </Link>
-              ) : (
-                title
-              )}
-              <TranscriptButton recording={recording} />
-              {recording.stage === 'failed' ? <RetryButton recording={recording} /> : null}
-              <span className="hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground md:block">{formatEntryDate(recording.created_at, now)}</span>
+              ) : null}
+              {open ? (
+                <RecordingControls
+                  player={player}
+                  recordingKey={recording.uuid}
+                  title={recording.title}
+                  durationSeconds={recording.duration_seconds ?? 0}
+                  onToggle={play}
+                  className="ml-[3.375rem]"
+                />
+              ) : null}
             </li>
           );
         })}
