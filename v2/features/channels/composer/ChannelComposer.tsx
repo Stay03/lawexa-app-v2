@@ -1358,6 +1358,14 @@ function ChannelComposerBody({
   const { state: dictating, dictation } = useDictation({
     onSend: ({ text }) => sendDictatedWords(text),
     onProblem: (kind, message) => setNotice(dictationProblemLine(kind, message)),
+    // Leaving mid-dictation: the words go to this channel's saved draft now. On
+    // unmount the box's own save has already run (its flush is declared above),
+    // so this write is the last one and keeps the words.
+    onLeave: (words) => {
+      const text = joinText(value, words);
+      setValue(text);
+      saveChannelDraft(viewerId, channel.uuid, { text, reply: replyQuote, attachments: draftFiles });
+    },
   });
   const dictationOpen = isDictating(dictating);
   // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.

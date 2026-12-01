@@ -75,6 +75,13 @@ COPY --from=build /app ./
 
 EXPOSE 3000
 
+# Coolify's own health check needs curl or wget, which this slim image does
+# not have, so the image checks itself with Node: scripts/healthcheck.mjs asks
+# the running server for /next.svg (a static file the proxy skips), so the
+# check proves Next is serving without rendering a page or calling the API.
+# Coolify's "cmd" health check runs the same file.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["node", "scripts/healthcheck.mjs"]
+
 # Runtime settings (LAWEXA_SSR_KEY, V2_ENABLED, V2_DEFAULT and the rest) stay
 # in Coolify's environment for the container, as today.
 CMD ["npm", "start"]

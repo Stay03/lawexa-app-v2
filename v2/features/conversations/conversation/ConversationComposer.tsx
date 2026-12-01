@@ -678,6 +678,8 @@ export function ConversationComposer({
   const { state: dictating, dictation } = useDictation({
     onSend: (result) => void sendDictated(result),
     onProblem: (kind, message) => showError(dictationProblemLine(kind, message)),
+    // Leaving mid-dictation: the words wait in this chat's draft for the reader's return.
+    onLeave: (words) => updateInput((current) => joinText(current, words)),
   });
   const dictationOpen = isDictating(dictating);
   // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.

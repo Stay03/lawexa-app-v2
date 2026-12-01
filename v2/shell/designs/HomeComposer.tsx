@@ -613,6 +613,8 @@ export function HomeComposer({
   const { state: dictating, dictation } = useDictation({
     onSend: (result) => void sendDictated(result),
     onProblem: (kind, message) => setError(dictationProblemLine(kind, message)),
+    // Leaving mid-dictation: the words wait in the home box's draft (in memory only while confidential).
+    onLeave: (words) => onValueChange(joinText(value, words)),
   });
   const dictationOpen = isDictating(dictating);
   // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.
