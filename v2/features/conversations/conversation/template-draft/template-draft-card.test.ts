@@ -30,6 +30,14 @@ const WIRE = {
 
 const card = (over: Partial<TemplateDraftCard> = {}): TemplateDraftCard => ({ ...readTemplateDraftCard(WIRE)!, ...over });
 
+test('the card exactly as the server sends it (Backend bb25d1f8): read, with its type field ignored', () => {
+  const server = { ...WIRE, type: 'template_draft', status: 'saved_private', template: 'TEST-mine-1', can_send_to_admin: false };
+  const read = readTemplateDraftCard(server)!;
+  assert.equal(read.status, 'saved_private');
+  assert.equal(read.template, 'TEST-mine-1');
+  assert.equal(read.canSendToAdmin, false);
+});
+
 test('the card is read from the answer, and anything this app cannot read stays a plain answer', () => {
   assert.deepEqual(readTemplateDraftCard(WIRE), {
     status: 'proposed',
@@ -77,6 +85,13 @@ test('a failed request says what happened, in the server’s words when it has s
   assert.equal(templateDraftErrorSentence({ status: 422, message: 'x', errors: { draft: ['TEST This draft is no longer waiting.'] } }), 'TEST This draft is no longer waiting.');
   assert.equal(templateDraftErrorSentence({ status: 422, message: 'TEST plain', errors: null }), 'TEST plain');
   assert.equal(templateDraftErrorSentence({ status: 0, message: '', errors: null }), "Couldn't reach Lawexa. Try again.");
+  // A guest's Save (Backend: 403, code account_required).
+  assert.equal(templateDraftErrorSentence({ status: 403, message: 'Create a free account to save templates.', errors: null }), 'Create a free account to save templates.');
+  assert.equal(templateDraftErrorSentence({ status: 403, message: '', errors: null }), 'Create a free account to save templates.');
+  assert.equal(
+    templateDraftErrorSentence({ status: 422, message: 'x', errors: { draft: ['Only researchers and above can send a template for publishing. You can keep it as your own template.'] } }),
+    'Only researchers and above can send a template for publishing. You can keep it as your own template.',
+  );
   assert.equal(templateDraftErrorSentence({ status: 500, message: '', errors: null }), 'Something went wrong. Try again.');
 });
 

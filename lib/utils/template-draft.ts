@@ -90,10 +90,13 @@ export function templateDraftStatusLine(status: TemplateDraftStatus): string | n
 /**
  * What a failed request on the card says. A 404 is a draft this reader cannot
  * have: gone, or someone else's. A 422 carries the server's own sentence
- * (`errors.draft[0]`: no longer waiting, or not allowed to send it).
+ * (`errors.draft[0]`: no longer waiting, or not allowed to send it). A 403 is
+ * a guest saving one ("Create a free account to save templates.", Backend,
+ * 1 December), said in the server's words.
  */
 export function templateDraftErrorSentence(error: { status: number; message: string; errors: Record<string, string[]> | null }): string {
   if (error.status === 404) return "This draft isn't available to you.";
+  if (error.status === 403) return error.message || 'Create a free account to save templates.';
   if (error.status === 422) return error.errors?.draft?.[0] ?? error.message;
   if (error.status === 0) return "Couldn't reach Lawexa. Try again.";
   return 'Something went wrong. Try again.';
