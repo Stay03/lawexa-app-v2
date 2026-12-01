@@ -27,7 +27,7 @@ export interface TemplateDraftCard {
   documentType: string | null;
   practiceArea: string | null;
   blanksCount: number;
-  /** The template it became: the person's own (saved_private), or the one sent to admins. */
+  /** The person's own template it became (saved_private); null otherwise, a Draft sent to admins included (it is not theirs). */
   template: string | null;
   /** Researchers and above may send it to an admin; everyone may keep it as their own. */
   canSendToAdmin: boolean;
