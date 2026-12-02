@@ -2,6 +2,7 @@ import { recordingsApi } from '@/lib/api/recordings';
 import { extractApiError } from '@/lib/utils/api-error';
 import type { RecordingLiveConfig, RecordingStage, RecordingTargetInput } from '@/types/recording';
 import { ElevenLabsLiveSession } from './elevenlabs-live';
+import { heldRecording } from './held-recording';
 import { onRecordingUpdated } from './recording-events';
 import { PieceQueue } from './piece-queue';
 import {
@@ -144,7 +145,13 @@ export class RecorderController {
   /** The microphone was tapped: the consent screen. */
   ask = () => {
     this.disposed = false;
-    if (this.state.phase === 'idle' || this.state.phase === 'problem') this.set({ ...IDLE, phase: 'consent' });
+    if (this.state.phase !== 'idle' && this.state.phase !== 'problem') return;
+    // One recording at a time: another page's recording is still going (option B).
+    if (heldRecording.busyFor(this)) {
+      this.set({ ...IDLE, phase: 'problem', problem: { kind: 'recording_elsewhere', message: null } });
+      return;
+    }
+    this.set({ ...IDLE, phase: 'consent' });
   };
 
   cancel = () => {

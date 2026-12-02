@@ -41,6 +41,7 @@ import '@/v2/shell/shell.css';
    soft-nav reason `shell.css` is. Separate file because that one declares
    itself mechanics-only and these are colours. */
 import '@/v2/shell/tokens.css';
+import { RecordingBar } from '@/v2/features/recording/RecordingBar';
 
 /**
  * v2 metadata convention (exemplar for every phase-3+ feature route):
@@ -402,6 +403,9 @@ export default async function V2Layout({
                   </AppShell>
                 </SidebarInset>
                 <V2Drawer user={user} />
+                {/* A recording carries on across pages: its bar on every page but its own
+                    chat (Arthur's option B, thread 1819cd6d). */}
+                <RecordingBar />
                 {/* "Lawexa, redesigned": once per account, the first time it
                     opens the new design (Stay, 25 October 2026). */}
                 <RedesignIntro seenOnServer={user?.v2_intro_seen === true} />
