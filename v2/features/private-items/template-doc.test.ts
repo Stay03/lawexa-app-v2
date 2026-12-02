@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { JSONContent } from '@tiptap/core';
 
-import { templateDoc, templateMarkdown } from './template-doc.ts';
+import { templateDoc, templateMarkdown } from './template-doc';
 
 /** Every text run in the document, with its marks' types, in order. */
 function runs(node: JSONContent): { text: string; marks: string[] }[] {
