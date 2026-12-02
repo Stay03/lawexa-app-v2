@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/core';
 
 import { cn } from '@/lib/utils';
@@ -175,8 +175,21 @@ function renderText(node: DiffNode, key: string): ReactNode {
   return <span key={key}>{out}</span>;
 }
 
+/**
+ * How a template's blank is drawn (a `blank` mark, template-doc.ts). The
+ * template pages give their chips; anywhere else it is the blank's name.
+ */
+export const BlankMarkContext = createContext<(name: string) => ReactNode>((name) => name);
+
+function BlankMark({ name }: { name: string }) {
+  const draw = useContext(BlankMarkContext);
+  return <>{draw(name)}</>;
+}
+
 function wrapMark(mark: NonNullable<JSONContent['marks']>[number], inner: ReactNode): ReactNode {
   switch (mark.type) {
+    case 'blank':
+      return <BlankMark name={String(mark.attrs?.name ?? '')} />;
     case 'bold':
       return <strong>{inner}</strong>;
     case 'italic':

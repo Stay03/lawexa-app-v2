@@ -23,6 +23,7 @@ import {
   togglePage,
   precheckUpload,
   refusalSentence,
+  previewSegments,
   sourceLine,
   templateTitle,
   sortFolderFiles,
@@ -308,4 +309,14 @@ test('a template drafted in chat has no file: its title and source line still re
   assert.equal(templateTitle(fromChat), 'Residential Tenancy Agreement (Lagos)');
   assert.equal(sourceLine(fromChat, bytes), 'Drafted in chat');
   assert.equal(templateTitle({ name: '', source: null }), 'Untitled template');
+});
+
+test('the admin preview finds blanks as the server does, named without brackets', () => {
+  assert.deepEqual(previewSegments('**[LANDLORD]** of [ADDRESS], [2024] LPELR'), [
+    { type: 'text', text: '**' },
+    { type: 'blank', name: 'LANDLORD' },
+    { type: 'text', text: '** of ' },
+    { type: 'blank', name: 'ADDRESS' },
+    { type: 'text', text: ', [2024] LPELR' },
+  ]);
 });
