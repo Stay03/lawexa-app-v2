@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { siteCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 import { PricingScreen } from '@/v2/features/pricing/PricingScreen';
 
 /**
@@ -16,6 +18,7 @@ export function generateMetadata(): Metadata {
     title: 'Pricing',
     description: 'Lawexa plans, message packs and enterprise plans, with prices.',
     robots: { index: false, follow: false },
+    ...shareMetadata({ card: siteCard('pricing'), image: 'site/pricing', path: '/pricing' }),
   };
 }
 

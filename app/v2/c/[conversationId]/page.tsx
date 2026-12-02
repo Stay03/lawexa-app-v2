@@ -1,5 +1,7 @@
 import { sidePanelSsrValue } from '@/v2/features/conversations/conversation/side-panel/side-panel-value';
 import type { Metadata } from 'next';
+import { privateCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 import { fetchConversationForMetadata } from '@/lib/api/server';
 import { SEO, getAppUrl } from '@/lib/constants/seo';
 import { ConversationScreen } from '@/v2/features/conversations/conversation/ConversationScreen';
@@ -40,12 +42,15 @@ export async function generateMetadata({ params }: ConversationPageProps): Promi
   const appUrl = getAppUrl();
   const conversation = await fetchConversationForMetadata(conversationId);
 
-  // Private / archived / non-existent (API 404) → the site default (already
-  // brand-prefixed, so opt out of the template with `absolute`).
+  // Private / archived / non-existent (API 404) → the site default title
+  // (already brand-prefixed, so opt out of the template with `absolute`), and
+  // the private card when the link is pasted: it names nothing about the chat
+  // (thread 44c7dd83).
   if (!conversation) {
     return {
       title: { absolute: SEO.defaultTitle },
       description: SEO.defaultDescription,
+      ...shareMetadata({ card: privateCard('Chat'), image: 'private/chat' }),
     };
   }
 

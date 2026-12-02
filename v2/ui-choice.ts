@@ -15,9 +15,13 @@ import { V1_COOKIE_VALUE, V2_COOKIE_VALUE } from './cookie';
  *  2. With no choice, the deploy's default decides: `V2_DEFAULT=true` gives
  *     everyone the new design. Unset, it is the opt-in preview as before, so
  *     that one setting turns the switch off again without a code change.
- *  3. Search engines and link previews keep the old pages until the new ones
- *     are ready for them: a crawler with no choice gets v1 whatever the
- *     default.
+ *  3. Search engines keep the old pages until the new ones are ready for
+ *     them: a crawler with no choice gets v1 whatever the default.
+ *  4. Link previews follow the default (Techlead, 2 December 2026, thread
+ *     44c7dd83, decision (a)): the app that unfurls a pasted link (WhatsApp,
+ *     X, LinkedIn, Facebook, Slack, Telegram, iMessage, Discord, Skype) gets
+ *     the page a person would, so its card reads the new pages' metadata.
+ *     Search engines stay on rule 3 (Stay's choice for Google, 27 November).
  *
  * `V2_ENABLED` stays the kill switch above all of this (the proxy is inert,
  * and the v2 tree 404s, without it).
@@ -35,7 +39,19 @@ export function servesV2({
 }): boolean {
   if (uiCookie === V2_COOKIE_VALUE) return true;
   if (uiCookie === V1_COOKIE_VALUE) return false;
+  if (isLinkPreview(userAgent)) return v2Default;
   return v2Default && !isCrawler(userAgent);
+}
+
+/**
+ * The fetchers that read a pasted link to draw its card. iMessage sends
+ * facebookexternalhit and Twitterbot's names; Telegram's is TelegramBot.
+ */
+const LINK_PREVIEW =
+  /facebookexternalhit|facebookcatalog|whatsapp|twitterbot|linkedinbot|slackbot|slack-imgproxy|telegrambot|discordbot|skypeuripreview/i;
+
+export function isLinkPreview(userAgent: string | null | undefined): boolean {
+  return !!userAgent && LINK_PREVIEW.test(userAgent);
 }
 
 /**

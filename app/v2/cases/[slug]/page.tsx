@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: CasePageProps): Promise<Metad
   const title = detail.displayTitle;
   const description =
     detail.summary ||
-    [detail.court, detail.country, detail.citation].filter(Boolean).join(' · ') ||
+    [detail.court, detail.country, detail.displayCitation].filter(Boolean).join(' · ') ||
     SEO.defaultDescription;
 
   return {

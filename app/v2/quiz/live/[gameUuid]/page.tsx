@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { liveQuizCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 
 import { QuizAccessGate } from '@/v2/features/quiz/access';
 import { OpenGameScreen } from '@/v2/features/quiz/live/OpenGameScreen';
@@ -16,6 +18,8 @@ import { OpenGameScreen } from '@/v2/features/quiz/live/OpenGameScreen';
 export const metadata: Metadata = {
   title: 'Live quiz',
   robots: { index: false, follow: false },
+  // A live game has no public read yet, so its card names none (thread 44c7dd83).
+  ...shareMetadata({ card: liveQuizCard(), image: 'live-quiz' }),
 };
 
 interface OpenGamePageProps {

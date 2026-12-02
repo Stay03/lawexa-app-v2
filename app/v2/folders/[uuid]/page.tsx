@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { privateCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 
 import { FolderScreen } from '@/v2/features/folders/detail/FolderScreen';
 
@@ -27,6 +29,9 @@ export function generateMetadata(): Metadata {
     title: 'Folder',
     description: 'One of your folders.',
     robots: { index: false, follow: false },
+    // The private card until a public folder has a public read (Backend ask 2,
+    // thread 44c7dd83): a pasted folder link names nothing about the folder.
+    ...shareMetadata({ card: privateCard('Folder'), image: 'private/folder' }),
   };
 }
 
