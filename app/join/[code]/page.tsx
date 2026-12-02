@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { JoinScreen } from '@/components/join/JoinScreen';
 import { isInviteCode, readInviteCode } from '@/components/join/join-model';
 import { fetchInviteForMetadata } from '@/lib/api/server';
-import { inviteCard } from '@/lib/og/link-cards';
+import { inviteCard, liveQuizInviteCard } from '@/lib/og/link-cards';
 import { shareMetadata } from '@/lib/og/share-metadata';
 
 /**
@@ -85,6 +85,19 @@ export async function generateMetadata({
 
   const invite = await fetchInviteForMetadata(code);
   if (!invite) return fallback;
+
+  // A link into a live quiz game, while the game is on: the tags say what the card says (thread 44c7dd83).
+  if (invite.liveGame) {
+    const card = liveQuizInviteCard({ host: invite.inviterName, quizTitle: invite.liveGame.quizTitle, space: invite.spaceName });
+    const title = `${card.where}: ${card.title}`;
+    const description = `Join the game in ${invite.spaceName} on Lawexa.`;
+    return {
+      title,
+      description,
+      robots: { index: false, follow: false },
+      ...shareMetadata({ card, image: `join/${encodeURIComponent(code)}`, path: `/join/${encodeURIComponent(code)}`, title, description }),
+    };
+  }
 
   // The channel is the more specific thing when the link names one.
   const place = invite.channelName ? `#${invite.channelName}` : invite.spaceName;

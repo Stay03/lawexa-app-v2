@@ -821,7 +821,16 @@ export interface InviteMetadata {
   description: string | null;
   spaceType: string | null;
   memberCount: number | null;
+  /**
+   * The live quiz the link leads into, while its game is still on (lobby to
+   * reveal); null for a plain invite and for a game that has finished or was
+   * cancelled (Stay's yes, 2 Dec 2026, thread 44c7dd83).
+   */
+  liveGame: { quizTitle: string | null } | null;
 }
+
+/** A game still being played or about to be: its link leads into it. */
+const LIVE_GAME_STATUSES = new Set(['lobby', 'countdown', 'question_open', 'reveal']);
 
 /** The invite route's answer as {@link InviteMetadata}, or `null` when it names no Space. Pure. */
 export function readInviteForMetadata(body: unknown): InviteMetadata | null {
@@ -829,6 +838,7 @@ export function readInviteForMetadata(body: unknown): InviteMetadata | null {
   if (!invite || typeof invite.space_name !== 'string' || !invite.space_name) return null;
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
   const channelName = text(invite.channel_name);
+  const game = invite.game as { status?: unknown; quiz_title?: unknown } | null | undefined;
   return {
     spaceName: invite.space_name,
     channelName,
@@ -836,6 +846,7 @@ export function readInviteForMetadata(body: unknown): InviteMetadata | null {
     description: channelName ? text(invite.channel_description) : text(invite.space_description),
     spaceType: text(invite.space_type),
     memberCount: typeof invite.member_count === 'number' ? invite.member_count : null,
+    liveGame: game && typeof game.status === 'string' && LIVE_GAME_STATUSES.has(game.status) ? { quizTitle: text(game.quiz_title) } : null,
   };
 }
 

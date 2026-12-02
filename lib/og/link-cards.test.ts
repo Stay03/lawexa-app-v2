@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   answerCard,
@@ -8,6 +10,7 @@ import {
   certificateCard,
   clip,
   inviteCard,
+  liveQuizInviteCard,
   plainWords,
   privateCard,
   quizCard,
@@ -93,3 +96,25 @@ test('a radar report card reads plain words, not markdown', () => {
   assert.equal(plainWords('> quoted *text*'), 'quoted text');
 });
 
+
+test('a link into a live quiz game: who invited, the quiz, and the Space (Stay, 2 Dec 2026, thread 44c7dd83)', () => {
+  const card = liveQuizInviteCard({ host: 'Tunde Bakare', quizTitle: 'TEST Law of Evidence', space: 'Chambers Research Team' });
+  assert.deepEqual(card, {
+    kind: 'Live quiz',
+    where: 'Tunde Bakare invited you to play',
+    title: 'TEST Law of Evidence',
+    detail: { line: 'Join the game in Chambers Research Team' },
+  });
+  const unnamed = liveQuizInviteCard({ host: null, quizTitle: null, space: 'Chambers' });
+  assert.equal(unnamed.where, 'You are invited to play');
+  assert.equal(unnamed.title, 'A live quiz');
+});
+
+test('the join card and the join page draw the live quiz card only for a game on now, and never keep it', () => {
+  const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
+  const route = read('app', 'api', 'og', 'join', '[code]', 'route.tsx');
+  assert.match(route, /if \(invite\.liveGame\) \{\s*return linkCardImage\(liveQuizInviteCard\(\{ host: invite\.inviterName, quizTitle: invite\.liveGame\.quizTitle, space: invite\.spaceName \}\), \{\s*canTurnPrivate: true,/);
+  const page = read('app', 'join', '[code]', 'page.tsx');
+  assert.match(page, /if \(invite\.liveGame\) \{\s*const card = liveQuizInviteCard\(/);
+  assert.match(page, /const title = `\$\{card\.where\}: \$\{card\.title\}`;/);
+});

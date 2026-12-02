@@ -163,6 +163,20 @@ export function certificateCard(): LinkCard {
   };
 }
 
+/**
+ * An invite link that leads into a live quiz game (Stay's yes, 2 December
+ * 2026, thread 44c7dd83): who invited, the quiz, and the Space it is played
+ * in. Only while the game is on; after it, the link is a plain invitation.
+ */
+export function liveQuizInviteCard(invite: { host: string | null; quizTitle: string | null; space: string }): LinkCard {
+  return {
+    kind: 'Live quiz',
+    where: invite.host ? `${invite.host} invited you to play` : 'You are invited to play',
+    title: clip(invite.quizTitle ?? 'A live quiz', 90),
+    detail: { line: `Join the game in ${clip(invite.space, 60)}` },
+  };
+}
+
 export function liveQuizCard(): LinkCard {
   return { kind: 'Live quiz', where: 'Lawexa', title: 'Join the game', detail: { line: 'Questions played together in real time. Sign in to take your seat.' } };
 }
