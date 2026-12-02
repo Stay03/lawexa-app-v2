@@ -16,11 +16,11 @@ import { TemplateDeleteDialog } from '@/components/admin/templates/TemplateDelet
 import { TemplateStatusBadge } from '@/components/admin/templates/TemplatesTable';
 import {
   approveBlocker,
-  blankSegments,
   blanksIn,
   blanksLabel,
   changedFields,
   fieldsOf,
+  previewSegments,
   templateTitle,
   type TemplateFields,
 } from '@/components/admin/templates/template-model';
@@ -34,6 +34,7 @@ import {
 } from '@/lib/hooks/useAdminTemplates';
 import { useBreadcrumbStore } from '@/lib/stores/breadcrumbStore';
 import type { AdminTemplateDetail } from '@/types/admin-templates';
+import { TemplateDocument } from '@/v2/features/private-items/TemplateDocument';
 
 const NO_COUNTRY = '_none';
 
@@ -79,6 +80,7 @@ export default function AdminTemplateReviewPage({ params }: { params: Promise<{ 
 function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
   const router = useRouter();
   const saved = useMemo(() => fieldsOf(detail), [detail]);
+  const originalSegments = useMemo(() => [{ type: 'text' as const, text: detail.original_text ?? '' }], [detail.original_text]);
   const [fields, setFields] = useState<TemplateFields>(saved);
   const [deleting, setDeleting] = useState(false);
   const facets = useAdminTemplateFacets();
@@ -184,13 +186,16 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
               className="min-h-[520px] font-sans text-sm leading-relaxed"
             />
             <p className="text-xs text-muted-foreground">
-              Plain text. A blank is capitals in square brackets, like [PARTY A] or [DATE]. Type one to add it; write over one to remove it.
+              A blank is capitals in square brackets, like [PARTY A] or [DATE]. Type one to add it; write over one to remove it. The preview shows how the template reads.
             </p>
           </TabsContent>
           <TabsContent value="original">
-            <div className="max-h-[560px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              {detail.original_text || <span className="text-muted-foreground">Nothing was read from this file.</span>}
-            </div>
+            {/* What was read, drawn as the template is (its layout), with no blanks marked. */}
+            {detail.original_text ? (
+              <TemplateDocument segments={originalSegments} className="max-h-[560px] overflow-y-auto" />
+            ) : (
+              <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">Nothing was read from this file.</p>
+            )}
           </TabsContent>
         </Tabs>
 
@@ -321,25 +326,20 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
   );
 }
 
-/** The first lines of the text with its blanks marked, so a missed or wrong blank stands out. */
+/**
+ * The first lines of the text as the template will read, its layout drawn and
+ * its blanks marked, so a missed or wrong blank stands out (the same page the
+ * person's own templates use, TemplateDocument).
+ */
 function TemplatePreview({ text }: { text: string }) {
   const head = text.slice(0, 1200);
+  const segments = useMemo(() => previewSegments(head), [head]);
   if (!head.trim()) return null;
   return (
     <div className="space-y-2 rounded-lg border p-4">
       <p className="text-sm font-medium">Preview</p>
-      <p className="max-h-60 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-        {blankSegments(head).map((segment, index) =>
-          segment.blank ? (
-            <mark key={index} className="rounded bg-primary/15 px-0.5 text-foreground">
-              {segment.text}
-            </mark>
-          ) : (
-            <span key={index}>{segment.text}</span>
-          ),
-        )}
-        {text.length > head.length ? '…' : null}
-      </p>
+      <TemplateDocument segments={segments} compact className="max-h-60 overflow-y-auto" />
+      {text.length > head.length ? <p className="text-xs text-muted-foreground">…</p> : null}
     </div>
   );
 }
