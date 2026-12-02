@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Comfortaa, Fraunces } from "next/font/google";
+import { siteFontVariables } from "./fonts/site";
 import "./globals.css";
 
 import { QueryProvider } from "@/providers/QueryProvider";
@@ -9,14 +9,6 @@ import { AttributionBootstrap } from "@/components/AttributionBootstrap";
 import { PwaInstallProvider } from "@/components/pwa/PwaInstallProvider";
 import { PendingInviteReturn } from "@/components/join/PendingInviteReturn";
 import { PendingSpaceReturn } from "@/components/join/PendingSpaceReturn";
-
-const comfortaa = Comfortaa({ subsets: ["latin"], variable: "--font-comfortaa" });
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-  axes: ["SOFT", "WONK", "opsz"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://lawexa.com"),
@@ -73,7 +65,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${comfortaa.variable} ${fraunces.variable}`} suppressHydrationWarning>
+    <html lang="en" className={siteFontVariables} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans antialiased" suppressHydrationWarning>
         {/* THE ONE manifest link — React hoists it into <head>. It is written
             by hand, not via `metadata.manifest`, because the metadata field

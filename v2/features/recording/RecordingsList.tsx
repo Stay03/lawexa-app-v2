@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, Loader2, Mic, Pause, Play, RotateCcw } from 'lucide-react';
+import { FileText, Loader2, Mic, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,7 +16,16 @@ import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { extractApiError } from '@/lib/utils/api-error';
 import { clock } from './recording-model';
 import { onRecordingUpdated } from './recording-events';
-import { failedLine, finishedNow, withRecording, withStage, type RecordingPages } from './recordings-list-model';
+import {
+  failedLine,
+  finishedNow,
+  NOT_RECORDED_LINE,
+  notRecorded,
+  withoutRecording,
+  withRecording,
+  withStage,
+  type RecordingPages,
+} from './recordings-list-model';
 import { RecordingControls, useRecordingAudio } from './recording-player';
 
 const PAGE_SIZE = 20;
@@ -45,6 +54,7 @@ function playable(recording: Recording): boolean {
 /** Still being finished, or failed: said on the row instead of the transcript. */
 function stageWord(recording: Recording): string | null {
   if (recording.stage === 'done') return null;
+  if (notRecorded(recording)) return NOT_RECORDED_LINE;
   if (recording.stage === 'failed') return failedLine(recording);
   return 'Finishing';
 }
@@ -110,6 +120,50 @@ function RetryButton({ recording }: { recording: Recording }) {
       {retry.isError ? (
         <span role="alert" className="max-w-56 text-right text-xs text-destructive">
           {extractApiError(retry.error).message || 'It failed again. Try again later.'}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * Remove a recording no sound reached (Arthur's choice 2, 2 December 2026,
+ * thread 1819cd6d). There is nothing in it to keep, so there is no confirm
+ * step. DELETE /recordings/{uuid}; a 404 means it is already gone, so the row
+ * goes then too.
+ */
+function RemoveButton({ recording }: { recording: Recording }) {
+  const queryClient = useQueryClient();
+  const drop = () => queryClient.setQueryData(recordingsListQuery.queryKey, (pages: RecordingPages) => withoutRecording(pages, recording.uuid));
+  const remove = useMutation({
+    mutationFn: () => recordingsApi.remove(recording.uuid),
+    onSuccess: drop,
+    onError: (error) => {
+      if (extractApiError(error).status === 404) drop();
+    },
+  });
+  const problem = remove.isError ? extractApiError(remove.error) : null;
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={() => remove.mutate()}
+        disabled={remove.isPending}
+        className={cn(
+          'v2-interactive inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary disabled:opacity-60',
+          FOCUS_RING,
+        )}
+      >
+        {remove.isPending ? (
+          <Loader2 aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <Trash2 aria-hidden className="size-3.5" />
+        )}
+        {remove.isPending ? 'Removing…' : 'Remove'}
+      </button>
+      {problem && problem.status !== 404 ? (
+        <span role="alert" className="max-w-56 text-right text-xs text-destructive">
+          {problem.message || 'It could not be removed. Try again later.'}
         </span>
       ) : null}
     </span>
@@ -185,6 +239,7 @@ export function RecordingsList({ now }: { now: number }) {
           const where = whereLine(recording);
           const stage = stageWord(recording);
           const details = [recording.duration_seconds !== null ? clock(recording.duration_seconds) : null, stage].filter(Boolean).join(' · ');
+          const empty = notRecorded(recording);
           const canPlay = playable(recording);
           const open = player.current === recording.uuid;
           const nowPlaying = open && player.playing;
@@ -214,11 +269,24 @@ export function RecordingsList({ now }: { now: number }) {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] leading-snug font-medium text-foreground">{recording.title}</span>
-                    <span className={cn('truncate text-[13px] leading-snug', recording.stage === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{details}</span>
+                    {/* "Not recorded" is the whole message, so on a phone it wraps instead of being cut. */}
+                    <span
+                      className={cn(
+                        'text-[13px] leading-snug',
+                        empty ? 'line-clamp-2' : 'truncate',
+                        recording.stage === 'failed' && !empty ? 'text-destructive' : 'text-muted-foreground',
+                      )}
+                    >
+                      {details}
+                    </span>
                   </span>
                 </button>
                 <TranscriptButton recording={recording} />
-                {recording.stage === 'failed' ? <RetryButton recording={recording} /> : null}
+                {empty ? (
+                  <RemoveButton recording={recording} />
+                ) : recording.stage === 'failed' ? (
+                  <RetryButton recording={recording} />
+                ) : null}
                 <span className="hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground md:block">{formatEntryDate(recording.created_at, now)}</span>
               </div>
               {where && recording.target ? (
