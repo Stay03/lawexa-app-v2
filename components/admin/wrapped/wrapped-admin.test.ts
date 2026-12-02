@@ -8,6 +8,7 @@ import type { WrappedAdminSummary } from '@/types/wrapped-admin';
 import {
   campusLabel,
   characterLabel,
+  isFilterableCharacter,
   editionOf,
   editionUpdate,
   splitNames,
@@ -232,11 +233,25 @@ test('choosing an edition clears every filter and the page; the default leaves n
 });
 
 test('Wrapped 2026 splits by character and track, counts slides, and names the slide a student reached', () => {
-  assert.deepEqual(splitNames(editionOf('wrapped-2026')), { first: 'By character', second: 'By track', firstHeading: 'Character', secondHeading: 'Track' });
+  assert.deepEqual(splitNames(editionOf('wrapped-2026')), {
+    first: 'By character',
+    second: 'By track',
+    firstHeading: 'Character',
+    secondHeading: 'Track',
+    anyFirst: 'Any character',
+    anySecond: 'Any track',
+  });
   assert.equal(splitNames(editionOf('bar-finals-2026')).first, 'By personality');
+  assert.equal(splitNames(editionOf('bar-finals-2026')).anySecond, 'Any campus');
   assert.equal(characterLabel('The Closer'), 'The Closer');
   assert.equal(characterLabel('none'), 'No character');
+  assert.equal(characterLabel(null), 'No character');
+  assert.equal(isFilterableCharacter('The Closer'), true);
+  assert.equal(isFilterableCharacter('none'), false);
   assert.equal(trackLabel('unknown'), 'No track');
+  assert.equal(trackLabel(null), 'No track');
+  assert.equal(trackLabel('undergraduates'), 'Undergraduates');
+  assert.equal(trackLabel('law_school'), 'Law school');
   // A general story's cards are the server's, slides 1 to 15, not Bar Finals' 1, 7 and 8.
   const steps = storyFunnelSteps('short', { have: 10, opened: 6, reached: { '1': 6, '2': 4, '15': 2 }, finished: 2, shared: 1 }, true);
   assert.deepEqual(steps.map((step) => step.label), ['Have this story', 'Opened it', 'Reached slide 1', 'Reached slide 2', 'Reached slide 15', 'Finished', 'Shared']);
@@ -246,7 +261,7 @@ test('Wrapped 2026 splits by character and track, counts slides, and names the s
   assert.equal(progressText({ first_opened_at: '2026-12-01T10:00:00Z', last_card: 5, finished_at: null }), 'Card 5 of 8');
 });
 
-test('the page sends the edition on both reads and offers the persona and campus filters for Bar Finals only', () => {
+test('the page sends the edition on both reads and offers both group filters in every edition', () => {
   const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
   const api = read('lib', 'api', 'admin-wrapped.ts');
   assert.match(api, /'\/admin\/wrapped\/summary', \{ params: \{ edition \} \}/);
@@ -254,7 +269,13 @@ test('the page sends the edition on both reads and offers the persona and campus
   assert.match(read('lib', 'hooks', 'useAdminWrapped.ts'), /summary: \(edition: string\) => \[\.\.\.adminWrappedKeys\.all, 'summary', edition\] as const,/);
   const page = read('app', '(admin)', 'admin', 'wrapped', 'page.tsx');
   assert.match(page, /const summary = useWrappedSummary\(edition\.key\);/);
-  assert.match(page, /const splitsFilter = !edition\.general;/);
-  assert.match(page, /\{splitsFilter && \(\s*<>\s*<FilterSelect\s*value=\{view\.persona\}/);
+  // Wrapped 2026's character and track filter through `persona` and `campus` (Backend 21757648).
+  assert.doesNotMatch(page, /splitsFilter/);
+  assert.match(page, /const canSelectFirst = edition\.general \? isFilterableCharacter : undefined;/);
+  assert.match(page, /<FilterSelect\s*value=\{view\.persona\}[\s\S]*?anyLabel=\{names\.anyFirst\}/);
+  assert.match(page, /<FilterSelect\s*value=\{view\.campus\}[\s\S]*?anyLabel=\{names\.anySecond\}/);
+  const table = read('components', 'admin', 'wrapped', 'WrappedStudentsTable.tsx');
+  assert.match(table, /characterLabel\(student\.character \?\? student\.persona\)/);
+  assert.match(table, /trackLabel\(student\.track \?\? student\.campus\)/);
   assert.match(page, /<Select value=\{edition\.key\} onValueChange=\{chooseEdition\}>/);
 });

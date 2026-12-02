@@ -68,9 +68,15 @@ export interface WrappedAdminStudent {
   user_uuid?: string | null;
   name: string;
   email: string;
-  persona: string;
+  /** Bar Finals: the persona key. A general edition: the character's name (Backend 21757648). */
+  persona: string | null;
+  /** Bar Finals: the campus. A general edition: the track ("undergraduates"). */
   campus: string | null;
-  story: string;
+  story: string | null;
+  /** A general edition's character name, the same as `persona`; null in Bar Finals. */
+  character?: string | null;
+  /** A general edition's track, the same as `campus`; null in Bar Finals. */
+  track?: string | null;
   first_opened_at: string | null;
   last_seen_at: string | null;
   /** The furthest card reached, 1 to 8, or null before an open. */

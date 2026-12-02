@@ -23,6 +23,7 @@ import {
   filterUpdate,
   isFiltered,
   isFilterableCampus,
+  isFilterableCharacter,
   pageUpdate,
   percentOf,
   percentText,
@@ -132,9 +133,6 @@ function FilterSelect({
 
 const optionsOf = (rows: SplitRow[]) => rows.map((row) => ({ value: row.key, label: row.label }));
 
-/** A general edition's split rows list no students (the server filters by Bar Finals' fields only). */
-const noRowFilters = () => false;
-
 function WrappedPageContent() {
   const searchParams = useSearchParams();
   const view = useMemo(() => readStudentView(searchParams), [searchParams]);
@@ -166,12 +164,16 @@ function WrappedPageContent() {
     () => (summary.data ? splitRows(summary.data.by_campus, edition.general ? trackLabel : campusLabel) : []),
     [summary.data, edition.general]
   );
+  // In a general edition `persona` filters by character and `campus` by track (Backend 21757648).
+  const canSelectFirst = edition.general ? isFilterableCharacter : undefined;
+  const personaOptions = useMemo(
+    () => optionsOf(canSelectFirst ? personaRows.filter((row) => canSelectFirst(row.key)) : personaRows),
+    [personaRows, canSelectFirst]
+  );
   const campusOptions = useMemo(
     () => optionsOf(campusRows.filter((row) => isFilterableCampus(row.key))),
     [campusRows]
   );
-  // The server's persona and campus filters read Bar Finals' fields, so only Bar Finals filters by them.
-  const splitsFilter = !edition.general;
 
   const setFilter = useCallback((patch: Parameters<typeof filterUpdate>[0]) => {
     replaceUrlParams(filterUpdate(patch));
@@ -291,30 +293,30 @@ function WrappedPageContent() {
             <Card>
               <CardHeader>
                 <CardTitle>{names.first}</CardTitle>
-                {splitsFilter && <CardDescription>Choose one to list its students below.</CardDescription>}
+                <CardDescription>Choose one to list its students below.</CardDescription>
               </CardHeader>
               <CardContent>
                 <WrappedSplitTable
                   heading={names.firstHeading}
                   rows={personaRows}
-                  selected={splitsFilter ? view.persona : null}
+                  selected={view.persona}
                   onSelect={(persona) => selectFromSplit({ persona })}
-                  canSelect={splitsFilter ? undefined : noRowFilters}
+                  canSelect={canSelectFirst}
                 />
               </CardContent>
             </Card>
             <Card>
               <CardHeader>
                 <CardTitle>{names.second}</CardTitle>
-                {splitsFilter && <CardDescription>Choose one to list its students below.</CardDescription>}
+                <CardDescription>Choose one to list its students below.</CardDescription>
               </CardHeader>
               <CardContent>
                 <WrappedSplitTable
                   heading={names.secondHeading}
                   rows={campusRows}
-                  selected={splitsFilter ? view.campus : null}
+                  selected={view.campus}
                   onSelect={(campus) => selectFromSplit({ campus })}
-                  canSelect={splitsFilter ? isFilterableCampus : noRowFilters}
+                  canSelect={isFilterableCampus}
                 />
               </CardContent>
             </Card>
@@ -353,26 +355,22 @@ function WrappedPageContent() {
                 title="Filter by progress"
                 disabled={listFailed}
               />
-              {splitsFilter && (
-                <>
-                  <FilterSelect
-                    value={view.persona}
-                    onChange={(persona) => setFilter({ persona })}
-                    options={optionsOf(personaRows)}
-                    anyLabel="Any personality"
-                    title="Filter by personality"
-                    disabled={listFailed || personaRows.length === 0}
-                  />
-                  <FilterSelect
-                    value={view.campus}
-                    onChange={(campus) => setFilter({ campus })}
-                    options={campusOptions}
-                    anyLabel="Any campus"
-                    title="Filter by campus"
-                    disabled={listFailed || campusOptions.length === 0}
-                  />
-                </>
-              )}
+              <FilterSelect
+                value={view.persona}
+                onChange={(persona) => setFilter({ persona })}
+                options={personaOptions}
+                anyLabel={names.anyFirst}
+                title={`Filter by ${names.firstHeading.toLowerCase()}`}
+                disabled={listFailed || personaOptions.length === 0}
+              />
+              <FilterSelect
+                value={view.campus}
+                onChange={(campus) => setFilter({ campus })}
+                options={campusOptions}
+                anyLabel={names.anySecond}
+                title={`Filter by ${names.secondHeading.toLowerCase()}`}
+                disabled={listFailed || campusOptions.length === 0}
+              />
               {filtered && (
                 <Button variant="ghost" size="sm" className="gap-1.5" onClick={handleClear}>
                   <X aria-hidden className="size-4" />

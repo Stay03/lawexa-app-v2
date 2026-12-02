@@ -293,9 +293,10 @@ export function trackingLine(trackingSince: string | null): string {
  *
  * A general edition (Wrapped 2026, `builder: general` on the server) splits
  * its students by character and by track instead of persona and campus; its
- * cards are its slides in order. The student list's persona and campus
- * filters read Bar Finals' fields on the server, so only Bar Finals offers
- * them, and only Bar Finals' split rows filter the list.
+ * cards are its slides in order. In a general edition the server fills a
+ * student's `persona` with the character and `campus` with the track, and the
+ * list's `persona` and `campus` filters read those two (Backend 21757648), so
+ * the page keeps one pair of URL keys for both editions.
  */
 export interface WrappedEdition {
   key: string;
@@ -320,21 +321,58 @@ export function editionUpdate(edition: string): Record<string, string | null> {
   return { ...CLEAR_FILTERS, edition: edition === DEFAULT_EDITION.key ? null : edition };
 }
 
-/** The two split tables' titles and the label for "none" in each, by edition. */
-export function splitNames(edition: WrappedEdition): { first: string; second: string; firstHeading: string; secondHeading: string } {
-  return edition.general
-    ? { first: 'By character', second: 'By track', firstHeading: 'Character', secondHeading: 'Track' }
-    : { first: 'By personality', second: 'By campus', firstHeading: 'Personality', secondHeading: 'Campus' };
+export interface SplitNames {
+  /** The split tables' titles. */
+  first: string;
+  second: string;
+  /** Each table's first column, and the student list's column of the same thing. */
+  firstHeading: string;
+  secondHeading: string;
+  /** The list filters' "no filter" choice. */
+  anyFirst: string;
+  anySecond: string;
 }
+
+/** What the two splits and their list filters are called, by edition. */
+export function splitNames(edition: WrappedEdition): SplitNames {
+  return edition.general
+    ? {
+        first: 'By character',
+        second: 'By track',
+        firstHeading: 'Character',
+        secondHeading: 'Track',
+        anyFirst: 'Any character',
+        anySecond: 'Any track',
+      }
+    : {
+        first: 'By personality',
+        second: 'By campus',
+        firstHeading: 'Personality',
+        secondHeading: 'Campus',
+        anyFirst: 'Any personality',
+        anySecond: 'Any campus',
+      };
+}
+
+/** The key Backend uses for students with no character. */
+export const NO_CHARACTER = 'none';
 
 /** A general edition's character key is its name; "none" and "unknown" read as words. */
-export function characterLabel(key: string): string {
-  return key === 'none' ? 'No character' : key;
+export function characterLabel(key: string | null): string {
+  if (!key || key === NO_CHARACTER) return 'No character';
+  return key;
 }
 
+/** The list filters by a character's name; "none" is no character, which the server does not filter by. */
+export function isFilterableCharacter(key: string): boolean {
+  return key !== NO_CHARACTER;
+}
+
+/** "Undergraduates" from "undergraduates", "Law school" from "law_school"; "unknown" or nothing is "No track". */
 export function trackLabel(key: string | null): string {
   if (!key || key === NO_CAMPUS) return 'No track';
-  return key;
+  const words = key.replace(/[-_]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** "Bar Finals 2026" from "bar-finals-2026"; any other key as sent. */

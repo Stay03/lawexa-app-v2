@@ -7,7 +7,15 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { WrappedAdminStudent } from '@/types/wrapped-admin';
-import { campusLabel, lagosTime, personaLabel, progressText, storyLabel } from './wrapped-admin';
+import {
+  campusLabel,
+  characterLabel,
+  lagosTime,
+  personaLabel,
+  progressText,
+  storyLabel,
+  trackLabel,
+} from './wrapped-admin';
 
 interface WrappedStudentsTableProps {
   students: WrappedAdminStudent[];
@@ -15,10 +23,17 @@ interface WrappedStudentsTableProps {
   /** What an empty table says; the page words it ("none yet" and "none match" differ). */
   empty: ReactNode;
   /**
-   * A general edition (Wrapped 2026): the server's rows carry no persona,
-   * campus or story for it, so those columns go and progress names the slide.
+   * A general edition (Wrapped 2026): the two group columns are the character
+   * and the track (Backend 21757648), and progress names the slide.
    */
   general?: boolean;
+}
+
+/** The student's two groups, in the edition's words. */
+function groupsOf(student: WrappedAdminStudent, general: boolean): { first: string; second: string } {
+  return general
+    ? { first: characterLabel(student.character ?? student.persona), second: trackLabel(student.track ?? student.campus) }
+    : { first: student.persona ? personaLabel(student.persona) : '—', second: campusLabel(student.campus) };
 }
 
 function When({ iso }: { iso: string | null }) {
@@ -52,8 +67,8 @@ export function WrappedStudentsTable({ students, isLoading, empty, general = fal
         <TableHeader>
           <TableRow>
             <TableHead>Student</TableHead>
-            {!general && <TableHead>Personality</TableHead>}
-            {!general && <TableHead>Campus</TableHead>}
+            <TableHead>{general ? 'Character' : 'Personality'}</TableHead>
+            <TableHead>{general ? 'Track' : 'Campus'}</TableHead>
             <TableHead>Progress</TableHead>
             <TableHead>First opened</TableHead>
             <TableHead>Last seen</TableHead>
@@ -64,6 +79,7 @@ export function WrappedStudentsTable({ students, isLoading, empty, general = fal
         <TableBody>
           {students.map((student) => {
             const progress = progressText(student, general);
+            const groups = groupsOf(student, general);
             return (
               <TableRow key={student.user_id}>
                 <TableCell>
@@ -79,15 +95,13 @@ export function WrappedStudentsTable({ students, isLoading, empty, general = fal
                   )}
                   <div className="text-xs text-muted-foreground">{student.email}</div>
                 </TableCell>
-                {!general && (
-                  <>
-                    <TableCell>
-                      <div>{personaLabel(student.persona)}</div>
-                      <div className="text-xs text-muted-foreground">{storyLabel(student.story)} story</div>
-                    </TableCell>
-                    <TableCell>{campusLabel(student.campus)}</TableCell>
-                  </>
-                )}
+                <TableCell>
+                  <div>{groups.first}</div>
+                  {student.story && (
+                    <div className="text-xs text-muted-foreground">{storyLabel(student.story)} story</div>
+                  )}
+                </TableCell>
+                <TableCell>{groups.second}</TableCell>
                 <TableCell>
                   <Badge variant={progress === 'Not opened' ? 'outline' : progress === 'Finished' ? 'default' : 'secondary'}>
                     {progress}
