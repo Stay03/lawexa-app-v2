@@ -1,6 +1,7 @@
 import type { ChatMessage, ConversationMessage } from '@/types/chat';
 import { hasUnresolvedDraftEdits } from '@/lib/utils/draft-edits';
 import { laterSkillDraftCard } from '@/lib/utils/skill-draft';
+import { laterTemplateDraftCard } from '@/lib/utils/template-draft';
 import type { EngineMessage } from './types';
 
 /** The server's prefix on a row id read from history (`msg_{id}`). */
@@ -38,7 +39,10 @@ export function adoptServerFields(
     if (row.role === 'user') copies.set(id, row as ChatMessage);
     else if (
       row.role === 'assistant' &&
-      ((row as ChatMessage).questionCard || (row as ChatMessage).skillDraft || (row as ChatMessage).machineInUse)
+      ((row as ChatMessage).questionCard ||
+        (row as ChatMessage).skillDraft ||
+        (row as ChatMessage).templateDraft ||
+        (row as ChatMessage).machineInUse)
     ) {
       cards.set(id, row as ChatMessage);
     }
@@ -156,6 +160,24 @@ function cardFields(row: EngineMessage, cards: ReadonlyMap<number, ChatMessage>)
     const next = draftLocal === undefined ? draftCopy : laterSkillDraftCard(draftLocal, draftCopy);
     if (next !== draftLocal && (draftLocal === undefined || next.status !== draftLocal.status || next.displayName !== draftLocal.displayName || next.description !== draftLocal.description)) {
       fields.skillDraft = next;
+    }
+  }
+  // A template draft's card (the draft_template tool), the same way: it
+  // reaches a streamed answer, and follows the draft as an admin approves or
+  // deletes it. Only ever forward.
+  const templateCopy = server.templateDraft;
+  const templateLocal = (row as ChatMessage).templateDraft;
+  if (templateCopy) {
+    const next = templateLocal === undefined ? templateCopy : laterTemplateDraftCard(templateLocal, templateCopy);
+    if (
+      next !== templateLocal &&
+      (templateLocal === undefined ||
+        next.status !== templateLocal.status ||
+        next.template !== templateLocal.template ||
+        next.name !== templateLocal.name ||
+        next.description !== templateLocal.description)
+    ) {
+      fields.templateDraft = next;
     }
   }
   // Lawexa's machine held by another chat (thread 38ad195b): the turn's answer

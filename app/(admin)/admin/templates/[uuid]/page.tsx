@@ -16,11 +16,12 @@ import { TemplateDeleteDialog } from '@/components/admin/templates/TemplateDelet
 import { TemplateStatusBadge } from '@/components/admin/templates/TemplatesTable';
 import {
   approveBlocker,
-  blankSegments,
   blanksIn,
   blanksLabel,
   changedFields,
   fieldsOf,
+  previewSegments,
+  templateTitle,
   type TemplateFields,
 } from '@/components/admin/templates/template-model';
 import { useCountries } from '@/lib/hooks/useAdminCases';
@@ -33,6 +34,7 @@ import {
 } from '@/lib/hooks/useAdminTemplates';
 import { useBreadcrumbStore } from '@/lib/stores/breadcrumbStore';
 import type { AdminTemplateDetail } from '@/types/admin-templates';
+import { TemplateDocument } from '@/v2/features/private-items/TemplateDocument';
 
 const NO_COUNTRY = '_none';
 
@@ -50,7 +52,7 @@ export default function AdminTemplateReviewPage({ params }: { params: Promise<{ 
 
   // The breadcrumb names the template, not its id.
   const { setOverride, clearOverride } = useBreadcrumbStore();
-  const title = template.data ? template.data.name || template.data.source.original_name : null;
+  const title = template.data ? templateTitle(template.data) : null;
   useEffect(() => {
     if (title) setOverride(uuid, title);
     return () => clearOverride(uuid);
@@ -78,6 +80,7 @@ export default function AdminTemplateReviewPage({ params }: { params: Promise<{ 
 function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
   const router = useRouter();
   const saved = useMemo(() => fieldsOf(detail), [detail]);
+  const originalSegments = useMemo(() => [{ type: 'text' as const, text: detail.original_text ?? '' }], [detail.original_text]);
   const [fields, setFields] = useState<TemplateFields>(saved);
   const [deleting, setDeleting] = useState(false);
   const facets = useAdminTemplateFacets();
@@ -112,28 +115,31 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.name || detail.source.original_name}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{templateTitle(detail)}</h1>
             <TemplateStatusBadge status={detail.status} />
           </div>
           <p className="text-sm text-muted-foreground">
-            From {detail.source.original_name}
-            {detail.uploaded_by ? `, uploaded by ${detail.uploaded_by.name}` : ''}
+            {detail.source ? `From ${detail.source.original_name}` : 'Drafted in chat'}
+            {detail.uploaded_by ? `, ${detail.source ? 'uploaded' : 'sent'} by ${detail.uploaded_by.name}` : ''}
             {detail.reviewed_by && detail.reviewed_at
               ? ` · made live by ${detail.reviewed_by.name} on ${new Date(detail.reviewed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
               : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={download.isPending}
-            onClick={() => download.mutate({ uuid: detail.uuid, name: detail.source.original_name })}
-          >
-            <Download aria-hidden className="size-4" />
-            Original file
-          </Button>
+          {/* A template drafted in chat has no original file. */}
+          {detail.source ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={download.isPending}
+              onClick={() => download.mutate({ uuid: detail.uuid, name: templateTitle(detail) })}
+            >
+              <Download aria-hidden className="size-4" />
+              Original file
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
             <Trash2 aria-hidden className="size-4" />
             Delete
@@ -144,10 +150,13 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       {detail.status === 'failed' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-400">
           <span>{detail.error || 'Lawexa could not read this file.'}</span>
-          <Button size="sm" variant="outline" className="gap-1.5" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            <RotateCw aria-hidden className="size-4" />
-            Try again
-          </Button>
+          {/* A template drafted in chat has no file to read again (Backend refuses it, 409). */}
+          {detail.source ? (
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={retry.isPending} onClick={() => retry.mutate()}>
+              <RotateCw aria-hidden className="size-4" />
+              Try again
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -177,13 +186,16 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
               className="min-h-[520px] font-sans text-sm leading-relaxed"
             />
             <p className="text-xs text-muted-foreground">
-              Plain text. A blank is capitals in square brackets, like [PARTY A] or [DATE]. Type one to add it; write over one to remove it.
+              A blank is capitals in square brackets, like [PARTY A] or [DATE]. Type one to add it; write over one to remove it. The preview shows how the template reads.
             </p>
           </TabsContent>
           <TabsContent value="original">
-            <div className="max-h-[560px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              {detail.original_text || <span className="text-muted-foreground">Nothing was read from this file.</span>}
-            </div>
+            {/* What was read, drawn as the template is (its layout), with no blanks marked. */}
+            {detail.original_text ? (
+              <TemplateDocument segments={originalSegments} className="max-h-[560px] overflow-y-auto" />
+            ) : (
+              <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">Nothing was read from this file.</p>
+            )}
           </TabsContent>
         </Tabs>
 
@@ -289,7 +301,7 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
                   Save as draft
                 </Button>
                 {blocker ? <p className="text-xs text-muted-foreground">{blocker}</p> : null}
-                {!blocker && detail.status === 'draft' ? (
+                {!blocker && detail.status === 'draft' && detail.source ? (
                   <Button variant="ghost" size="sm" className="w-full gap-1.5 text-muted-foreground" disabled={busy} onClick={() => retry.mutate()}>
                     <RotateCw aria-hidden className="size-4" />
                     Read the file again
@@ -304,7 +316,7 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       </div>
 
       <TemplateDeleteDialog
-        template={deleting ? { uuid: detail.uuid, name: detail.name || detail.source.original_name, live } : null}
+        template={deleting ? { uuid: detail.uuid, name: templateTitle(detail), live } : null}
         onOpenChange={(open) => {
           if (!open) setDeleting(false);
         }}
@@ -314,25 +326,20 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
   );
 }
 
-/** The first lines of the text with its blanks marked, so a missed or wrong blank stands out. */
+/**
+ * The first lines of the text as the template will read, its layout drawn and
+ * its blanks marked, so a missed or wrong blank stands out (the same page the
+ * person's own templates use, TemplateDocument).
+ */
 function TemplatePreview({ text }: { text: string }) {
   const head = text.slice(0, 1200);
+  const segments = useMemo(() => previewSegments(head), [head]);
   if (!head.trim()) return null;
   return (
     <div className="space-y-2 rounded-lg border p-4">
       <p className="text-sm font-medium">Preview</p>
-      <p className="max-h-60 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-        {blankSegments(head).map((segment, index) =>
-          segment.blank ? (
-            <mark key={index} className="rounded bg-primary/15 px-0.5 text-foreground">
-              {segment.text}
-            </mark>
-          ) : (
-            <span key={index}>{segment.text}</span>
-          ),
-        )}
-        {text.length > head.length ? '…' : null}
-      </p>
+      <TemplateDocument segments={segments} compact className="max-h-60 overflow-y-auto" />
+      {text.length > head.length ? <p className="text-xs text-muted-foreground">…</p> : null}
     </div>
   );
 }

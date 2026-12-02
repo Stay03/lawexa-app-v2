@@ -25,7 +25,11 @@ export interface AdminTemplateRow {
   status: AdminTemplateStatus;
   /** A plain sentence when the reading or the AI pass failed. */
   error: string | null;
-  source: { original_name: string; mime_type: string; size: number };
+  /**
+   * The uploaded file, or null for a template that came from a draft made in
+   * chat and sent to an admin (template drafts, thread 9ae498ae): it has no file.
+   */
+  source: { original_name: string; mime_type: string; size: number } | null;
   blanks_count: number;
   uploaded_by: AdminTemplatePerson | null;
   reviewed_by: AdminTemplatePerson | null;

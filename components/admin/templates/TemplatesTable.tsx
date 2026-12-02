@@ -18,7 +18,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { AdminTemplateRow, AdminTemplateStatus } from '@/types/admin-templates';
-import { blanksLabel, canTick, STATUS_LABELS } from './template-model';
+import { blanksLabel, canTick, sourceLine, STATUS_LABELS, templateTitle } from './template-model';
 
 /** The admin pages' status colours (AdminFilesTable), in light and dark. */
 const STATUS_STYLES: Record<AdminTemplateStatus, string> = {
@@ -123,7 +123,7 @@ export function TemplatesTable({
                 {/* Only a draft can go live: a template being read, failed or live has no box. */}
                 {canTick(row) ? (
                   <Checkbox
-                    aria-label={`Select ${row.name || row.source.original_name}`}
+                    aria-label={`Select ${templateTitle(row)}`}
                     checked={selection.isTicked(row.uuid)}
                     onCheckedChange={() => selection.onToggle(row.uuid)}
                   />
@@ -131,10 +131,10 @@ export function TemplatesTable({
               </TableCell>
               <TableCell className="max-w-[280px]">
                 <Link href={`/admin/templates/${row.uuid}`} className="block truncate font-medium hover:underline">
-                  {row.name || row.source.original_name}
+                  {templateTitle(row)}
                 </Link>
                 <p className="truncate text-xs text-muted-foreground">
-                  {row.source.original_name} · {formatBytes(row.source.size)}
+                  {sourceLine(row, formatBytes)}
                 </p>
               </TableCell>
               <TableCell>{row.practice_area ?? <span className="text-muted-foreground">—</span>}</TableCell>
@@ -156,7 +156,7 @@ export function TemplatesTable({
               <TableCell>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${row.name || row.source.original_name}`}>
+                    <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${templateTitle(row)}`}>
                       <MoreHorizontal className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -167,10 +167,13 @@ export function TemplatesTable({
                         {row.status === 'live' ? 'Edit' : 'Review'}
                       </Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onDownload(row)}>
-                      <Download className="mr-2 size-4" />
-                      Download original
-                    </DropdownMenuItem>
+                    {/* A template drafted in chat has no file to download. */}
+                    {row.source ? (
+                      <DropdownMenuItem onClick={() => onDownload(row)}>
+                        <Download className="mr-2 size-4" />
+                        Download original
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(row)}>
                       <Trash2 className="mr-2 size-4" />

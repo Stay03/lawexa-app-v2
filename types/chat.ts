@@ -3,6 +3,7 @@ import type { UsedPrivateItem } from './private-items';
 import type { JurisdictionChoice } from './jurisdiction';
 import type { IBlockedReason } from './message-pack';
 import type { SkillDraftCard } from './skill-draft';
+import type { TemplateDraftCard } from './template-draft';
 import type { RedactionCategory } from './redaction';
 import type { VoiceClip } from './dictation';
 
@@ -127,6 +128,12 @@ export interface ChatMessage {
    * saves for an admin, or sets aside.
    */
   skillDraft?: SkillDraftCard;
+  /**
+   * A template Lawexa drafted in this turn (`metadata.type` "template_draft",
+   * the draft_template tool, thread 9ae498ae): the card under the answer that
+   * the person keeps as their own, sends to an admin, or sets aside.
+   */
+  templateDraft?: TemplateDraftCard;
   /**
    * The turn this answer ended (`metadata.execution_id`), on the last answer
    * of each turn only: in a Space chat the owner's ask-first card sits under
@@ -586,6 +593,12 @@ export interface CompletedEvent {
    * answered; read by `readSkillDraftCard`.
    */
   skill_draft?: Record<string, unknown> | null;
+  /**
+   * A template the turn drafted (the draft_template tool): the same card the
+   * answer's metadata carries. Sent only for a turn that answered; read by
+   * `readTemplateDraftCard`.
+   */
+  template_draft?: Record<string, unknown> | null;
 }
 
 // Terminal event emitted by backend when a streaming execution is cancelled
@@ -1016,6 +1029,7 @@ export interface ApiMessage {
       | 'question_card'
       | 'question_answers'
       | 'skill_draft'
+      | 'template_draft'
       | 'quiz_game_live'
       | 'quiz_game_finished'
       // A long reply's earlier reading was summarised (context-compacted.ts).

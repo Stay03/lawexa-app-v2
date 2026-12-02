@@ -418,7 +418,7 @@ test('a reader who may not send gets disabled card actions, and the screen sends
   const screen = readHere('ConversationScreen.tsx');
   assert.match(screen, /canSend=\{canSend\}\s*conversationId=\{conversationId\}/);
   assert.match(screen, /\(message: string\) => \{\s*if \(!canSend\) return;/);
-  assert.match(readHere('chat-context.tsx'), /\(\) => \(\{ sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, followResumedTurn, inSpace \}\)/);
+  assert.match(readHere('chat-context.tsx'), /\(\) => \(\{\s*sendMessage,\s*isStreaming,\s*canSend,\s*conversationId,\s*applyDraftEditLine,\s*cardQuestions,\s*settleSkillDraft,\s*settleTemplateDraft,\s*followResumedTurn,\s*inSpace,?\s*\}\)/);
   for (const card of ['DeepResearchPromptCard', 'MultiQuestionPlanCard', 'MultiQuestionPromptCard', 'NextQuestionPromptCard']) {
     assert.match(
       readHere(join('cards', `${card}.tsx`)),

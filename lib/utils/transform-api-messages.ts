@@ -13,6 +13,7 @@ import type {
 import { draftEditBases, resolveDraftEdits } from './draft-edits';
 import { readCardAnswers, readQuestionCard } from './question-card';
 import { readSkillDraftCard } from './skill-draft';
+import { readTemplateDraftCard } from './template-draft';
 import type { UsedPrivateItem } from '@/types/private-items';
 import { isRedactionSummary } from './redaction-summary';
 import { heldMarkOf } from './held-mark';
@@ -483,6 +484,19 @@ export function transformApiMessages(
         ...(skillDraft && { skillDraft }),
       } as ChatMessage);
     }
+    // A template Lawexa drafted (metadata.type "template_draft", the
+    // draft_template tool): an answer with its text, and the card under it. A
+    // card this app cannot read stays a plain answer.
+    else if (apiMsg.role === 'assistant' && apiMsg.metadata?.type === 'template_draft') {
+      const templateDraft = readTemplateDraftCard(apiMsg.metadata);
+      messages.push({
+        id: `msg_${apiMsg.id}`,
+        role: 'assistant',
+        content: apiMsg.content,
+        timestamp: new Date(apiMsg.created_at),
+        ...(templateDraft && { templateDraft }),
+      } as ChatMessage);
+    }
     // Inter-tool narration identified by lookahead — drop, matches behavior
     // for backend-tagged narration above.
     else if (apiMsg.role === 'assistant' && !apiMsg.metadata?.type && narrationApiIds.has(apiMsg.id)) {
@@ -537,7 +551,7 @@ function withPrivateItems<Row extends { id: string }>(messages: Row[], apiMessag
     if (own) currentTurn = own;
     if (apiMsg.role !== 'assistant') continue;
     const type = apiMsg.metadata?.type;
-    const isReply = !type || type === 'skill_draft' || type === 'question_card' || type === 'draft_edit';
+    const isReply = !type || type === 'skill_draft' || type === 'template_draft' || type === 'question_card' || type === 'draft_edit';
     const turn = own ?? currentTurn;
     if (turn && isReply) lastOfTurn.set(turn, apiMsg.id);
     const used = apiMsg.used_private_items?.filter((item) => item && typeof item.owner?.name === 'string');

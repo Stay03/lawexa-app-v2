@@ -97,7 +97,9 @@ import { answerAlreadyShown, lostAnswerLine, textlessTerminalDraw, turnEndsWithE
 import { adoptDraftEditResults, adoptServerFields } from './server-fields';
 import { answersPayload, cardRefusalSentence, withCardFromCompleted, withOpenCardClosed } from './question-card-rows';
 import { withSkillDraftFromCompleted, withSkillDraftStatus } from './skill-draft-rows';
+import { withTemplateDraftFromCompleted, withTemplateDraftStatus } from './template-draft-rows';
 import type { SkillDraftStatus } from '@/types/skill-draft';
+import type { TemplateDraftStatus } from '@/types/template-draft';
 import { applySnapshotEvents, placeEvent, removeEvent as withoutEvent } from './event-rows';
 import { isBackgroundReturn, isTurnRow, lastTurnRow, lastTurnStartIndex } from '../turn-rows';
 import { isRedactionSummary } from '@/lib/utils/redaction-summary';
@@ -1953,6 +1955,10 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       if (event.skill_draft) {
         setMessages((msgs) => withSkillDraftFromCompleted(msgs, savedAnswerId, event.skill_draft));
       }
+      // The turn drafted a template (the draft_template tool): the same.
+      if (event.template_draft) {
+        setMessages((msgs) => withTemplateDraftFromCompleted(msgs, savedAnswerId, event.template_draft));
+      }
       handlers.onCompleted?.(event);
     });
 
@@ -3026,6 +3032,13 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     return true;
   }
 
+  function setTemplateDraftStatus(draft: string, status: TemplateDraftStatus, template: string | null = null): boolean {
+    if (disposed) return false;
+    if (withTemplateDraftStatus(state.messages, draft, status, template) === state.messages) return false;
+    setState((prev) => ({ ...prev, messages: [...withTemplateDraftStatus(prev.messages, draft, status, template)] }));
+    return true;
+  }
+
   /**
    * The turn answering these held messages started (chain view,
    * `held_messages.answered`): their rows lose the "Waiting for …" mark at
@@ -3133,6 +3146,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     upsertEvent,
     removeEvent,
     setSkillDraftStatus,
+    setTemplateDraftStatus,
     releaseHeld,
     updateHandlers(next) {
       handlers = next;

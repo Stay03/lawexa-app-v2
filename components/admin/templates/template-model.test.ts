@@ -23,6 +23,9 @@ import {
   togglePage,
   precheckUpload,
   refusalSentence,
+  previewSegments,
+  sourceLine,
+  templateTitle,
   sortFolderFiles,
   uploadInBatches,
   type BatchProgress,
@@ -295,4 +298,25 @@ test('ticked drafts go in one call, whatever remains', async () => {
   }, () => {});
   assert.equal(calls, 1);
   assert.equal(result.approved, 2);
+});
+
+test('a template drafted in chat has no file: its title and source line still read', () => {
+  const bytes = (n: number) => `${n} B`;
+  const fromFile = { name: '', source: { original_name: 'lease.docx', mime_type: 'application/msword', size: 10 } };
+  assert.equal(templateTitle(fromFile), 'lease.docx');
+  assert.equal(sourceLine(fromFile, bytes), 'lease.docx · 10 B');
+  const fromChat = { name: 'Residential Tenancy Agreement (Lagos)', source: null };
+  assert.equal(templateTitle(fromChat), 'Residential Tenancy Agreement (Lagos)');
+  assert.equal(sourceLine(fromChat, bytes), 'Drafted in chat');
+  assert.equal(templateTitle({ name: '', source: null }), 'Untitled template');
+});
+
+test('the admin preview finds blanks as the server does, named without brackets', () => {
+  assert.deepEqual(previewSegments('**[LANDLORD]** of [ADDRESS], [2024] LPELR'), [
+    { type: 'text', text: '**' },
+    { type: 'blank', name: 'LANDLORD' },
+    { type: 'text', text: '** of ' },
+    { type: 'blank', name: 'ADDRESS' },
+    { type: 'text', text: ', [2024] LPELR' },
+  ]);
 });

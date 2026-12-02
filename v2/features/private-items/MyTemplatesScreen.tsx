@@ -447,7 +447,7 @@ function TemplateItem({
                 Download
               </DropdownMenuItem>
             ) : null}
-            {failed ? (
+            {failed && row.file ? (
               <DropdownMenuItem onSelect={onRetry}>
                 <RotateCw />
                 Try reading again
