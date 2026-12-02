@@ -21,10 +21,11 @@ export function RecordingBar() {
   const held = useSyncExternalStore(heldRecording.subscribe, heldRecording.get, () => null);
   const pathname = usePathname();
   if (!held || !barShows(held, pathname)) return null;
-  return <HeldBar held={held} />;
+  return <HeldRecordingBar held={held} />;
 }
 
-function HeldBar({ held }: { held: HeldRecording }) {
+/** The bar for one held recording (the page decides whether it shows). */
+export function HeldRecordingBar({ held }: { held: HeldRecording }) {
   const { recorder, href } = held;
   const state = useSyncExternalStore(recorder.subscribe, recorder.getSnapshot, recorder.getSnapshot);
   const live = state.phase === 'live';
