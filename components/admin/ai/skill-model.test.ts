@@ -138,7 +138,8 @@ test('the API calls are woz’s routes', () => {
   const calls: [string, RegExp][] = [
     ['list', /apiClient\.get<AdminAiSkillsListResponse>\('\/admin\/ai-skills'/],
     ['detail', /apiClient\.get<AdminAiSkillDetailResponse>\(`\/admin\/ai-skills\/\$\{id\}`\)/],
-    ['create', /apiClient\.post<AdminAiMutationResponse<AdminAiSkill>>\('\/admin\/ai-skills', data\)/],
+    // Create answers with the new skill and the agents it was attached to (b72064c1).
+    ['create', /apiClient\.post<AdminAiMutationResponse<AdminAiCreatedSkill>>\('\/admin\/ai-skills', data\)/],
     ['update', /apiClient\.put<AdminAiMutationResponse<AdminAiSkill>>\(`\/admin\/ai-skills\/\$\{id\}`, data\)/],
     ['delete', /apiClient\.delete<AdminAiMutationResponse<null>>\(`\/admin\/ai-skills\/\$\{id\}`\)/],
     ['versions', /`\/admin\/ai-skills\/\$\{id\}\/versions`/],

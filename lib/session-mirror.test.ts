@@ -76,17 +76,21 @@ test('every sign-in and sign-out writes the cookie before it moves on', () => {
     const block = auth.slice(start, auth.indexOf('\n  });', start));
     const set = block.indexOf('setAuth(');
     const mirror = block.indexOf('await mirrorSession(response.data.token);');
-    const push = block.indexOf('router.push(');
+    // Sign-in now lands with a full load (landAfterSignIn, 26d683dd) rather than router.push; either moves on.
+    const moves = [block.indexOf('landAfterSignIn('), block.indexOf('router.push(')].filter((at) => at > -1);
+    const push = moves.length > 0 ? Math.min(...moves) : -1;
     assert.ok(set > -1 && mirror > set && push > mirror, `${kind}: setAuth, then the mirror, then the push`);
   }
   // Logout: cleared before the push.
-  assert.match(auth, /clearAuth\(\);\s*queryClient\.clear\(\);[\s\S]*?await mirrorSession\(null\);\s*router\.push\('\/login'\);/);
+  // Sign-out lands on sign-in, or on sign-up for "Use a different email" (`next`).
+  assert.match(auth, /clearAuth\(\);\s*queryClient\.clear\(\);[\s\S]*?await mirrorSession\(null\);\s*router\.push\(next \|\| '\/login'\);/);
 
   const google = read('app', '(auth)', 'auth', 'google', 'callback', 'page.tsx');
+  // Google lands with a full load too (landAfterSignIn), after the mirror.
   assert.ok(
     google.indexOf('await mirrorSession(response.data.token);') > google.indexOf('setAuth(') &&
-      google.indexOf('router.push(needsOnboarding') > google.indexOf('await mirrorSession('),
-    'Google: setAuth, then the mirror, then the push',
+      google.indexOf('landAfterSignIn(needsOnboarding') > google.indexOf('await mirrorSession('),
+    'Google: setAuth, then the mirror, then the landing',
   );
 
   const signOut = read('v2', 'features', 'settings', 'sign-out', 'sign-out.ts');
