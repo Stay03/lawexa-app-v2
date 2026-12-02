@@ -56,29 +56,31 @@ export const STORY_CARD_NUMBERS: Record<string, readonly number[]> = {
   short: [1, 7, 8],
 };
 
-/** Card 8 is the share card in both stories. */
-function cardLabel(card: number): string {
+/** Card 8 is the share card in both Bar Finals stories; a general edition's cards are its slides, in order. */
+function cardLabel(card: number, general: boolean): string {
+  if (general) return `Reached slide ${card}`;
   return card === STORY_CARDS ? 'Reached the share card' : `Reached card ${card}`;
 }
 
 /**
  * have → opened → each card the story shows → finished → shared, each step
- * against the story's own `have` and the step before.
+ * against the story's own `have` and the step before. `general` for a general
+ * edition (Wrapped 2026), whose stories show the cards the server counted.
  */
-export function storyFunnelSteps(story: string, funnel: WrappedStoryFunnel): FunnelStep[] {
+export function storyFunnelSteps(story: string, funnel: WrappedStoryFunnel, general = false): FunnelStep[] {
   const raw: { key: string; label: string; count: number }[] = [
     { key: 'have', label: 'Have this story', count: funnel.have },
     { key: 'opened', label: 'Opened it', count: funnel.opened },
   ];
-  // The story's own cards, else whichever cards the server counted, in order.
+  // Bar Finals: the story's own cards. Otherwise whichever cards the server counted, in order.
   const cards =
-    STORY_CARD_NUMBERS[story] ??
+    (general ? undefined : STORY_CARD_NUMBERS[story]) ??
     Object.keys(funnel.reached)
       .map(Number)
       .filter((card) => Number.isInteger(card) && card > 0)
       .sort((a, b) => a - b);
   for (const card of cards) {
-    raw.push({ key: `card-${card}`, label: cardLabel(card), count: funnel.reached[String(card)] ?? 0 });
+    raw.push({ key: `card-${card}`, label: cardLabel(card, general), count: funnel.reached[String(card)] ?? 0 });
   }
   raw.push({ key: 'finished', label: 'Finished', count: funnel.finished });
   raw.push({ key: 'shared', label: 'Shared', count: funnel.shared });
@@ -105,7 +107,7 @@ const STORY_NOTES: Record<string, string> = {
 };
 
 /** One funnel per story, the full story first. An edition with no per-story counts shows none. */
-export function storyFunnels(summary: WrappedAdminSummary): StoryFunnel[] {
+export function storyFunnels(summary: WrappedAdminSummary, general = false): StoryFunnel[] {
   const stories = summary.reached_by_story ?? {};
   const order = (story: string) => (story === 'full' ? 0 : story === 'short' ? 1 : 2);
   return Object.entries(stories)
@@ -113,9 +115,10 @@ export function storyFunnels(summary: WrappedAdminSummary): StoryFunnel[] {
     .map(([story, funnel]) => ({
       story,
       title: `${storyLabel(story)} story`,
-      note: STORY_NOTES[story] ?? '',
+      // The notes describe Bar Finals' two stories; a general edition's slides vary.
+      note: general ? '' : (STORY_NOTES[story] ?? ''),
       have: funnel.have,
-      steps: storyFunnelSteps(story, funnel),
+      steps: storyFunnelSteps(story, funnel, general),
     }));
 }
 
@@ -195,6 +198,8 @@ export const STUDENT_STATUS_LABELS: Record<WrappedStudentStatus, string> = {
 export const STUDENTS_PER_PAGE = 25;
 
 export interface StudentView {
+  /** The edition's key (`?edition=`, Wrapped 2026 when absent). */
+  edition: string;
   status: WrappedStudentStatus | null;
   persona: string | null;
   campus: string | null;
@@ -207,6 +212,7 @@ export function readStudentView(params: Pick<URLSearchParams, 'get'>): StudentVi
   const status = params.get('status');
   const page = Number.parseInt(params.get('page') ?? '', 10);
   return {
+    edition: editionOf(params.get('edition')).key,
     status: STUDENT_STATUSES.find((value) => value === status) ?? null,
     persona: params.get('persona') || null,
     campus: params.get('campus') || null,
@@ -244,11 +250,15 @@ export function isFiltered(view: StudentView): boolean {
 }
 
 /** How far a student got, in words. */
-export function progressText(student: Pick<WrappedAdminStudent, 'first_opened_at' | 'last_card' | 'finished_at'>): string {
+export function progressText(
+  student: Pick<WrappedAdminStudent, 'first_opened_at' | 'last_card' | 'finished_at'>,
+  general = false,
+): string {
   if (!student.first_opened_at) return 'Not opened';
   if (student.finished_at) return 'Finished';
   if (!student.last_card) return 'Opened';
-  return `Card ${student.last_card} of ${STORY_CARDS}`;
+  // A general edition's story length varies with the student, so only the slide is named.
+  return general ? `Slide ${student.last_card}` : `Card ${student.last_card} of ${STORY_CARDS}`;
 }
 
 const LAGOS_TIME = new Intl.DateTimeFormat('en-GB', {
@@ -274,7 +284,60 @@ export function trackingLine(trackingSince: string | null): string {
   return since ? `Opens counted since ${since}. Opens before then were not recorded.` : 'No opens recorded yet.';
 }
 
+// ── Editions ───────────────────────────────────────────────────────────────
+
+/**
+ * The editions the page can show (Arthur, 2 December 2026, thread f833c285),
+ * Wrapped 2026 first and by default. Both server reads take `?edition=`
+ * (WrappedAnalyticsRequest checks it against config('wrapped.editions')).
+ *
+ * A general edition (Wrapped 2026, `builder: general` on the server) splits
+ * its students by character and by track instead of persona and campus; its
+ * cards are its slides in order. The student list's persona and campus
+ * filters read Bar Finals' fields on the server, so only Bar Finals offers
+ * them, and only Bar Finals' split rows filter the list.
+ */
+export interface WrappedEdition {
+  key: string;
+  label: string;
+  general: boolean;
+}
+
+export const WRAPPED_EDITIONS: readonly WrappedEdition[] = [
+  { key: 'wrapped-2026', label: 'Wrapped 2026', general: true },
+  { key: 'bar-finals-2026', label: 'Bar Finals 2026', general: false },
+];
+
+export const DEFAULT_EDITION = WRAPPED_EDITIONS[0];
+
+/** The edition a URL asks for; anything else is the default. */
+export function editionOf(key: string | null | undefined): WrappedEdition {
+  return WRAPPED_EDITIONS.find((edition) => edition.key === key) ?? DEFAULT_EDITION;
+}
+
+/** Choosing another edition: its own list from the start, so every filter and the page go. The default leaves no key. */
+export function editionUpdate(edition: string): Record<string, string | null> {
+  return { ...CLEAR_FILTERS, edition: edition === DEFAULT_EDITION.key ? null : edition };
+}
+
+/** The two split tables' titles and the label for "none" in each, by edition. */
+export function splitNames(edition: WrappedEdition): { first: string; second: string; firstHeading: string; secondHeading: string } {
+  return edition.general
+    ? { first: 'By character', second: 'By track', firstHeading: 'Character', secondHeading: 'Track' }
+    : { first: 'By personality', second: 'By campus', firstHeading: 'Personality', secondHeading: 'Campus' };
+}
+
+/** A general edition's character key is its name; "none" and "unknown" read as words. */
+export function characterLabel(key: string): string {
+  return key === 'none' ? 'No character' : key;
+}
+
+export function trackLabel(key: string | null): string {
+  if (!key || key === NO_CAMPUS) return 'No track';
+  return key;
+}
+
 /** "Bar Finals 2026" from "bar-finals-2026"; any other key as sent. */
 export function editionLabel(edition: string): string {
-  return edition === 'bar-finals-2026' ? 'Bar Finals 2026' : edition;
+  return WRAPPED_EDITIONS.find((known) => known.key === edition)?.label ?? edition;
 }

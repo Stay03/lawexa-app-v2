@@ -88,6 +88,8 @@ export interface WrappedAdminStudentPage {
 
 /** `GET /admin/wrapped/students` filters. Empty values are left out of the request. */
 export interface WrappedAdminStudentQuery {
+  /** The edition's key, always sent (the server's own default is Bar Finals 2026). */
+  edition: string;
   status: WrappedStudentStatus | null;
   persona: string | null;
   campus: string | null;

@@ -14,6 +14,11 @@ interface WrappedStudentsTableProps {
   isLoading: boolean;
   /** What an empty table says; the page words it ("none yet" and "none match" differ). */
   empty: ReactNode;
+  /**
+   * A general edition (Wrapped 2026): the server's rows carry no persona,
+   * campus or story for it, so those columns go and progress names the slide.
+   */
+  general?: boolean;
 }
 
 function When({ iso }: { iso: string | null }) {
@@ -26,7 +31,7 @@ function When({ iso }: { iso: string | null }) {
  * then those who never opened. A name opens the student's admin page when the
  * row carries the student's uuid.
  */
-export function WrappedStudentsTable({ students, isLoading, empty }: WrappedStudentsTableProps) {
+export function WrappedStudentsTable({ students, isLoading, empty, general = false }: WrappedStudentsTableProps) {
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -47,8 +52,8 @@ export function WrappedStudentsTable({ students, isLoading, empty }: WrappedStud
         <TableHeader>
           <TableRow>
             <TableHead>Student</TableHead>
-            <TableHead>Personality</TableHead>
-            <TableHead>Campus</TableHead>
+            {!general && <TableHead>Personality</TableHead>}
+            {!general && <TableHead>Campus</TableHead>}
             <TableHead>Progress</TableHead>
             <TableHead>First opened</TableHead>
             <TableHead>Last seen</TableHead>
@@ -58,7 +63,7 @@ export function WrappedStudentsTable({ students, isLoading, empty }: WrappedStud
         </TableHeader>
         <TableBody>
           {students.map((student) => {
-            const progress = progressText(student);
+            const progress = progressText(student, general);
             return (
               <TableRow key={student.user_id}>
                 <TableCell>
@@ -74,11 +79,15 @@ export function WrappedStudentsTable({ students, isLoading, empty }: WrappedStud
                   )}
                   <div className="text-xs text-muted-foreground">{student.email}</div>
                 </TableCell>
-                <TableCell>
-                  <div>{personaLabel(student.persona)}</div>
-                  <div className="text-xs text-muted-foreground">{storyLabel(student.story)} story</div>
-                </TableCell>
-                <TableCell>{campusLabel(student.campus)}</TableCell>
+                {!general && (
+                  <>
+                    <TableCell>
+                      <div>{personaLabel(student.persona)}</div>
+                      <div className="text-xs text-muted-foreground">{storyLabel(student.story)} story</div>
+                    </TableCell>
+                    <TableCell>{campusLabel(student.campus)}</TableCell>
+                  </>
+                )}
                 <TableCell>
                   <Badge variant={progress === 'Not opened' ? 'outline' : progress === 'Finished' ? 'default' : 'secondary'}>
                     {progress}

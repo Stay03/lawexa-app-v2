@@ -15,8 +15,11 @@ import { WrappedSplitTable } from '@/components/admin/wrapped/WrappedSplitTable'
 import { WrappedStudentsTable } from '@/components/admin/wrapped/WrappedStudentsTable';
 import {
   campusLabel,
+  characterLabel,
   CLEAR_FILTERS,
   editionLabel,
+  editionOf,
+  editionUpdate,
   filterUpdate,
   isFiltered,
   isFilterableCampus,
@@ -26,12 +29,15 @@ import {
   personaLabel,
   readStudentView,
   SEARCH_RESETS,
+  splitNames,
   splitRows,
   STUDENT_STATUS_LABELS,
   STUDENT_STATUSES,
   storyFunnels,
   STUDENTS_PER_PAGE,
+  trackLabel,
   trackingLine,
+  WRAPPED_EDITIONS,
   type SplitRow,
 } from '@/components/admin/wrapped/wrapped-admin';
 import { useWrappedStudents, useWrappedSummary } from '@/lib/hooks/useAdminWrapped';
@@ -126,6 +132,9 @@ function FilterSelect({
 
 const optionsOf = (rows: SplitRow[]) => rows.map((row) => ({ value: row.key, label: row.label }));
 
+/** A general edition's split rows list no students (the server filters by Bar Finals' fields only). */
+const noRowFilters = () => false;
+
 function WrappedPageContent() {
   const searchParams = useSearchParams();
   const view = useMemo(() => readStudentView(searchParams), [searchParams]);
@@ -135,26 +144,34 @@ function WrappedPageContent() {
   );
   const listRef = useRef<HTMLDivElement>(null);
 
-  const summary = useWrappedSummary();
+  const edition = editionOf(view.edition);
+  const names = splitNames(edition);
+  const summary = useWrappedSummary(edition.key);
   const studentQuery = useMemo(
     () => ({ ...view, per_page: STUDENTS_PER_PAGE }),
     [view]
   );
   const students = useWrappedStudents(studentQuery);
 
-  const funnels = useMemo(() => (summary.data ? storyFunnels(summary.data) : []), [summary.data]);
+  const funnels = useMemo(
+    () => (summary.data ? storyFunnels(summary.data, edition.general) : []),
+    [summary.data, edition.general]
+  );
+  // A general edition counts characters and tracks in these two splits (WrappedAnalytics).
   const personaRows = useMemo(
-    () => (summary.data ? splitRows(summary.data.by_persona, personaLabel) : []),
-    [summary.data]
+    () => (summary.data ? splitRows(summary.data.by_persona, edition.general ? characterLabel : personaLabel) : []),
+    [summary.data, edition.general]
   );
   const campusRows = useMemo(
-    () => (summary.data ? splitRows(summary.data.by_campus, campusLabel) : []),
-    [summary.data]
+    () => (summary.data ? splitRows(summary.data.by_campus, edition.general ? trackLabel : campusLabel) : []),
+    [summary.data, edition.general]
   );
   const campusOptions = useMemo(
     () => optionsOf(campusRows.filter((row) => isFilterableCampus(row.key))),
     [campusRows]
   );
+  // The server's persona and campus filters read Bar Finals' fields, so only Bar Finals filters by them.
+  const splitsFilter = !edition.general;
 
   const setFilter = useCallback((patch: Parameters<typeof filterUpdate>[0]) => {
     replaceUrlParams(filterUpdate(patch));
@@ -176,6 +193,14 @@ function WrappedPageContent() {
     replaceUrlParams(CLEAR_FILTERS);
   }, [clearSearch]);
 
+  const chooseEdition = useCallback(
+    (next: string) => {
+      clearSearch();
+      replaceUrlParams(editionUpdate(next));
+    },
+    [clearSearch]
+  );
+
   const summaryFailed = summary.isError && summary.data === undefined;
   const listFailed = students.isError && students.data === undefined;
   const page = students.data;
@@ -183,13 +208,28 @@ function WrappedPageContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Lawexa Wrapped</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {summary.data
-            ? `${editionLabel(summary.data.edition)}. ${trackingLine(summary.data.tracking_since)}`
-            : 'Who opened their Wrapped, how far they went, and who shared it.'}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Lawexa Wrapped</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {summary.data
+              ? `${editionLabel(summary.data.edition)}. ${trackingLine(summary.data.tracking_since)}`
+              : 'Who opened their Wrapped, how far they went, and who shared it.'}
+          </p>
+        </div>
+        {/* Which edition's numbers (Arthur, 2 December 2026, thread f833c285). */}
+        <Select value={edition.key} onValueChange={chooseEdition}>
+          <SelectTrigger className="w-full sm:w-[190px]" title="Edition">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {WRAPPED_EDITIONS.map((option) => (
+              <SelectItem key={option.key} value={option.key}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {summaryFailed ? (
@@ -218,8 +258,9 @@ function WrappedPageContent() {
             <CardHeader>
               <CardTitle>Funnel</CardTitle>
               <CardDescription>
-                One funnel per story, since the short story skips cards 2 to 6. Each bar is the share of that
-                story&apos;s students.
+                {edition.general
+                  ? 'One funnel per story, since the short story shows fewer slides. Each bar is the share of that story’s students.'
+                  : 'One funnel per story, since the short story skips cards 2 to 6. Each bar is the share of that story’s students.'}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -249,30 +290,31 @@ function WrappedPageContent() {
           <div className="grid gap-6 xl:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>By personality</CardTitle>
-                <CardDescription>Choose one to list its students below.</CardDescription>
+                <CardTitle>{names.first}</CardTitle>
+                {splitsFilter && <CardDescription>Choose one to list its students below.</CardDescription>}
               </CardHeader>
               <CardContent>
                 <WrappedSplitTable
-                  heading="Personality"
+                  heading={names.firstHeading}
                   rows={personaRows}
-                  selected={view.persona}
+                  selected={splitsFilter ? view.persona : null}
                   onSelect={(persona) => selectFromSplit({ persona })}
+                  canSelect={splitsFilter ? undefined : noRowFilters}
                 />
               </CardContent>
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>By campus</CardTitle>
-                <CardDescription>Choose one to list its students below.</CardDescription>
+                <CardTitle>{names.second}</CardTitle>
+                {splitsFilter && <CardDescription>Choose one to list its students below.</CardDescription>}
               </CardHeader>
               <CardContent>
                 <WrappedSplitTable
-                  heading="Campus"
+                  heading={names.secondHeading}
                   rows={campusRows}
-                  selected={view.campus}
+                  selected={splitsFilter ? view.campus : null}
                   onSelect={(campus) => selectFromSplit({ campus })}
-                  canSelect={isFilterableCampus}
+                  canSelect={splitsFilter ? isFilterableCampus : noRowFilters}
                 />
               </CardContent>
             </Card>
@@ -311,22 +353,26 @@ function WrappedPageContent() {
                 title="Filter by progress"
                 disabled={listFailed}
               />
-              <FilterSelect
-                value={view.persona}
-                onChange={(persona) => setFilter({ persona })}
-                options={optionsOf(personaRows)}
-                anyLabel="Any personality"
-                title="Filter by personality"
-                disabled={listFailed || personaRows.length === 0}
-              />
-              <FilterSelect
-                value={view.campus}
-                onChange={(campus) => setFilter({ campus })}
-                options={campusOptions}
-                anyLabel="Any campus"
-                title="Filter by campus"
-                disabled={listFailed || campusOptions.length === 0}
-              />
+              {splitsFilter && (
+                <>
+                  <FilterSelect
+                    value={view.persona}
+                    onChange={(persona) => setFilter({ persona })}
+                    options={optionsOf(personaRows)}
+                    anyLabel="Any personality"
+                    title="Filter by personality"
+                    disabled={listFailed || personaRows.length === 0}
+                  />
+                  <FilterSelect
+                    value={view.campus}
+                    onChange={(campus) => setFilter({ campus })}
+                    options={campusOptions}
+                    anyLabel="Any campus"
+                    title="Filter by campus"
+                    disabled={listFailed || campusOptions.length === 0}
+                  />
+                </>
+              )}
               {filtered && (
                 <Button variant="ghost" size="sm" className="gap-1.5" onClick={handleClear}>
                   <X aria-hidden className="size-4" />
@@ -350,6 +396,7 @@ function WrappedPageContent() {
             ) : (
               <WrappedStudentsTable
                 students={page?.students ?? []}
+                general={edition.general}
                 isLoading={students.isPending}
                 empty={
                   filtered ? (

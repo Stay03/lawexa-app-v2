@@ -1,10 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { studentParams } from '@/lib/api/admin-wrapped';
 import type { WrappedAdminSummary } from '@/types/wrapped-admin';
 import {
   campusLabel,
+  characterLabel,
+  editionOf,
+  editionUpdate,
+  splitNames,
+  trackLabel,
+  WRAPPED_EDITIONS,
   CLEAR_FILTERS,
   editionLabel,
   filterUpdate,
@@ -147,8 +155,10 @@ test('a split lists the biggest group first, with "No campus" last whatever its 
 
 test('the list view reads from the URL and falls back to "all" for anything it cannot read', () => {
   const view = (query: string) => readStudentView(new URLSearchParams(query));
-  assert.deepEqual(view(''), { status: null, persona: null, campus: null, search: '', page: 1 });
-  assert.deepEqual(view('status=finished&persona=drafting_don&campus=lagos&search=Ada&page=3'), {
+  // edition added 2 Dec 2026 (thread f833c285): Wrapped 2026 when the URL names none.
+  assert.deepEqual(view(''), { edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '', page: 1 });
+  assert.deepEqual(view('edition=bar-finals-2026&status=finished&persona=drafting_don&campus=lagos&search=Ada&page=3'), {
+    edition: 'bar-finals-2026',
     status: 'finished',
     persona: 'drafting_don',
     campus: 'lagos',
@@ -166,18 +176,18 @@ test('a filter change resets the page; page 1 leaves no page in the URL; Clear e
   assert.deepEqual(pageUpdate(1), { page: null });
   assert.deepEqual(pageUpdate(4), { page: '4' });
   assert.deepEqual(Object.keys(CLEAR_FILTERS).sort(), ['campus', 'page', 'persona', 'search', 'status']);
-  assert.equal(isFiltered({ status: null, persona: null, campus: null, search: '  ', page: 2 }), false);
-  assert.equal(isFiltered({ status: 'shared', persona: null, campus: null, search: '', page: 1 }), true);
+  assert.equal(isFiltered({ edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '  ', page: 2 }), false);
+  assert.equal(isFiltered({ edition: 'wrapped-2026', status: 'shared', persona: null, campus: null, search: '', page: 1 }), true);
 });
 
 test('the request names only the filters chosen, with the search trimmed', () => {
   assert.deepEqual(
-    studentParams({ status: null, persona: null, campus: null, search: '  ', page: 1, per_page: 25 }),
-    { page: 1, per_page: 25 }
+    studentParams({ edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '  ', page: 1, per_page: 25 }),
+    { edition: 'wrapped-2026', page: 1, per_page: 25 }
   );
   assert.deepEqual(
-    studentParams({ status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: ' Ada ', page: 2, per_page: 25 }),
-    { page: 2, per_page: 25, status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: 'Ada' }
+    studentParams({ edition: 'bar-finals-2026', status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: ' Ada ', page: 2, per_page: 25 }),
+    { edition: 'bar-finals-2026', page: 2, per_page: 25, status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: 'Ada' }
   );
 });
 
@@ -202,4 +212,49 @@ test('times read in Lagos time, and the header says from when opens are counted'
   assert.equal(trackingLine(null), 'No opens recorded yet.');
   assert.equal(editionLabel('bar-finals-2026'), 'Bar Finals 2026');
   assert.equal(editionLabel('call-to-bar-2026'), 'call-to-bar-2026');
+});
+
+/* The edition picker (Arthur, 2 Dec 2026, thread f833c285). TEST DATA. */
+
+test('the editions: Wrapped 2026 first and by default, Bar Finals 2026 second; an unknown key falls back', () => {
+  assert.deepEqual(WRAPPED_EDITIONS.map((edition) => edition.key), ['wrapped-2026', 'bar-finals-2026']);
+  assert.equal(editionOf(null).key, 'wrapped-2026');
+  assert.equal(editionOf('wrapped-2019').key, 'wrapped-2026');
+  assert.equal(editionOf('bar-finals-2026').general, false);
+  assert.equal(editionOf('wrapped-2026').general, true);
+  assert.equal(editionLabel('wrapped-2026'), 'Wrapped 2026');
+  assert.equal(editionLabel('bar-finals-2026'), 'Bar Finals 2026');
+});
+
+test('choosing an edition clears every filter and the page; the default leaves no key in the URL', () => {
+  assert.deepEqual(editionUpdate('bar-finals-2026'), { status: null, persona: null, campus: null, search: null, page: null, edition: 'bar-finals-2026' });
+  assert.equal(editionUpdate('wrapped-2026').edition, null);
+});
+
+test('Wrapped 2026 splits by character and track, counts slides, and names the slide a student reached', () => {
+  assert.deepEqual(splitNames(editionOf('wrapped-2026')), { first: 'By character', second: 'By track', firstHeading: 'Character', secondHeading: 'Track' });
+  assert.equal(splitNames(editionOf('bar-finals-2026')).first, 'By personality');
+  assert.equal(characterLabel('The Closer'), 'The Closer');
+  assert.equal(characterLabel('none'), 'No character');
+  assert.equal(trackLabel('unknown'), 'No track');
+  // A general story's cards are the server's, slides 1 to 15, not Bar Finals' 1, 7 and 8.
+  const steps = storyFunnelSteps('short', { have: 10, opened: 6, reached: { '1': 6, '2': 4, '15': 2 }, finished: 2, shared: 1 }, true);
+  assert.deepEqual(steps.map((step) => step.label), ['Have this story', 'Opened it', 'Reached slide 1', 'Reached slide 2', 'Reached slide 15', 'Finished', 'Shared']);
+  const summary = { ...SUMMARY, edition: 'wrapped-2026' };
+  assert.ok(storyFunnels(summary, true).every((funnel) => funnel.note === ''), 'no Bar Finals notes');
+  assert.equal(progressText({ first_opened_at: '2026-12-01T10:00:00Z', last_card: 9, finished_at: null }, true), 'Slide 9');
+  assert.equal(progressText({ first_opened_at: '2026-12-01T10:00:00Z', last_card: 5, finished_at: null }), 'Card 5 of 8');
+});
+
+test('the page sends the edition on both reads and offers the persona and campus filters for Bar Finals only', () => {
+  const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
+  const api = read('lib', 'api', 'admin-wrapped.ts');
+  assert.match(api, /'\/admin\/wrapped\/summary', \{ params: \{ edition \} \}/);
+  assert.match(api, /\{ edition: query\.edition, page: query\.page, per_page: query\.per_page \}/);
+  assert.match(read('lib', 'hooks', 'useAdminWrapped.ts'), /summary: \(edition: string\) => \[\.\.\.adminWrappedKeys\.all, 'summary', edition\] as const,/);
+  const page = read('app', '(admin)', 'admin', 'wrapped', 'page.tsx');
+  assert.match(page, /const summary = useWrappedSummary\(edition\.key\);/);
+  assert.match(page, /const splitsFilter = !edition\.general;/);
+  assert.match(page, /\{splitsFilter && \(\s*<>\s*<FilterSelect\s*value=\{view\.persona\}/);
+  assert.match(page, /<Select value=\{edition\.key\} onValueChange=\{chooseEdition\}>/);
 });
