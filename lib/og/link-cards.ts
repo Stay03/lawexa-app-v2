@@ -128,12 +128,23 @@ export function quizResultsCard(results: { quizTitle: string; winner: string | n
   };
 }
 
+/** Markdown as plain words: links keep their text; marks, headings and quotes go. */
+export function plainWords(markdown: string): string {
+  return markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[#*_>`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function radarCard(scan: { title: string | null; radar: string | null; report: string | null }): LinkCard {
+  const report = scan.report ? plainWords(scan.report) : '';
   return {
     kind: 'Radar report',
     where: scan.radar ? clip(scan.radar, 60) : null,
     title: clip(scan.title || 'Radar report', 100),
-    ...(scan.report ? { detail: { line: clip(scan.report, 110) } } : {}),
+    ...(report ? { detail: { line: clip(report, 110) } } : {}),
   };
 }
 
@@ -142,8 +153,13 @@ export function radarCard(scan: { title: string | null; radar: string | null; re
  * kept easy to change while Stay decides): the check runs in the browser, so
  * the server has nothing to say about whose it is.
  */
-export function certificateCard(number: string): LinkCard {
-  return { kind: 'Certificate', where: 'Verified by Lawexa', title: `Check certificate ${number}`, detail: { line: 'Open the link to see whose it is and that it is genuine.' } };
+export function certificateCard(number: string | null): LinkCard {
+  return {
+    kind: 'Certificate',
+    where: 'Verified by Lawexa',
+    title: number ? `Check certificate ${number}` : 'Check a Lawexa certificate',
+    detail: { line: 'Open the link to see whose it is and that it is genuine.' },
+  };
 }
 
 export function liveQuizCard(): LinkCard {

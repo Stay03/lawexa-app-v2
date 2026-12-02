@@ -8,9 +8,11 @@ import {
   certificateCard,
   clip,
   inviteCard,
+  plainWords,
   privateCard,
   quizCard,
   quizResultsCard,
+  radarCard,
   siteCard,
   statuteCard,
 } from './link-cards';
@@ -83,4 +85,14 @@ test('a long title is cut at a word, with an ellipsis', () => {
   assert.ok(cut.length <= 40, cut);
   assert.ok(cut.endsWith('…'), cut);
   assert.ok(!cut.includes('  '));
+});
+
+test('a radar report card reads plain words, not markdown', () => {
+  const card = radarCard({ title: 'Weekly', radar: 'Supreme Court', report: '## Summary\n\n**Three** judgments [overrule](https://x.test) earlier `law`.' });
+  assert.deepEqual(card.detail, { line: 'Summary Three judgments overrule earlier law.' });
+  assert.equal(plainWords('> quoted *text*'), 'quoted text');
+});
+
+test('a certificate link with no number-shaped value gets the plain card', () => {
+  assert.equal(certificateCard(null).title, 'Check a Lawexa certificate');
 });

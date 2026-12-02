@@ -787,3 +787,81 @@ function readQuizPreview(body: unknown): QuizPreviewMetadata | null {
     visibility,
   };
 }
+
+/** A Space invite link's public fields, as its card and tags read them. */
+export interface InviteMetadata {
+  spaceName: string;
+  channelName: string | null;
+  inviterName: string | null;
+  description: string | null;
+  spaceType: string | null;
+  memberCount: number | null;
+}
+
+/** The invite route's answer as {@link InviteMetadata}, or `null` when it names no Space. Pure. */
+export function readInviteForMetadata(body: unknown): InviteMetadata | null {
+  const invite = (body as { data?: Record<string, unknown> } | null)?.data;
+  if (!invite || typeof invite.space_name !== 'string' || !invite.space_name) return null;
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  const channelName = text(invite.channel_name);
+  return {
+    spaceName: invite.space_name,
+    channelName,
+    inviterName: text(invite.inviter_name),
+    description: channelName ? text(invite.channel_description) : text(invite.space_description),
+    spaceType: text(invite.space_type),
+    memberCount: typeof invite.member_count === 'number' ? invite.member_count : null,
+  };
+}
+
+/**
+ * A Space invite link's public read (`GET /api/invite-links/{code}`,
+ * deliberately unauthenticated), shared by `/join/{code}`'s tags and its
+ * share card. Sixty seconds of `revalidate`, as the page had.
+ */
+export async function fetchInviteForMetadata(code: string): Promise<InviteMetadata | null> {
+  try {
+    const response = await fetch(`${getApiUrl().replace(/\/$/, '')}/api/invite-links/${encodeURIComponent(code)}`, {
+      headers: { Accept: 'application/json' },
+      next: { revalidate: 60 },
+    });
+    if (!response.ok) return null;
+    return readInviteForMetadata(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+/** Who challenged and what they scored, for a challenge link's card. */
+export interface QuizChallengeMetadata {
+  name: string;
+  points: number;
+  maxPoints: number;
+}
+
+/** The challenge route's answer, or `null` unless it names a finished attempt. Pure. */
+export function readQuizChallenge(body: unknown): QuizChallengeMetadata | null {
+  const data = (body as { success?: unknown; data?: Record<string, unknown> } | null);
+  if (data?.success !== true || !data.data) return null;
+  const { challenger, points, max_points: maxPoints } = data.data as { challenger?: { name?: unknown }; points?: unknown; max_points?: unknown };
+  if (typeof challenger?.name !== 'string' || typeof points !== 'number' || typeof maxPoints !== 'number' || maxPoints <= 0) return null;
+  return { name: challenger.name, points, maxPoints };
+}
+
+/**
+ * A quiz challenge link's public read (`GET /api/channel-quizzes/{quiz}/challenge/{attempt}`,
+ * no sign-in; Backend 7a007a8c), so `?from=` puts the score to beat on the
+ * card. `null` for an attempt that is not a finished one at this quiz.
+ */
+export async function fetchQuizChallengeForMetadata(quizUuid: string, attemptUuid: string): Promise<QuizChallengeMetadata | null> {
+  try {
+    const response = await fetch(
+      `${getApiUrl().replace(/\/$/, '')}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/challenge/${encodeURIComponent(attemptUuid)}`,
+      { headers: { Accept: 'application/json' }, next: { revalidate: 300 } },
+    );
+    if (!response.ok) return null;
+    return readQuizChallenge(await response.json());
+  } catch {
+    return null;
+  }
+}
