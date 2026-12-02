@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { barLine, barShows, heldRecording } from './held-recording';
+import { clock } from './recording-model';
+import type { RecorderController, RecorderPhase } from './recorder-controller';
+
+/* Arthur's option B (2 Dec 2026, thread 1819cd6d): a recording carries on
+ * across pages, with a bar on every other page; one recording at a time. */
+
+/** A recorder with just what the store uses: its phase, subscribe, stop and dispose. */
+function fakeRecorder(phase: RecorderPhase = 'live') {
+  const listeners = new Set<() => void>();
+  const calls = { stop: 0, dispose: 0, abandon: 0 };
+  const fake = {
+    snapshot: { phase },
+    calls,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => fake.snapshot,
+    stop: async () => {
+      calls.stop += 1;
+    },
+    dispose: () => {
+      calls.dispose += 1;
+    },
+    abandonNow: () => {
+      calls.abandon += 1;
+      fake.move('idle');
+    },
+    move(next: RecorderPhase) {
+      fake.snapshot = { phase: next };
+      for (const listener of listeners) listener();
+    },
+  };
+  return fake as unknown as RecorderController & Pick<typeof fake, 'calls' | 'move'>;
+}
+
+test('a recording under way is held; leaving its chat keeps it, and its chat claims it back', () => {
+  const recorder = fakeRecorder();
+  heldRecording.attach(recorder);
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder });
+  // The chat's box unmounts (another page): held, so the box must not dispose it.
+  assert.equal(heldRecording.detach(recorder), true);
+  assert.equal(recorder.calls.dispose, 0);
+  assert.equal(heldRecording.get()?.href, '/c/one');
+  // Back on the chat: the same recorder; another chat gets none.
+  assert.equal(heldRecording.claim('c:one'), recorder);
+  assert.equal(heldRecording.claim('c:two'), null);
+  // Stopped from the bar with no box showing it: let go and disposed (its polling ends).
+  recorder.move('finalising');
+  assert.equal(heldRecording.get(), null);
+  assert.equal(recorder.calls.dispose, 1);
+});
+
+test('a held recording its box still shows is let go, not disposed, when it ends', () => {
+  const recorder = fakeRecorder();
+  heldRecording.attach(recorder);
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder });
+  recorder.move('finalising');
+  assert.equal(heldRecording.get(), null);
+  assert.equal(recorder.calls.dispose, 0);
+  // The box goes now: not held, so the box disposes it as before.
+  assert.equal(heldRecording.detach(recorder), false);
+});
+
+test('one recording at a time: a second is refused while the first is held', () => {
+  const first = fakeRecorder();
+  const second = fakeRecorder();
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder: first });
+  heldRecording.hold({ key: 'c:two', href: '/c/two', recorder: second });
+  assert.equal(heldRecording.get()?.recorder, first);
+  assert.equal(heldRecording.busyFor(second), true);
+  assert.equal(heldRecording.busyFor(first), false);
+  first.move('idle');
+  assert.equal(heldRecording.busyFor(second), false);
+});
+
+test('signing out finishes the held recording as Stop does', async () => {
+  const recorder = fakeRecorder();
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder });
+  await heldRecording.finish(50);
+  assert.equal(recorder.calls.stop, 1);
+  recorder.move('finalising');
+  await heldRecording.finish(50);
+  assert.equal(recorder.calls.stop, 1, 'nothing held, nothing finished');
+});
+
+test('the bar shows whenever no box shows the recording, and says what it is doing', () => {
+  const recorder = fakeRecorder();
+  heldRecording.hold({ key: 's:space:task', href: '/spaces/space', recorder });
+  heldRecording.attach(recorder);
+  assert.equal(barShows(heldRecording.view()), false, 'its box shows it');
+  // A Space task's box closes on the same page: the bar takes over (Techlead's review).
+  heldRecording.detach(recorder);
+  assert.equal(barShows(heldRecording.view()), true);
+  recorder.move('finalising');
+  assert.equal(barShows(heldRecording.view()), false, 'nothing held');
+  assert.equal(barLine('live', false, 192, clock), 'Recording 3:12');
+  assert.equal(barLine('live', true, 192, clock), 'Paused 3:12');
+  assert.equal(barLine('stopping', false, 192, clock), 'Saving the recording');
+  assert.equal(barLine('starting', false, 0, clock), 'Starting the recording');
+});
+
+test('the microphone in another chat says a recording is already running', async () => {
+  const { RecorderController } = await import('./recorder-controller');
+  const { startProblemLine } = await import('./recording-model');
+  const elsewhere = fakeRecorder();
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder: elsewhere });
+  const here = new RecorderController({ conversation_uuid: 'two' });
+  here.ask();
+  assert.equal(here.getSnapshot().phase, 'problem');
+  assert.equal(here.getSnapshot().problem?.kind, 'recording_elsewhere');
+  assert.equal(startProblemLine('recording_elsewhere'), 'A recording is already running. Stop it from the bar at the top first.');
+  elsewhere.move('finalising');
+  here.ask();
+  assert.equal(here.getSnapshot().phase, 'consent');
+});
+
+test('signing out past its time lets the recording go at once (no leave-page prompt, no more uploads)', async () => {
+  const recorder = fakeRecorder();
+  (recorder as unknown as { stop: () => Promise<void> }).stop = () => new Promise<void>(() => {});
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder });
+  await heldRecording.finish(20);
+  assert.equal(recorder.calls.abandon, 1);
+  assert.equal(heldRecording.get(), null);
+});

@@ -31,7 +31,7 @@ export function pickAudioMime(isTypeSupported: (mime: string) => boolean): strin
 }
 
 /** Why the recorder could not start, in the person's words. */
-export type StartProblem = 'no_mic' | 'mic_denied' | 'mic_busy' | 'insecure' | 'unsupported' | 'no_access' | 'server';
+export type StartProblem = 'no_mic' | 'mic_denied' | 'mic_busy' | 'insecure' | 'unsupported' | 'no_access' | 'server' | 'recording_elsewhere';
 
 export function startProblemLine(problem: StartProblem, serverMessage?: string | null): string {
   switch (problem) {
@@ -49,6 +49,8 @@ export function startProblemLine(problem: StartProblem, serverMessage?: string |
       return 'Recording isn’t available on your account.';
     case 'server':
       return serverMessage || 'The recording didn’t start. Try again.';
+    case 'recording_elsewhere':
+      return 'A recording is already running. Stop it from the bar at the top first.';
   }
 }
 

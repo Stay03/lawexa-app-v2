@@ -2,6 +2,7 @@ import { recordingsApi } from '@/lib/api/recordings';
 import { extractApiError } from '@/lib/utils/api-error';
 import type { RecordingLiveConfig, RecordingStage, RecordingTargetInput } from '@/types/recording';
 import { ElevenLabsLiveSession } from './elevenlabs-live';
+import { heldRecording } from './held-recording';
 import { onRecordingUpdated } from './recording-events';
 import { PieceQueue } from './piece-queue';
 import {
@@ -82,6 +83,28 @@ function isRecordingStopped(error: unknown): boolean {
   return status === 409 && (errors as { reason?: unknown } | null)?.reason === 'recording_stopped';
 }
 
+/** How long Stop waits for the last pieces (Techlead's review: Stop must never spin for ever). */
+const STOP_LIMIT_MS = 60_000;
+/** The least time the Stop call itself gets, even when the pieces used the rest. */
+const STOP_CALL_MIN_MS = 15_000;
+
+/**
+ * An upload the server refused for good: any 4xx but a timeout (408) or a
+ * rate limit (429), which a later try can pass. A 5xx or no answer is retried.
+ */
+export function isFinalUploadError(error: unknown): boolean {
+  const { status } = extractApiError(error);
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/** The promise's value (`true` for a void one), or null once `ms` has passed. */
+export function within<T>(promise: Promise<T>, ms: number): Promise<Exclude<T, undefined> | true | null> {
+  return Promise.race([
+    promise.then((value) => (value === undefined ? true : (value as Exclude<T, undefined>))),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, ms))),
+  ]);
+}
+
 const POLL_MS = 4_000;
 /**
  * How often an open recording tells the server it is still there, paused or
@@ -116,6 +139,16 @@ export class RecorderController {
   private pausedTotal = 0;
   private pausedAt = 0;
   private lastReconnect = 0;
+  /**
+   * The screen went away (another page, another chat). Set by dispose, cleared
+   * by ask: a recording started after it is a new one. A recording that was
+   * live then is finished as Stop finishes it, with no card left to update.
+   */
+  private disposed = false;
+  /** The server answered 409 recording_stopped: it closed this recording itself. */
+  private serverClosed = false;
+  /** How long Stop waits for the pieces to go up before finishing with what the server holds. */
+  stopLimitMs = STOP_LIMIT_MS;
 
   constructor(target: RecordingTargetInput) {
     this.target = target;
@@ -137,7 +170,14 @@ export class RecorderController {
   // ── What the person does ───────────────────────────────────────────────
   /** The microphone was tapped: the consent screen. */
   ask = () => {
-    if (this.state.phase === 'idle' || this.state.phase === 'problem') this.set({ ...IDLE, phase: 'consent' });
+    this.disposed = false;
+    if (this.state.phase !== 'idle' && this.state.phase !== 'problem') return;
+    // One recording at a time: another page's recording is still going (option B).
+    if (heldRecording.busyFor(this)) {
+      this.set({ ...IDLE, phase: 'problem', problem: { kind: 'recording_elsewhere', message: null } });
+      return;
+    }
+    this.set({ ...IDLE, phase: 'consent' });
   };
 
   cancel = () => {
@@ -147,6 +187,8 @@ export class RecorderController {
   /** Start recording: the microphone, the recording on the server, the saved audio and the live text. */
   start = async () => {
     if (this.state.phase !== 'consent') return;
+    // Another chat's recording began while this consent screen was open: one at a time.
+    if (heldRecording.busyFor(this)) return this.fail('recording_elsewhere');
     this.set({ phase: 'starting' });
     if (typeof window === 'undefined' || !window.isSecureContext) return this.fail('insecure');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return this.fail('unsupported');
@@ -158,6 +200,8 @@ export class RecorderController {
     } catch (error) {
       return this.fail(micProblem(error));
     }
+    // Left while the browser asked for the microphone: nothing was recorded, let it go.
+    if (this.disposed) return this.releaseMedia();
 
     let live: RecordingLiveConfig;
     try {
@@ -171,19 +215,11 @@ export class RecorderController {
       const reason = (errors as { reason?: unknown } | null)?.reason;
       return this.fail(status === 403 && reason === 'no_access' ? 'no_access' : 'server', message);
     }
+    // Left while the server made the recording: it holds no audio, and the server closes it.
+    if (this.disposed) return this.releaseMedia();
 
     const uuid = this.state.recordingUuid as string;
-    this.queue = new PieceQueue(
-      async (seq, piece) => {
-        try {
-          await recordingsApi.uploadChunk(uuid, seq, piece);
-        } catch (error) {
-          if (isRecordingStopped(error)) void this.closedByServer();
-          throw error;
-        }
-      },
-      (savedPieces) => this.set({ savedPieces }),
-    );
+    this.queue = this.makeQueue(uuid);
     this.recorder = new MediaRecorder(this.stream, { mimeType: mime });
     this.recorder.ondataavailable = (event) => this.queue?.push(event.data);
     this.recorder.start(PIECE_MS);
@@ -196,6 +232,8 @@ export class RecorderController {
     void this.holdScreen();
     window.addEventListener('beforeunload', this.warnBeforeLeaving);
     this.set({ phase: 'live', elapsed: 0 });
+    // Left while the live text was connecting: finish what was recorded, as on any leave.
+    if (this.disposed) void this.stop();
   };
 
   pause = () => {
@@ -214,11 +252,18 @@ export class RecorderController {
     this.set({ paused: false });
   };
 
-  /** Stop: the last piece, every piece up, then the server's final transcript and summary. */
+  /**
+   * Stop: the last piece, every piece up, then the server's final transcript
+   * and summary. Never left waiting (Techlead's review, 2 December 2026): the
+   * pieces get `stopLimitMs` to go up, and a piece the server refuses for good
+   * ends the wait. Then Stop is sent for the pieces the server holds, so the
+   * recording is finished with what reached it rather than spinning.
+   */
   stop = async () => {
     if (this.state.phase !== 'live') return;
     if (this.state.paused) this.resume();
     const duration = this.recordedSeconds();
+    const deadline = performance.now() + this.stopLimitMs;
     this.set({ phase: 'stopping', elapsed: duration, level: 0 });
     this.live?.finish();
     await this.stopRecorder();
@@ -227,28 +272,90 @@ export class RecorderController {
     const queue = this.queue;
     if (!uuid || !queue) return;
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      await queue.drain();
+      const drained = await within(queue.drain(), deadline - performance.now());
+      // The server closed it itself (409 recording_stopped): follow its finish.
+      if (this.serverClosed) return this.followServerClose(uuid);
+      // Out of time, or a piece refused for good: finish with the pieces the server holds.
+      const complete = drained !== null && !queue.givenUp;
+      if (!complete) queue.abandon();
+      const lastSeq = complete ? queue.count - 1 : queue.savedPieces - 1;
+      if (lastSeq < 0) return this.endStopping('None of the recording reached Lawexa. Check your connection and record again.');
       try {
-        const answer = await recordingsApi.stop(uuid, {
-          last_seq: queue.count - 1,
-          duration_seconds: Math.round(duration),
-          paused_seconds: Math.round(this.pausedTotal / 1000),
-        });
+        const answer = await within(
+          recordingsApi.stop(uuid, {
+            last_seq: lastSeq,
+            duration_seconds: Math.round(duration),
+            paused_seconds: Math.round(this.pausedTotal / 1000),
+          }),
+          Math.max(STOP_CALL_MIN_MS, deadline - performance.now()),
+        );
+        if (answer === null) return this.endStopping('Finishing the recording is taking too long. The audio is saved; its card arrives in the chat when it is done.');
         window.removeEventListener('beforeunload', this.warnBeforeLeaving);
-        this.set({ phase: 'finalising', stage: answer.data?.stage ?? 'uploading' });
-        this.pollStage(uuid);
+        this.set({ phase: 'finalising', stage: (answer === true ? null : answer.data?.stage) ?? 'uploading' });
+        // The recording's card arrives in the chat by itself; only a screen still here follows the stage.
+        if (!this.disposed) this.pollStage(uuid);
         return;
       } catch (error) {
-        const { status, errors } = extractApiError(error);
+        if (isRecordingStopped(error)) {
+          this.serverClosed = true;
+          return this.followServerClose(uuid);
+        }
+        const { status, errors, message } = extractApiError(error);
         const missing = (errors as { missing?: number[] } | null)?.missing;
-        if (status === 409 && Array.isArray(missing) && missing.length > 0) {
+        if (complete && status === 409 && Array.isArray(missing) && missing.length > 0 && performance.now() < deadline) {
           queue.resend(missing);
           continue;
         }
-        this.set({ phase: 'finalising', stage: 'failed', stageError: extractApiError(error).message || 'The recording was saved, but finishing it failed. Try again.' });
-        return;
+        return this.endStopping(message || 'The recording was saved, but finishing it failed. Try again.');
       }
     }
+    this.endStopping('The recording was saved, but finishing it failed. Try again.');
+  };
+
+  /** The saved audio's upload queue for this recording, with what each kind of refusal means. */
+  private makeQueue(uuid: string): PieceQueue {
+    return new PieceQueue(
+      async (seq, piece) => {
+        try {
+          await recordingsApi.uploadChunk(uuid, seq, piece);
+        } catch (error) {
+          if (isRecordingStopped(error)) {
+            // While live, follow the server's close; while stopping, Stop finishes it (below).
+            this.serverClosed = true;
+            if (this.state.phase === 'live') void this.closedByServer();
+            else this.queue?.giveUp();
+          } else if (this.state.phase === 'stopping' && isFinalUploadError(error)) {
+            // Refused for good while stopping (signed out, too large): no retry can help.
+            this.queue?.giveUp();
+          }
+          throw error;
+        }
+      },
+      (savedPieces) => this.set({ savedPieces }),
+    );
+  }
+
+  /** Stop could not finish it here: say why, and let the page go (the bar and the one-at-a-time hold end). */
+  private endStopping(sentence: string) {
+    this.queue?.abandon();
+    window.removeEventListener('beforeunload', this.warnBeforeLeaving);
+    this.set({ phase: 'finalising', stage: 'failed', stageError: sentence });
+  }
+
+  /**
+   * Let go of this recording at once, without finishing it here (signing out
+   * ran out of time to Stop). Uploads stop, the microphone and live text go,
+   * and nothing holds the page; the server finishes it after 10 minutes with
+   * the pieces it has.
+   */
+  abandonNow = () => {
+    this.live?.close();
+    this.queue?.abandon();
+    void this.stopRecorder();
+    this.releaseMedia();
+    this.stopPolling();
+    if (typeof window !== 'undefined') window.removeEventListener('beforeunload', this.warnBeforeLeaving);
+    this.set(IDLE);
   };
 
   /** Run the failed step again (the audio is never lost on a failure). */
@@ -271,13 +378,28 @@ export class RecorderController {
     this.set(IDLE);
   };
 
-  /** The screen is going away for good. */
+  /**
+   * The screen is going away: another page, or another chat in the same box.
+   * A live recording is finished as Stop finishes it, so its last piece goes
+   * up, the server makes its transcript and summary, and its card is posted.
+   * It used to be abandoned here: the pieces still on the device were dropped
+   * and the server never heard Stop (Arthur, 27 November 2026: a 7-minute
+   * meeting kept only what was uploaded before he changed page). The page
+   * itself stays open, so the uploads finish; closing the tab still asks first.
+   */
   dispose = () => {
+    this.disposed = true;
+    this.stopPolling();
+    if (this.state.phase === 'live') {
+      void this.stop();
+      return;
+    }
+    // Already stopping: stop() is finishing it and will not follow the stage now.
+    if (this.state.phase === 'stopping') return;
     this.live?.close();
     this.queue?.abandon();
     void this.stopRecorder();
     this.releaseMedia();
-    this.stopPolling();
     if (typeof window !== 'undefined') window.removeEventListener('beforeunload', this.warnBeforeLeaving);
   };
 
@@ -384,7 +506,15 @@ export class RecorderController {
     this.releaseMedia();
     window.removeEventListener('beforeunload', this.warnBeforeLeaving);
     this.set({ phase: 'finalising', stage: 'transcribing', closedByServer: true });
-    if (uuid) this.pollStage(uuid);
+    if (uuid && !this.disposed) this.pollStage(uuid);
+  }
+
+  /** Stop found the recording already closed by the server: follow its finish as closedByServer does. */
+  private followServerClose(uuid: string) {
+    this.queue?.abandon();
+    window.removeEventListener('beforeunload', this.warnBeforeLeaving);
+    this.set({ phase: 'finalising', stage: 'transcribing', closedByServer: true });
+    if (!this.disposed) this.pollStage(uuid);
   }
 
   private releaseMedia() {

@@ -6,6 +6,7 @@ import { useAuthStore } from '@/lib/stores/authStore';
 import { clearAllTranscripts } from '@/v2/runtime/chat-engine';
 import { clearDeviceCache } from '@/v2/runtime/persist/device-cache';
 import { deactivatePushDevice } from '@/v2/runtime/push/register';
+import { heldRecording } from '@/v2/features/recording/held-recording';
 
 /**
  * Sign this device out, the way v1's `useAuth().logout` does, plus the one
@@ -31,6 +32,11 @@ import { deactivatePushDevice } from '@/v2/runtime/push/register';
  * never shows one account's draft to another.
  */
 export async function signOutOfThisDevice(queryClient: QueryClient): Promise<void> {
+  // A recording carrying on across pages is finished first, as Stop finishes
+  // it: its last piece and Stop need the session about to end (option B,
+  // thread 1819cd6d). At most a few seconds; the server closes it otherwise.
+  await heldRecording.finish();
+
   try {
     await deactivatePushDevice();
   } catch {

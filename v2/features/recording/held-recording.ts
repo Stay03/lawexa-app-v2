@@ -1,0 +1,155 @@
+import type { RecorderController, RecorderPhase } from './recorder-controller';
+
+/**
+ * The recording that carries on across pages (Arthur's option B, 2 December
+ * 2026, thread 1819cd6d). The recorder used to live and die with the chat or
+ * Space box that started it; a page change finished it (option A). Now the
+ * one recording in progress is held here, above every page: leaving its chat
+ * keeps it going, the bar at the top of every other page shows its time and
+ * a Stop, and coming back to the chat finds the same recorder.
+ *
+ * One recording at a time: a microphone can only be opened once, and a second
+ * would race the first's pieces. A box that holds no recording while another
+ * is held asks the person to stop the held one first.
+ *
+ * A held recording is let go when it stops being one (Stop, the server's own
+ * close, a failed start). If no box is showing it then, it is disposed, which
+ * ends its polling; the card arrives in its chat by itself.
+ *
+ * External store, no React: the bar and the boxes read it with
+ * useSyncExternalStore, so no effect sets state.
+ */
+
+export interface HeldRecording {
+  /** The box's target, as `useRecorder` keys it. */
+  key: string;
+  /** The chat or Space page it was started on, where the bar's tap goes back to. */
+  href: string;
+  recorder: RecorderController;
+}
+
+/** The phases in which a recording is under way and must survive a page change. */
+export const HELD_PHASES: ReadonlySet<RecorderPhase> = new Set<RecorderPhase>(['starting', 'live', 'stopping']);
+
+let held: HeldRecording | null = null;
+let unfollow: (() => void) | null = null;
+const listeners = new Set<() => void>();
+/** How many boxes show each recorder now (a box that unmounts lets go of it). */
+const shown = new Map<RecorderController, number>();
+
+/** What the bar reads: the held recording, and whether a box shows it now. */
+export interface HeldView {
+  held: HeldRecording | null;
+  /** A chat or Space box shows the held recorder: its panel is the control, so the bar hides. */
+  boxed: boolean;
+}
+
+let view: HeldView = { held: null, boxed: false };
+
+function emit() {
+  const boxed = held ? (shown.get(held.recorder) ?? 0) > 0 : false;
+  if (view.held !== held || view.boxed !== boxed) view = { held, boxed };
+  for (const listener of listeners) listener();
+}
+
+function letGo(recorder: RecorderController) {
+  if (held?.recorder !== recorder) return;
+  unfollow?.();
+  unfollow = null;
+  held = null;
+  emit();
+  // Nobody shows it: end its polling and timers. A box that shows it disposes it itself.
+  if (!shown.get(recorder)) recorder.dispose();
+}
+
+export const heldRecording = {
+  get: (): HeldRecording | null => held,
+
+  /** The bar's snapshot (a stable object until something it shows changes). */
+  view: (): HeldView => view,
+
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+
+  /** The recorder a box for `key` should show: the held one when it is this box's, else none. */
+  claim(key: string): RecorderController | null {
+    return held?.key === key ? held.recorder : null;
+  },
+
+  /** A recording under way: hold it until it ends. Holding another is refused (one at a time). */
+  hold(entry: HeldRecording): void {
+    if (held?.recorder === entry.recorder) {
+      // The same recording, seen from its chat again: keep where the bar goes back to current.
+      if (held.href !== entry.href) {
+        held = { ...held, href: entry.href };
+        emit();
+      }
+      return;
+    }
+    if (held) return;
+    held = entry;
+    unfollow = entry.recorder.subscribe(() => {
+      if (!HELD_PHASES.has(entry.recorder.getSnapshot().phase)) letGo(entry.recorder);
+    });
+    emit();
+  },
+
+  /** Another recording is held, so this recorder may not start one. */
+  busyFor(recorder: RecorderController): boolean {
+    return held !== null && held.recorder !== recorder;
+  },
+
+  /** A box shows this recorder. */
+  attach(recorder: RecorderController): void {
+    shown.set(recorder, (shown.get(recorder) ?? 0) + 1);
+    emit();
+  },
+
+  /**
+   * A box stops showing this recorder. `true` when the recorder is held and
+   * must carry on (the box must not dispose it); `false` when the box should
+   * dispose it as before.
+   */
+  detach(recorder: RecorderController): boolean {
+    const count = (shown.get(recorder) ?? 1) - 1;
+    if (count > 0) shown.set(recorder, count);
+    else shown.delete(recorder);
+    emit();
+    return held?.recorder === recorder;
+  },
+
+  /**
+   * Finish the held recording as Stop does (signing out: the session is about
+   * to end, and the pieces need it). Waits for its pieces and Stop, at most
+   * `withinMs`, then lets the caller go on.
+   */
+  async finish(withinMs = 8_000): Promise<void> {
+    const recorder = held?.recorder;
+    if (!recorder) return;
+    const finished = await Promise.race([
+      recorder.stop().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), withinMs)),
+    ]);
+    // Out of time: let it go at once, so no "Leave site?" prompt stands in the
+    // way of signing out and no upload keeps trying with the old session.
+    if (!finished && held?.recorder === recorder) recorder.abandonNow();
+  },
+};
+
+/**
+ * Whether the bar shows: a recording is held and no box shows it. By the box,
+ * not the address (Techlead's review): a recording started in a Space task's
+ * box keeps its bar once that box closes, though the page is the same.
+ */
+export function barShows(current: HeldView): boolean {
+  return current.held !== null && !current.boxed;
+}
+
+/** The bar's words: what the held recording is doing and for how long. */
+export function barLine(phase: RecorderPhase, paused: boolean, elapsed: number, clock: (seconds: number) => string): string {
+  if (phase === 'starting') return 'Starting the recording';
+  if (phase === 'stopping') return 'Saving the recording';
+  return `${paused ? 'Paused' : 'Recording'} ${clock(elapsed)}`;
+}
