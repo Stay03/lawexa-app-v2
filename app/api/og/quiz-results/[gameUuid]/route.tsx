@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ gameUuid: string }> }) {
   const { gameUuid } = await params;
   const results = await fetchPublicQuizResults(gameUuid);
-  if (!results) return linkCardImage(liveQuizCard());
+  if (!results) return linkCardImage(liveQuizCard(), { fallback: true });
   return linkCardImage(
     quizResultsCard({
       quizTitle: results.quiz_title,

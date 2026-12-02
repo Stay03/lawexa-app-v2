@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ conversationId: string }> }) {
   const { conversationId } = await params;
   const conversation = await fetchConversationForMetadata(conversationId);
-  if (!conversation) return linkCardImage(privateCard('Chat'));
+  if (!conversation) return linkCardImage(privateCard('Chat'), { fallback: true });
   return linkCardImage(
     answerCard({ title: conversation.title, description: conversation.meta?.description ?? '', author: conversation.author?.name ?? null }),
   );

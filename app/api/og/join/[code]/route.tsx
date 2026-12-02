@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   const code = readInviteCode((await params).code);
   const invite = isInviteCode(code) ? await fetchInviteForMetadata(code) : null;
-  if (!invite) return linkCardImage(inviteCard({ inviter: null, place: 'a Space on Lawexa', memberCount: null, initials: [] }));
+  if (!invite) return linkCardImage(inviteCard({ inviter: null, place: 'a Space on Lawexa', memberCount: null, initials: [] }), { fallback: true });
   return linkCardImage(
     inviteCard({
       inviter: invite.inviterName,

@@ -6,6 +6,14 @@ import type {
 import type { StatuteStatus } from '@/types/statute';
 import { shownCitation } from '@/lib/utils/display-citation';
 
+/**
+ * How long a read for a share card or a page's tags may take. A link preview
+ * fetcher gives up after a few seconds of its own; past this the read is
+ * abandoned and the card falls back (never kept: `no-store`), so a slow API
+ * costs one plain card, not a hung unfurl (Techlead's review, 2 Dec 2026).
+ */
+export const CARD_READ_TIMEOUT_MS = 4000;
+
 export interface SeoMeta {
   title: string;
   description: string;
@@ -93,6 +101,7 @@ export async function fetchConversationForMetadata(
       headers: {
         Accept: 'application/json',
       },
+      signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       next: { revalidate: 60 },
     });
 
@@ -226,7 +235,7 @@ export async function fetchCaseForMetadata(
         next: { revalidate: 300 },
         // Bounded: a hung upstream must not stall `generateMetadata` (and with
         // it the whole page render) — the card degrades to the site default.
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       }
     );
 
@@ -401,7 +410,7 @@ export async function fetchStatuteForMetadata(
         next: { revalidate: 86400 },
         // Bounded: a hung upstream must not stall `generateMetadata` or the OG
         // route — the card degrades to the site default.
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       }
     );
 
@@ -535,6 +544,7 @@ export async function fetchScanForMetadata(
       `${apiUrl}/api/public/radars/${radarUuid}/scans/${scanUuid}`,
       {
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
         next: { revalidate: 60 },
       }
     );
@@ -607,6 +617,7 @@ export async function fetchPublicQuizResults(
       `${apiUrl}/api/public/quiz-games/${encodeURIComponent(gameUuid)}/results`,
       {
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
         next: { revalidate: PUBLIC_QUIZ_RESULTS_REVALIDATE_SECONDS },
       }
     );
@@ -742,6 +753,7 @@ export async function fetchQuizPreviewForMetadata(
       `${apiUrl}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/preview`,
       {
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
         next: { revalidate: 60 },
       },
     );
@@ -823,6 +835,7 @@ export async function fetchInviteForMetadata(code: string): Promise<InviteMetada
   try {
     const response = await fetch(`${getApiUrl().replace(/\/$/, '')}/api/invite-links/${encodeURIComponent(code)}`, {
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       next: { revalidate: 60 },
     });
     if (!response.ok) return null;
@@ -857,7 +870,7 @@ export async function fetchQuizChallengeForMetadata(quizUuid: string, attemptUui
   try {
     const response = await fetch(
       `${getApiUrl().replace(/\/$/, '')}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/challenge/${encodeURIComponent(attemptUuid)}`,
-      { headers: { Accept: 'application/json' }, next: { revalidate: 300 } },
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS), next: { revalidate: 300 } },
     );
     if (!response.ok) return null;
     return readQuizChallenge(await response.json());

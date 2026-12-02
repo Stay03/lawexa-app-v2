@@ -13,6 +13,6 @@ export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ radarUuid: string; scanUuid: string }> }) {
   const { radarUuid, scanUuid } = await params;
   const scan = await fetchScanForMetadata(radarUuid, scanUuid);
-  if (!scan) return linkCardImage(siteCard('home'));
+  if (!scan) return linkCardImage(siteCard('home'), { fallback: true });
   return linkCardImage(radarCard({ title: scan.title, radar: scan.radar?.name ?? null, report: scan.report }));
 }

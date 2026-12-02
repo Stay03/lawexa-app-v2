@@ -18,5 +18,5 @@ export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const detail = await fetchStatuteForMetadata(slug);
-  return linkCardImage(detail ? statuteCard(detail) : siteCard('home'));
+  return detail ? linkCardImage(statuteCard(detail)) : linkCardImage(siteCard('home'), { fallback: true });
 }

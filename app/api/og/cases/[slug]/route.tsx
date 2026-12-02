@@ -18,5 +18,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { slug } = await params;
   const view = new URL(request.url).searchParams.get('view') === 'judgment' ? 'judgment' : 'case';
   const detail = await fetchCaseForMetadata(slug);
-  return linkCardImage(detail ? caseCard(detail, view) : siteCard('home'));
+  return detail ? linkCardImage(caseCard(detail, view)) : linkCardImage(siteCard('home'), { fallback: true });
 }

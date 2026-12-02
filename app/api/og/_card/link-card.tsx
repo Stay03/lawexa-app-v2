@@ -172,12 +172,21 @@ function Card({ card, mark }: { card: LinkCard; mark: string | null }) {
   );
 }
 
-/** The card as a 1200 x 630 PNG response. */
-export async function linkCardImage(card: LinkCard, init?: { headers?: Record<string, string> }): Promise<ImageResponse> {
+/**
+ * How long a card may be kept. A real card ten minutes (a title edit shows
+ * soon); a fallback, drawn because a read failed or found nothing, never: an
+ * API error at the first fetch must not leave WhatsApp or a CDN holding the
+ * wrong card (Techlead's review, 2 December 2026).
+ */
+export const CARD_CACHE = 'public, max-age=600, s-maxage=600';
+export const FALLBACK_CACHE = 'no-store';
+
+/** The card as a 1200 x 630 PNG response; `fallback` for a card drawn in place of the real one. */
+export async function linkCardImage(card: LinkCard, { fallback = false }: { fallback?: boolean } = {}): Promise<ImageResponse> {
   const { fonts, mark } = await loadAssets();
   return new ImageResponse(<Card card={card} mark={mark} />, {
     ...LINK_CARD_SIZE,
     ...(fonts.length > 0 ? { fonts } : {}),
-    ...(init?.headers ? { headers: init.headers } : {}),
+    headers: { 'Cache-Control': fallback ? FALLBACK_CACHE : CARD_CACHE },
   });
 }
