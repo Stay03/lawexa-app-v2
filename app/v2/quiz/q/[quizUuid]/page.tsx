@@ -37,10 +37,7 @@ export async function generateMetadata({ params, searchParams }: QuizFrontPagePr
   const { quizUuid } = await params;
   const from = challengeAttempt((await searchParams)?.from);
   const appUrl = getAppUrl().replace(/\/$/, '');
-  const [quiz, challenge] = await Promise.all([
-    fetchQuizPreviewForMetadata(quizUuid),
-    from ? fetchQuizChallengeForMetadata(quizUuid, from) : Promise.resolve(null),
-  ]);
+  const quiz = await fetchQuizPreviewForMetadata(quizUuid);
 
   if (!quiz) {
     return {
@@ -57,6 +54,8 @@ export async function generateMetadata({ params, searchParams }: QuizFrontPagePr
     quiz.description ??
     (quiz.author ? `A ${length} quiz by ${quiz.author} on Lawexa.` : `A ${length} quiz on Lawexa.`);
   const indexable = quiz.visibility === 'public';
+  // Read only for a quiz that opens by link, so an unknown quiz costs one request.
+  const challenge = from ? await fetchQuizChallengeForMetadata(quizUuid, from) : null;
   // A challenge link (`?from=`) unfurls with the score to beat (B2, thread 44c7dd83).
   const card = quizCard({ title: quiz.title, author: quiz.author, questionCount: quiz.question_count }, challenge);
   const shareDescription = challenge
