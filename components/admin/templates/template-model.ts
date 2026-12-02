@@ -16,6 +16,16 @@ import type {
  * Backend's contract is `/api/admin/templates`.
  */
 
+/** What a template is called: its name, else its file's name. */
+export function templateTitle(row: Pick<AdminTemplateRow, 'name' | 'source'>): string {
+  return row.name || row.source?.original_name || 'Untitled template';
+}
+
+/** Where a template came from, under its name in the list. */
+export function sourceLine(row: Pick<AdminTemplateRow, 'source'>, formatBytes: (bytes: number) => string): string {
+  return row.source ? `${row.source.original_name} · ${formatBytes(row.source.size)}` : 'Drafted in chat';
+}
+
 /** Backend's limits: at most 20 files a request, each up to 20 MB, Word, RTF or PDF. */
 export const TEMPLATE_UPLOAD = {
   maxFiles: 20,

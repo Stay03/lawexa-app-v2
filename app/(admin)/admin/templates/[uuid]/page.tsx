@@ -21,6 +21,7 @@ import {
   blanksLabel,
   changedFields,
   fieldsOf,
+  templateTitle,
   type TemplateFields,
 } from '@/components/admin/templates/template-model';
 import { useCountries } from '@/lib/hooks/useAdminCases';
@@ -50,7 +51,7 @@ export default function AdminTemplateReviewPage({ params }: { params: Promise<{ 
 
   // The breadcrumb names the template, not its id.
   const { setOverride, clearOverride } = useBreadcrumbStore();
-  const title = template.data ? template.data.name || template.data.source.original_name : null;
+  const title = template.data ? templateTitle(template.data) : null;
   useEffect(() => {
     if (title) setOverride(uuid, title);
     return () => clearOverride(uuid);
@@ -112,28 +113,31 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.name || detail.source.original_name}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{templateTitle(detail)}</h1>
             <TemplateStatusBadge status={detail.status} />
           </div>
           <p className="text-sm text-muted-foreground">
-            From {detail.source.original_name}
-            {detail.uploaded_by ? `, uploaded by ${detail.uploaded_by.name}` : ''}
+            {detail.source ? `From ${detail.source.original_name}` : 'Drafted in chat'}
+            {detail.uploaded_by ? `, ${detail.source ? 'uploaded' : 'sent'} by ${detail.uploaded_by.name}` : ''}
             {detail.reviewed_by && detail.reviewed_at
               ? ` · made live by ${detail.reviewed_by.name} on ${new Date(detail.reviewed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
               : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={download.isPending}
-            onClick={() => download.mutate({ uuid: detail.uuid, name: detail.source.original_name })}
-          >
-            <Download aria-hidden className="size-4" />
-            Original file
-          </Button>
+          {/* A template drafted in chat has no original file. */}
+          {detail.source ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={download.isPending}
+              onClick={() => download.mutate({ uuid: detail.uuid, name: templateTitle(detail) })}
+            >
+              <Download aria-hidden className="size-4" />
+              Original file
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
             <Trash2 aria-hidden className="size-4" />
             Delete
@@ -304,7 +308,7 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       </div>
 
       <TemplateDeleteDialog
-        template={deleting ? { uuid: detail.uuid, name: detail.name || detail.source.original_name, live } : null}
+        template={deleting ? { uuid: detail.uuid, name: templateTitle(detail), live } : null}
         onOpenChange={(open) => {
           if (!open) setDeleting(false);
         }}

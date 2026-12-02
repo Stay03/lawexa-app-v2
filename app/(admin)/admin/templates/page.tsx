@@ -11,7 +11,7 @@ import { TemplateDeleteDialog } from '@/components/admin/templates/TemplateDelet
 import { TemplatesFilters } from '@/components/admin/templates/TemplatesFilters';
 import { TemplatesBulkApprove } from '@/components/admin/templates/TemplatesBulkApprove';
 import { TemplatesTable } from '@/components/admin/templates/TemplatesTable';
-import { NO_SELECTION, canTick, toggleDraft, togglePage, type DraftSelection } from '@/components/admin/templates/template-model';
+import { NO_SELECTION, canTick, templateTitle, toggleDraft, togglePage, type DraftSelection } from '@/components/admin/templates/template-model';
 import { TemplateUploadDialog } from '@/components/admin/templates/TemplateUploadDialog';
 import { useAdminTemplateFacets, useAdminTemplates, useDownloadTemplateSource, useDraftCount } from '@/lib/hooks/useAdminTemplates';
 import { useDebounce } from '@/lib/hooks/useDebounce';
@@ -122,9 +122,9 @@ function AdminTemplatesContent() {
         rows={list.data?.data ?? []}
         isLoading={list.isPending}
         filtered={filtered}
-        onDownload={(row: AdminTemplateRow) => download.mutate({ uuid: row.uuid, name: row.source.original_name })}
+        onDownload={(row: AdminTemplateRow) => download.mutate({ uuid: row.uuid, name: templateTitle(row) })}
         onDelete={(row: AdminTemplateRow) =>
-          setDeleting({ uuid: row.uuid, name: row.name || row.source.original_name, live: row.status === 'live' })
+          setDeleting({ uuid: row.uuid, name: templateTitle(row), live: row.status === 'live' })
         }
       />
 
