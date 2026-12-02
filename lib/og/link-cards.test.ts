@@ -65,10 +65,10 @@ test('an answer, an invitation, a quiz challenge and final scores read as the sh
   assert.equal(quizResultsCard({ quizTitle: 'Friday warm-up', winner: 'Ada Okafor', topScore: 14, questionCount: 15, playerCount: 23 }).title, 'Ada Okafor wins with 14 of 15');
 });
 
-test('a certificate card names no one (decision (b), until Stay says otherwise)', () => {
-  const card = certificateCard('LX-2026-00418');
-  assert.equal(card.title, 'Check certificate LX-2026-00418');
-  assert.doesNotMatch(JSON.stringify(card), /completed/);
+test('a certificate card names no one and shows no number (decision (b); no words from the link)', () => {
+  const card = certificateCard();
+  assert.equal(card.title, 'Check a Lawexa certificate');
+  assert.doesNotMatch(JSON.stringify(card), /completed|LX-/);
 });
 
 test('the site pages and a referral', () => {
@@ -93,6 +93,3 @@ test('a radar report card reads plain words, not markdown', () => {
   assert.equal(plainWords('> quoted *text*'), 'quoted text');
 });
 
-test('a certificate link with no number-shaped value gets the plain card', () => {
-  assert.equal(certificateCard(null).title, 'Check a Lawexa certificate');
-});

@@ -42,11 +42,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: 'Check that a Lawexa certificate is genuine.',
     // A certificate number belongs to a person; it must not be searchable.
     robots: { index: false, follow: false },
-    // The card names no one (decision (b), thread 44c7dd83): only the number.
-    ...shareMetadata({
-      card: certificateCard(shown || null),
-      image: shown ? `certificates/${encodeURIComponent(shown)}` : 'certificates/_',
-    }),
+    // The card names no one and shows no number (decision (b), thread 44c7dd83).
+    ...shareMetadata({ card: certificateCard(), image: 'certificate' }),
   };
 }
 

@@ -150,14 +150,15 @@ export function radarCard(scan: { title: string | null; radar: string | null; re
 
 /**
  * A certificate's card names no one (Techlead, 2 December 2026, decision (b),
- * kept easy to change while Stay decides): the check runs in the browser, so
- * the server has nothing to say about whose it is.
+ * kept easy to change while Stay decides) and shows no number: the check runs
+ * in the browser, so the server has nothing verified to say, and a number
+ * taken from the link would be words the link's maker chose.
  */
-export function certificateCard(number: string | null): LinkCard {
+export function certificateCard(): LinkCard {
   return {
     kind: 'Certificate',
     where: 'Verified by Lawexa',
-    title: number ? `Check certificate ${number}` : 'Check a Lawexa certificate',
+    title: 'Check a Lawexa certificate',
     detail: { line: 'Open the link to see whose it is and that it is genuine.' },
   };
 }
