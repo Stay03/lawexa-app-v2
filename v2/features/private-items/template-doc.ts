@@ -19,9 +19,10 @@ import type { TemplateSegment } from '@/types/private-items';
  * other marks (bold, a font) wrap the blank's chip.
  */
 
-const OPEN = '';
-const CLOSE = '';
-const TOKEN = /(\d+)/g;
+// Not U+E000: markdown-to-doc keeps that one for line breaks inside an aligned line.
+const OPEN = '\uF8E0';
+const CLOSE = '\uF8E1';
+const TOKEN = /\uF8E0(\d+)\uF8E1/g;
 
 /** The template's Markdown with each blank as a token, and the blanks' names by token number. */
 export function templateMarkdown(segments: readonly TemplateSegment[]): { markdown: string; names: string[] } {

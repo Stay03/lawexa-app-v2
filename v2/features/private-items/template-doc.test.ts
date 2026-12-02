@@ -68,3 +68,22 @@ test('a signature fence is the signing table, its blanks still marked', () => {
   const names = runs(table).filter((run) => run.marks.includes('blank')).map((run) => run.text);
   assert.deepEqual(names, ['SELLER', 'BUYER']);
 });
+
+test('a blank inside a centred or justified line is still its chip (live template 178)', () => {
+  const doc = templateDoc([
+    { type: 'text', text: '<p style="text-align: center"><strong>' },
+    { type: 'blank', name: 'PARTY A' },
+    { type: 'text', text: '</strong></p>\n\n<p style="text-align: justify">made on the ____ day of ' },
+    { type: 'blank', name: 'YEAR' },
+    { type: 'text', text: '.</p>' },
+  ]);
+  const [centred, justified] = doc.content ?? [];
+  assert.equal(centred.attrs?.textAlign, 'center');
+  assert.deepEqual(runs(centred), [{ text: 'PARTY A', marks: ['blank', 'bold'] }]);
+  assert.equal(justified.attrs?.textAlign, 'justify');
+  assert.deepEqual(runs(justified), [
+    { text: 'made on the ____ day of ', marks: [] },
+    { text: 'YEAR', marks: ['blank'] },
+    { text: '.', marks: [] },
+  ]);
+});
