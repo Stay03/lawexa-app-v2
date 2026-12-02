@@ -17,6 +17,7 @@ export class PieceQueue {
   private readonly saved = new Set<number>();
   private sending = false;
   private stopped = false;
+  private gaveUp = false;
   private waiters: (() => void)[] = [];
   private readonly upload: (seq: number, piece: Blob) => Promise<void>;
   private readonly onSaved: (savedPieces: number) => void;
@@ -57,7 +58,7 @@ export class PieceQueue {
 
   /** Resolves once every piece pushed so far is on the server. */
   drain(): Promise<void> {
-    if (this.missing.length === 0) return Promise.resolve();
+    if (this.missing.length === 0 || this.gaveUp) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push(resolve));
   }
 
@@ -70,6 +71,24 @@ export class PieceQueue {
   /** The tab is closing for good: stop retrying. */
   abandon(): void {
     this.stopped = true;
+  }
+
+  /**
+   * The server will take no more pieces (it closed the recording, or refused
+   * a piece for good while stopping): stop retrying and let `drain()` return,
+   * so Stop is never left waiting on a piece that cannot go up.
+   */
+  giveUp(): void {
+    this.stopped = true;
+    this.gaveUp = true;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  /** `giveUp()` was called: what `drain()` returned for is not every piece. */
+  get givenUp(): boolean {
+    return this.gaveUp;
   }
 
   private async sendNext(): Promise<void> {

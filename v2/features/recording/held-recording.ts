@@ -37,7 +37,18 @@ const listeners = new Set<() => void>();
 /** How many boxes show each recorder now (a box that unmounts lets go of it). */
 const shown = new Map<RecorderController, number>();
 
+/** What the bar reads: the held recording, and whether a box shows it now. */
+export interface HeldView {
+  held: HeldRecording | null;
+  /** A chat or Space box shows the held recorder: its panel is the control, so the bar hides. */
+  boxed: boolean;
+}
+
+let view: HeldView = { held: null, boxed: false };
+
 function emit() {
+  const boxed = held ? (shown.get(held.recorder) ?? 0) > 0 : false;
+  if (view.held !== held || view.boxed !== boxed) view = { held, boxed };
   for (const listener of listeners) listener();
 }
 
@@ -53,6 +64,9 @@ function letGo(recorder: RecorderController) {
 
 export const heldRecording = {
   get: (): HeldRecording | null => held,
+
+  /** The bar's snapshot (a stable object until something it shows changes). */
+  view: (): HeldView => view,
 
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
@@ -90,6 +104,7 @@ export const heldRecording = {
   /** A box shows this recorder. */
   attach(recorder: RecorderController): void {
     shown.set(recorder, (shown.get(recorder) ?? 0) + 1);
+    emit();
   },
 
   /**
@@ -101,6 +116,7 @@ export const heldRecording = {
     const count = (shown.get(recorder) ?? 1) - 1;
     if (count > 0) shown.set(recorder, count);
     else shown.delete(recorder);
+    emit();
     return held?.recorder === recorder;
   },
 
@@ -112,13 +128,23 @@ export const heldRecording = {
   async finish(withinMs = 8_000): Promise<void> {
     const recorder = held?.recorder;
     if (!recorder) return;
-    await Promise.race([recorder.stop(), new Promise<void>((resolve) => setTimeout(resolve, withinMs))]);
+    const finished = await Promise.race([
+      recorder.stop().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), withinMs)),
+    ]);
+    // Out of time: let it go at once, so no "Leave site?" prompt stands in the
+    // way of signing out and no upload keeps trying with the old session.
+    if (!finished && held?.recorder === recorder) recorder.abandonNow();
   },
 };
 
-/** Whether the bar shows: a recording is held and this is not its own page (its box shows it there). */
-export function barShows(entry: Pick<HeldRecording, 'href'> | null, pathname: string | null): boolean {
-  return entry !== null && pathname !== entry.href;
+/**
+ * Whether the bar shows: a recording is held and no box shows it. By the box,
+ * not the address (Techlead's review): a recording started in a Space task's
+ * box keeps its bar once that box closes, though the page is the same.
+ */
+export function barShows(current: HeldView): boolean {
+  return current.held !== null && !current.boxed;
 }
 
 /** The bar's words: what the held recording is doing and for how long. */

@@ -1,28 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
 import { Loader2, Square } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
-import { barLine, barShows, heldRecording, type HeldRecording } from './held-recording';
+import { barLine, barShows, heldRecording, type HeldRecording, type HeldView } from './held-recording';
 import { clock } from './recording-model';
 
 /**
  * The bar a recording carries on with when its chat is left (Arthur's option
- * B, 2 December 2026, thread 1819cd6d): "Recording 3:12 · Stop", floating at
- * the top of every page but the recording's own, where its box shows it.
+ * B, 2 December 2026, thread 1819cd6d): "Recording 3:12 · Stop", floating
+ * under the top bar whenever no chat or Space box shows the recording. It is
+ * mounted outside the shell, so it clears the notch with the safe area itself.
  * Tapping the bar goes back to that chat; Stop finishes it as the box's Stop
  * does, and the recording's card arrives in its chat.
  */
 export function RecordingBar() {
-  const held = useSyncExternalStore(heldRecording.subscribe, heldRecording.get, () => null);
-  const pathname = usePathname();
-  if (!held || !barShows(held, pathname)) return null;
-  return <HeldRecordingBar held={held} />;
+  const current = useSyncExternalStore(heldRecording.subscribe, heldRecording.view, () => NO_VIEW);
+  if (!current.held || !barShows(current)) return null;
+  return <HeldRecordingBar held={current.held} />;
 }
+
+const NO_VIEW: HeldView = { held: null, boxed: false };
 
 /** The bar for one held recording (the page decides whether it shows). */
 export function HeldRecordingBar({ held }: { held: HeldRecording }) {
@@ -34,7 +35,7 @@ export function HeldRecordingBar({ held }: { held: HeldRecording }) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--v2-bar-h,3.5rem)+0.5rem)] z-50 flex justify-center px-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
+      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] z-50 flex justify-center px-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
     >
       <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-background/95 py-1 pr-1 pl-1 shadow-lg backdrop-blur-sm">
         <Link

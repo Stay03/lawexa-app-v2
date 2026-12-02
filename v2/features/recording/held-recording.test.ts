@@ -11,7 +11,7 @@ import type { RecorderController, RecorderPhase } from './recorder-controller';
 /** A recorder with just what the store uses: its phase, subscribe, stop and dispose. */
 function fakeRecorder(phase: RecorderPhase = 'live') {
   const listeners = new Set<() => void>();
-  const calls = { stop: 0, dispose: 0 };
+  const calls = { stop: 0, dispose: 0, abandon: 0 };
   const fake = {
     snapshot: { phase },
     calls,
@@ -25,6 +25,10 @@ function fakeRecorder(phase: RecorderPhase = 'live') {
     },
     dispose: () => {
       calls.dispose += 1;
+    },
+    abandonNow: () => {
+      calls.abandon += 1;
+      fake.move('idle');
     },
     move(next: RecorderPhase) {
       fake.snapshot = { phase: next };
@@ -84,10 +88,16 @@ test('signing out finishes the held recording as Stop does', async () => {
   assert.equal(recorder.calls.stop, 1, 'nothing held, nothing finished');
 });
 
-test('the bar shows on every page but the recording\'s own, and says what it is doing', () => {
-  assert.equal(barShows({ href: '/c/one' }, '/c/one'), false);
-  assert.equal(barShows({ href: '/c/one' }, '/notes'), true);
-  assert.equal(barShows(null, '/notes'), false);
+test('the bar shows whenever no box shows the recording, and says what it is doing', () => {
+  const recorder = fakeRecorder();
+  heldRecording.hold({ key: 's:space:task', href: '/spaces/space', recorder });
+  heldRecording.attach(recorder);
+  assert.equal(barShows(heldRecording.view()), false, 'its box shows it');
+  // A Space task's box closes on the same page: the bar takes over (Techlead's review).
+  heldRecording.detach(recorder);
+  assert.equal(barShows(heldRecording.view()), true);
+  recorder.move('finalising');
+  assert.equal(barShows(heldRecording.view()), false, 'nothing held');
   assert.equal(barLine('live', false, 192, clock), 'Recording 3:12');
   assert.equal(barLine('live', true, 192, clock), 'Paused 3:12');
   assert.equal(barLine('stopping', false, 192, clock), 'Saving the recording');
@@ -107,4 +117,13 @@ test('the microphone in another chat says a recording is already running', async
   elsewhere.move('finalising');
   here.ask();
   assert.equal(here.getSnapshot().phase, 'consent');
+});
+
+test('signing out past its time lets the recording go at once (no leave-page prompt, no more uploads)', async () => {
+  const recorder = fakeRecorder();
+  (recorder as unknown as { stop: () => Promise<void> }).stop = () => new Promise<void>(() => {});
+  heldRecording.hold({ key: 'c:one', href: '/c/one', recorder });
+  await heldRecording.finish(20);
+  assert.equal(recorder.calls.abandon, 1);
+  assert.equal(heldRecording.get(), null);
 });
