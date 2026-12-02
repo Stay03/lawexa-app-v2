@@ -16,7 +16,7 @@ import {
   writeStatuteBookmarkEverywhere,
 } from '@/v2/features/statutes/bookmark/cache';
 import { bookmarksQueries } from './queries';
-import { restoreBookmarkSnapshot, writeBookmarkEverywhere } from './cache';
+import { restoreBookmarkSnapshot, settleCaseBookmark, writeBookmarkEverywhere } from './cache';
 import {
   removeBookmarkFromLists,
   reinsertRemovedBookmark,
@@ -76,6 +76,11 @@ export function useToggleCaseBookmark(caseId: number) {
         queryClient.cancelQueries({ queryKey: casesQueries.details() }),
       ]);
       return { snapshot: writeBookmarkEverywhere(queryClient, caseId, next) };
+    },
+    // The endpoint toggles what the server holds; when the screen was stale it
+    // went the other way, and its answer replaces the guess (cache.ts).
+    onSuccess: (answer, { next }) => {
+      settleCaseBookmark(queryClient, caseId, next, answer.data?.bookmarked);
     },
     onError: (_error, _variables, context) => {
       if (context) restoreBookmarkSnapshot(queryClient, context.snapshot);

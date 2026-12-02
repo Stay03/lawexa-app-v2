@@ -7,7 +7,7 @@
     "build": "next build && node scripts/write-asset-hashes.mjs && node scripts/check-live-assets.mjs build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --import ./scripts/test/register.mjs --test \"v2/**/*.test.ts\""
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --import ./scripts/test/register.mjs --test \"v2/**/*.test.ts\" \"components/**/*.test.ts\" \"lib/**/*.test.ts\" \"providers/**/*.test.ts\" \"types/**/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
