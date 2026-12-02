@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 
 import { SEO, getAppUrl } from '@/lib/constants/seo';
-import { fetchQuizPreviewForMetadata } from '@/lib/api/server';
+import { fetchQuizChallengeForMetadata, fetchQuizPreviewForMetadata } from '@/lib/api/server';
+import { quizCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 import { QuizFrontScreen } from '@/v2/features/quiz/solo/front/QuizFrontScreen';
 
 /**
@@ -23,12 +25,22 @@ import { QuizFrontScreen } from '@/v2/features/quiz/solo/front/QuizFrontScreen';
  */
 interface QuizFrontPageProps {
   params: Promise<{ quizUuid: string }>;
+  searchParams?: Promise<{ from?: string | string[] }>;
 }
 
-export async function generateMetadata({ params }: QuizFrontPageProps): Promise<Metadata> {
+/** A challenge link's attempt (`?from=`), when it is one value of an id's characters. */
+function challengeAttempt(from: string | string[] | undefined): string | null {
+  return typeof from === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(from) ? from : null;
+}
+
+export async function generateMetadata({ params, searchParams }: QuizFrontPageProps): Promise<Metadata> {
   const { quizUuid } = await params;
+  const from = challengeAttempt((await searchParams)?.from);
   const appUrl = getAppUrl().replace(/\/$/, '');
-  const quiz = await fetchQuizPreviewForMetadata(quizUuid);
+  const [quiz, challenge] = await Promise.all([
+    fetchQuizPreviewForMetadata(quizUuid),
+    from ? fetchQuizChallengeForMetadata(quizUuid, from) : Promise.resolve(null),
+  ]);
 
   if (!quiz) {
     return {
@@ -45,25 +57,23 @@ export async function generateMetadata({ params }: QuizFrontPageProps): Promise<
     quiz.description ??
     (quiz.author ? `A ${length} quiz by ${quiz.author} on Lawexa.` : `A ${length} quiz on Lawexa.`);
   const indexable = quiz.visibility === 'public';
+  // A challenge link (`?from=`) unfurls with the score to beat (B2, thread 44c7dd83).
+  const card = quizCard({ title: quiz.title, author: quiz.author, questionCount: quiz.question_count }, challenge);
+  const shareDescription = challenge
+    ? `${challenge.name} scored ${challenge.points}/${challenge.maxPoints}. Can you beat it?`
+    : description;
 
   return {
     title,
     description,
     alternates: { canonical },
-    openGraph: {
+    ...shareMetadata({
+      card,
+      image: `quiz/${quizUuid}${challenge && from ? `?from=${encodeURIComponent(from)}` : ''}`,
+      path: `/quiz/q/${quizUuid}`,
       title,
-      description,
-      url: canonical,
-      siteName: SEO.siteName,
-      type: 'website',
-      locale: SEO.locale,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      site: SEO.twitterHandle,
-    },
+      description: shareDescription,
+    }),
     robots: { index: indexable, follow: indexable },
   };
 }

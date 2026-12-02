@@ -35,7 +35,8 @@ export async function generateMetadata({ params }: ReportPageProps): Promise<Met
     detail.summary ||
     [detail.court, detail.country, detail.citation].filter(Boolean).join(' · ') ||
     SEO.defaultDescription;
-  const ogImageUrl = `${appUrl}/api/og/cases/${slug}`;
+  // The full judgment's own card: "Full judgment · court, year" (thread 44c7dd83).
+  const ogImageUrl = `${appUrl}/api/og/cases/${slug}?view=judgment`;
 
   return {
     title,

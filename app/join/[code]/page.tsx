@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 
 import { JoinScreen } from '@/components/join/JoinScreen';
 import { isInviteCode, readInviteCode } from '@/components/join/join-model';
-import { getApiUrl } from '@/lib/constants/seo';
+import { fetchInviteForMetadata } from '@/lib/api/server';
+import { inviteCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 
 /**
  * `/join/{code}` — the screen an invite link lands on.
@@ -81,47 +83,37 @@ export async function generateMetadata({
   // A value that cannot be a code has nothing to preview.
   if (!isInviteCode(code)) return fallback;
 
-  try {
-    const response = await fetch(
-      `${getApiUrl()}/api/invite-links/${encodeURIComponent(code)}`,
-      { headers: { Accept: 'application/json' }, next: { revalidate: 60 } },
-    );
-    if (!response.ok) return fallback;
+  const invite = await fetchInviteForMetadata(code);
+  if (!invite) return fallback;
 
-    const invite = (await response.json())?.data;
-    if (!invite?.space_name) return fallback;
+  // The channel is the more specific thing when the link names one.
+  const place = invite.channelName ? `#${invite.channelName}` : invite.spaceName;
+  const title = invite.inviterName
+    ? `${invite.inviterName} invited you to ${place}`
+    : `You have been invited to ${place}`;
 
-    // The channel is the more specific thing when the link names one.
-    const place = invite.channel_name
-      ? `#${invite.channel_name}`
-      : invite.space_name;
-    const title = invite.inviter_name
-      ? `${invite.inviter_name} invited you to ${place}`
-      : `You have been invited to ${place}`;
+  // Same rule as the page: never blank, and never a placeholder either.
+  const description =
+    invite.description ||
+    (invite.channelName
+      ? `A channel in ${invite.spaceName} on Lawexa.`
+      : invite.spaceType === 'study'
+        ? `A study space on Lawexa. ${invite.memberCount} already here.`
+        : `A work space on Lawexa. ${invite.memberCount} already here.`);
 
-    // Same rule as the page: never blank, and never a placeholder either.
-    const written = invite.channel_name
-      ? invite.channel_description
-      : invite.space_description;
-    const description =
-      written?.trim() ||
-      (invite.channel_name
-        ? `A channel in ${invite.space_name} on Lawexa.`
-        : invite.space_type === 'study'
-          ? `A study space on Lawexa. ${invite.member_count} already here.`
-          : `A work space on Lawexa. ${invite.member_count} already here.`);
-
-    return {
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    // The invite's own share card (B2, thread 44c7dd83), through the same read.
+    ...shareMetadata({
+      card: inviteCard({ inviter: invite.inviterName, place, memberCount: invite.memberCount, initials: [] }),
+      image: `join/${encodeURIComponent(code)}`,
+      path: `/join/${encodeURIComponent(code)}`,
       title,
       description,
-      robots: { index: false, follow: false },
-      openGraph: { title, description, type: 'website', siteName: 'Lawexa' },
-      twitter: { card: 'summary', title, description },
-    };
-  } catch {
-    // A crawler must still get a sensible card if the API is unreachable.
-    return fallback;
-  }
+    }),
+  };
 }
 
 export default async function JoinPage({

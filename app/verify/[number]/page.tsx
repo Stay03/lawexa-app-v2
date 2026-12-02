@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { certificateCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 
 import { VerifyCertificate } from '@/components/certificates/VerifyCertificate';
 import { normalizeCertificateNumber } from '@/lib/certificates/model';
@@ -40,6 +42,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: 'Check that a Lawexa certificate is genuine.',
     // A certificate number belongs to a person; it must not be searchable.
     robots: { index: false, follow: false },
+    // The card names no one (decision (b), thread 44c7dd83): only the number.
+    ...shareMetadata({
+      card: certificateCard(shown || null),
+      image: shown ? `certificates/${encodeURIComponent(shown)}` : 'certificates/_',
+    }),
   };
 }
 
