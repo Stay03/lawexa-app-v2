@@ -24,5 +24,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
   // A challenge link whose score could not be read is drawn without it, and not kept.
   return linkCardImage(quizCard({ title: quiz.title, author: quiz.author, questionCount: quiz.question_count }, challenge), {
     fallback: Boolean(from) && !challenge,
+    canTurnPrivate: true,
   });
 }

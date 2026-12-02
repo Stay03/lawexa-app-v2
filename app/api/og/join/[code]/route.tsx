@@ -21,5 +21,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       memberCount: invite.memberCount,
       initials: [],
     }),
+    { canTurnPrivate: true },
   );
 }

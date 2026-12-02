@@ -181,12 +181,20 @@ function Card({ card, mark }: { card: LinkCard; mark: string | null }) {
 export const CARD_CACHE = 'public, max-age=600, s-maxage=600';
 export const FALLBACK_CACHE = 'no-store';
 
-/** The card as a 1200 x 630 PNG response; `fallback` for a card drawn in place of the real one. */
-export async function linkCardImage(card: LinkCard, { fallback = false }: { fallback?: boolean } = {}): Promise<ImageResponse> {
+/**
+ * The card as a 1200 x 630 PNG response. `fallback` for a card drawn in place
+ * of the real one; `canTurnPrivate` for a thing its owner can make private
+ * at any moment (a chat, a radar report, a quiz, an invite): its card is not
+ * kept either, so un-sharing takes the card away at once (thread 44c7dd83).
+ */
+export async function linkCardImage(
+  card: LinkCard,
+  { fallback = false, canTurnPrivate = false }: { fallback?: boolean; canTurnPrivate?: boolean } = {},
+): Promise<ImageResponse> {
   const { fonts, mark } = await loadAssets();
   return new ImageResponse(<Card card={card} mark={mark} />, {
     ...LINK_CARD_SIZE,
     ...(fonts.length > 0 ? { fonts } : {}),
-    headers: { 'Cache-Control': fallback ? FALLBACK_CACHE : CARD_CACHE },
+    headers: { 'Cache-Control': fallback || canTurnPrivate ? FALLBACK_CACHE : CARD_CACHE },
   });
 }

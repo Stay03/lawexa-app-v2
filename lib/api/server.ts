@@ -14,6 +14,18 @@ import { shownCitation } from '@/lib/utils/display-citation';
  */
 export const CARD_READ_TIMEOUT_MS = 4000;
 
+/*
+ * NO CACHING FOR A READ THAT CAN TURN PRIVATE (Lucy's live check, 2 December
+ * 2026, thread 44c7dd83: a chat un-shared at 04:43 still unfurled with its
+ * title at 04:55). A chat, a radar report, a quiz, an invite link and a quiz
+ * challenge can stop being public at any moment, and a revalidated fetch kept
+ * serving the last public answer: the 404 that followed never replaced it.
+ * These reads are `cache: 'no-store'`, so the next unfurl after un-sharing
+ * shows the private card. Cases and statutes are a public catalogue and keep
+ * their windows. A chat's 404 is still remembered for a minute (the miss
+ * list), which only ever errs towards private.
+ */
+
 export interface SeoMeta {
   title: string;
   description: string;
@@ -48,8 +60,9 @@ export const CONVERSATION_MISS_LIMIT = 500;
  * list prefetches each chat row's `/c/{id}`, and each prefetch runs
  * `generateMetadata`, so every Space open asked the backend once per chat row
  * for an answer that never changes (4 reads per open, the same 4 again 11 s
- * later, on a local trace). Only a 404 is remembered: a 200 keeps its own
- * `revalidate`, and a refusal or a failure is asked again next time.
+ * later, on a local trace). Only a 404 is remembered: a 200 is never kept
+ * (`no-store` since 2 December 2026: a chat un-shared must lose its card at
+ * once), and a refusal or a failure is asked again next time.
  */
 const conversationMisses = new Map<string, number>();
 
@@ -102,7 +115,7 @@ export async function fetchConversationForMetadata(
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
-      next: { revalidate: 60 },
+      cache: 'no-store',
     });
 
     if (response.status === 404) {
@@ -545,7 +558,7 @@ export async function fetchScanForMetadata(
       {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
-        next: { revalidate: 60 },
+        cache: 'no-store',
       }
     );
 
@@ -754,7 +767,7 @@ export async function fetchQuizPreviewForMetadata(
       {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
-        next: { revalidate: 60 },
+        cache: 'no-store',
       },
     );
 
@@ -836,7 +849,7 @@ export async function fetchInviteForMetadata(code: string): Promise<InviteMetada
     const response = await fetch(`${getApiUrl().replace(/\/$/, '')}/api/invite-links/${encodeURIComponent(code)}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
-      next: { revalidate: 60 },
+      cache: 'no-store',
     });
     if (!response.ok) return null;
     return readInviteForMetadata(await response.json());
@@ -870,7 +883,7 @@ export async function fetchQuizChallengeForMetadata(quizUuid: string, attemptUui
   try {
     const response = await fetch(
       `${getApiUrl().replace(/\/$/, '')}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/challenge/${encodeURIComponent(attemptUuid)}`,
-      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS), next: { revalidate: 300 } },
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS), cache: 'no-store' },
     );
     if (!response.ok) return null;
     return readQuizChallenge(await response.json());

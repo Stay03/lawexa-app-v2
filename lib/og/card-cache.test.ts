@@ -21,7 +21,8 @@ test('a real card is kept ten minutes and a fallback is never kept', () => {
   const card = read('app', 'api', 'og', '_card', 'link-card.tsx');
   assert.match(card, /export const CARD_CACHE = 'public, max-age=600, s-maxage=600';/);
   assert.match(card, /export const FALLBACK_CACHE = 'no-store';/);
-  assert.match(card, /headers: \{ 'Cache-Control': fallback \? FALLBACK_CACHE : CARD_CACHE \}/);
+  // A card that can turn private is not kept either (2 Dec 2026, thread 44c7dd83).
+  assert.match(card, /headers: \{ 'Cache-Control': fallback \|\| canTurnPrivate \? FALLBACK_CACHE : CARD_CACHE \}/);
 });
 
 test('every route that reads data marks the card it draws on a failed read as a fallback', () => {
