@@ -13,13 +13,13 @@ function fakeRecorder(phase: RecorderPhase = 'live') {
   const listeners = new Set<() => void>();
   const calls = { stop: 0, dispose: 0 };
   const fake = {
-    state: { phase },
+    snapshot: { phase },
     calls,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getSnapshot: () => fake.state,
+    getSnapshot: () => fake.snapshot,
     stop: async () => {
       calls.stop += 1;
     },
@@ -27,11 +27,11 @@ function fakeRecorder(phase: RecorderPhase = 'live') {
       calls.dispose += 1;
     },
     move(next: RecorderPhase) {
-      fake.state = { phase: next };
+      fake.snapshot = { phase: next };
       for (const listener of listeners) listener();
     },
   };
-  return fake as typeof fake & RecorderController;
+  return fake as unknown as RecorderController & Pick<typeof fake, 'calls' | 'move'>;
 }
 
 test('a recording under way is held; leaving its chat keeps it, and its chat claims it back', () => {
