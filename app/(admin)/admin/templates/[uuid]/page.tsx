@@ -148,10 +148,13 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
       {detail.status === 'failed' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-400">
           <span>{detail.error || 'Lawexa could not read this file.'}</span>
-          <Button size="sm" variant="outline" className="gap-1.5" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            <RotateCw aria-hidden className="size-4" />
-            Try again
-          </Button>
+          {/* A template drafted in chat has no file to read again (Backend refuses it, 409). */}
+          {detail.source ? (
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={retry.isPending} onClick={() => retry.mutate()}>
+              <RotateCw aria-hidden className="size-4" />
+              Try again
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -293,7 +296,7 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
                   Save as draft
                 </Button>
                 {blocker ? <p className="text-xs text-muted-foreground">{blocker}</p> : null}
-                {!blocker && detail.status === 'draft' ? (
+                {!blocker && detail.status === 'draft' && detail.source ? (
                   <Button variant="ghost" size="sm" className="w-full gap-1.5 text-muted-foreground" disabled={busy} onClick={() => retry.mutate()}>
                     <RotateCw aria-hidden className="size-4" />
                     Read the file again
