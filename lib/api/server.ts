@@ -122,6 +122,8 @@ export interface CaseMetadata {
   title: string;
   displayTitle: string;
   citation: string | null;
+  /** The LELR citation alone, for the share card (Stay: cards show display_citation only). */
+  displayCitation: string | null;
   court: string | null;
   country: string | null;
   judgmentDate: string | null;
@@ -171,6 +173,7 @@ export function caseMetadataFrom(answer: unknown): CaseMetadata | null {
     title: data.title,
     displayTitle: data.display_title || data.title,
     citation: shownCitation(data),
+    displayCitation: data.display_citation?.trim() || null,
     court: data.court?.name ?? null,
     country: data.country?.name ?? null,
     judgmentDate: data.judgment_date ?? null,
