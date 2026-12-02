@@ -379,3 +379,115 @@ export function trackLabel(key: string | null): string {
 export function editionLabel(edition: string): string {
   return WRAPPED_EDITIONS.find((known) => known.key === edition)?.label ?? edition;
 }
+
+// ── Opens per day and shares per platform (Backend 21757648) ───────────────
+
+export interface DayOpens {
+  /** A Lagos date, "2026-11-06". */
+  date: string;
+  opens: number;
+}
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * First opens per day, from the first day with opens to the last, every day
+ * between included. The server sends only days with opens, so a missing day
+ * is a day with none. A key that is not a date is left out.
+ */
+export function opensPerDay(byDay: Record<string, number> | undefined): DayOpens[] {
+  const dates = Object.keys(byDay ?? {})
+    .filter((date) => DATE_KEY.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)))
+    .sort();
+  if (!byDay || dates.length === 0) return [];
+  const days: DayOpens[] = [];
+  const last = Date.parse(`${dates[dates.length - 1]}T00:00:00Z`);
+  for (let time = Date.parse(`${dates[0]}T00:00:00Z`); time <= last; time += 86_400_000) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    days.push({ date, opens: byDay[date] ?? 0 });
+  }
+  return days;
+}
+
+const DAY_LABEL = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+
+/** "6 Nov" from "2026-11-06". The date is already Lagos's, so it is read as is. */
+export function dayLabel(date: string): string {
+  const time = Date.parse(`${date}T00:00:00Z`);
+  return Number.isNaN(time) ? date : DAY_LABEL.format(new Date(time));
+}
+
+/** The share targets the Wrapped 2026 story offers (lib/wrapped26/progress.ts). */
+const PLATFORM_LABELS: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+  x: 'X',
+  linkedin: 'LinkedIn',
+  save: 'Saved the image',
+};
+
+/** The card each target gets (lib/wrapped26/share-card.ts FORMAT_FOR). */
+const FORMAT_LABELS: Record<string, string> = {
+  story: 'Tall card',
+  square: 'Square card',
+  landscape: 'Wide card',
+};
+
+export function platformLabel(key: string): string {
+  return PLATFORM_LABELS[key] ?? key;
+}
+
+export function formatLabel(key: string): string {
+  return FORMAT_LABELS[key] ?? key;
+}
+
+export interface PlatformRow {
+  key: string;
+  label: string;
+  count: number;
+  /** Of the shares whose platform is known. */
+  ofKnown: number | null;
+  /** This platform's card formats, most first. */
+  formats: { key: string; label: string; count: number }[];
+}
+
+export interface PlatformShares {
+  rows: PlatformRow[];
+  /** Shares whose platform is known: the rows' sum. */
+  known: number;
+  /** Every share (`totals.shares`), when more than `known`. */
+  allShares: number | null;
+}
+
+/**
+ * Shares per platform, most first, each with its card formats. Platforms are
+ * known only from when the app began reporting them, so when every share
+ * outnumbers them the page says so instead of a share that seems to vanish.
+ */
+export function platformShares(
+  byChannel: Record<string, number>,
+  byFormat: Record<string, number> | undefined,
+  totalShares: number
+): PlatformShares {
+  const formats = new Map<string, { key: string; label: string; count: number }[]>();
+  for (const [pair, count] of Object.entries(byFormat ?? {})) {
+    const split = pair.indexOf(':');
+    if (split <= 0) continue;
+    const platform = pair.slice(0, split);
+    const format = pair.slice(split + 1);
+    const list = formats.get(platform) ?? [];
+    list.push({ key: format, label: formatLabel(format), count });
+    formats.set(platform, list);
+  }
+  const known = Object.values(byChannel).reduce((sum, count) => sum + count, 0);
+  const rows = Object.entries(byChannel)
+    .map(([key, count]) => ({
+      key,
+      label: platformLabel(key),
+      count,
+      ofKnown: percentOf(count, known),
+      formats: (formats.get(key) ?? []).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return { rows, known, allShares: totalShares > known ? totalShares : null };
+}

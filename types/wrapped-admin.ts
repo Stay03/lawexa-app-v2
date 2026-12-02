@@ -22,7 +22,7 @@ export interface WrappedAdminTotals extends WrappedAdminCounts {
   notified: number;
   /** Students with Hide from Wrapped on. Their record is gone, so they are not in `have`. */
   hidden: number;
-  /** Non-guest sign-ups through any Wrapped share link. */
+  /** Non-guest sign-ups through this edition's share links (every edition's before Backend 21757648). */
   share_signups: number;
 }
 
@@ -58,6 +58,19 @@ export interface WrappedAdminSummary {
   by_campus: Record<string, WrappedAdminCounts>;
   /** The first open ever recorded, or null before any. */
   tracking_since: string | null;
+  /**
+   * First opens per Lagos date ("2026-11-06"), sorted by date. Only days with
+   * opens appear. Absent before Backend 21757648.
+   */
+  opens_by_day?: Record<string, number>;
+  /**
+   * Shares per platform ("whatsapp", "save" ...), most first. Counted only
+   * since the app began reporting platforms, so they can add up to less than
+   * `totals.shares`.
+   */
+  shares_by_channel?: Record<string, number>;
+  /** Shares per platform and card format ("whatsapp:story"), most first. */
+  shares_by_format?: Record<string, number>;
 }
 
 export type WrappedStudentStatus = 'opened' | 'not_opened' | 'finished' | 'shared';

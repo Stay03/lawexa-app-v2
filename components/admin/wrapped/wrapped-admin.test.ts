@@ -9,6 +9,9 @@ import {
   campusLabel,
   characterLabel,
   isFilterableCharacter,
+  dayLabel,
+  opensPerDay,
+  platformShares,
   editionOf,
   editionUpdate,
   splitNames,
@@ -278,4 +281,39 @@ test('the page sends the edition on both reads and offers both group filters in 
   assert.match(table, /characterLabel\(student\.character \?\? student\.persona\)/);
   assert.match(table, /trackLabel\(student\.track \?\? student\.campus\)/);
   assert.match(page, /<Select value=\{edition\.key\} onValueChange=\{chooseEdition\}>/);
+});
+
+/* Opens per day and shares by platform (Backend 21757648). TEST DATA. */
+
+test('opens per day fill the days between with zero, in date order, and skip a key that is not a date', () => {
+  assert.deepEqual(opensPerDay({ '2026-11-08': 1, '2026-11-06': 2, nonsense: 9 }), [
+    { date: '2026-11-06', opens: 2 },
+    { date: '2026-11-07', opens: 0 },
+    { date: '2026-11-08', opens: 1 },
+  ]);
+  // Across a month end.
+  assert.deepEqual(opensPerDay({ '2026-11-30': 3, '2026-12-01': 4 }).map((day) => day.date), ['2026-11-30', '2026-12-01']);
+  assert.deepEqual(opensPerDay({}), []);
+  assert.deepEqual(opensPerDay(undefined), []);
+  assert.equal(dayLabel('2026-11-06'), '6 Nov');
+});
+
+test('shares by platform: most first, each with its cards, and a note when some shares predate platforms', () => {
+  const shares = platformShares(
+    { linkedin: 2, whatsapp: 3, save: 1 },
+    { 'whatsapp:story': 3, 'linkedin:landscape': 1, 'linkedin:square': 1, 'save:story': 1, broken: 4 },
+    9
+  );
+  assert.deepEqual(shares.rows.map((row) => [row.label, row.count, row.ofKnown]), [
+    ['WhatsApp', 3, 50],
+    ['LinkedIn', 2, 33],
+    ['Saved the image', 1, 17],
+  ]);
+  assert.deepEqual(shares.rows[1].formats.map((format) => format.label), ['Square card', 'Wide card']);
+  assert.equal(shares.known, 6);
+  assert.equal(shares.allShares, 9);
+  // Every share has a platform: no note.
+  assert.equal(platformShares({ whatsapp: 2 }, undefined, 2).allShares, null);
+  // A platform the app does not know shows as sent.
+  assert.equal(platformShares({ telegram: 1 }, {}, 1).rows[0].label, 'telegram');
 });

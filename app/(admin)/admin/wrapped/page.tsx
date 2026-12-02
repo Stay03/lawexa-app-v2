@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminPagination } from '@/components/admin';
 import { WrappedFunnel } from '@/components/admin/wrapped/WrappedFunnel';
+import { WrappedOpensChart } from '@/components/admin/wrapped/WrappedOpensChart';
+import { WrappedPlatformShares } from '@/components/admin/wrapped/WrappedPlatformShares';
 import { WrappedSplitTable } from '@/components/admin/wrapped/WrappedSplitTable';
 import { WrappedStudentsTable } from '@/components/admin/wrapped/WrappedStudentsTable';
 import {
@@ -24,10 +26,12 @@ import {
   isFiltered,
   isFilterableCampus,
   isFilterableCharacter,
+  opensPerDay,
   pageUpdate,
   percentOf,
   percentText,
   personaLabel,
+  platformShares,
   readStudentView,
   SEARCH_RESETS,
   splitNames,
@@ -164,6 +168,17 @@ function WrappedPageContent() {
     () => (summary.data ? splitRows(summary.data.by_campus, edition.general ? trackLabel : campusLabel) : []),
     [summary.data, edition.general]
   );
+  const openDays = useMemo(
+    () => (summary.data?.opens_by_day ? opensPerDay(summary.data.opens_by_day) : null),
+    [summary.data]
+  );
+  const platforms = useMemo(
+    () =>
+      summary.data?.shares_by_channel
+        ? platformShares(summary.data.shares_by_channel, summary.data.shares_by_format, summary.data.totals.shares)
+        : null,
+    [summary.data]
+  );
   // In a general edition `persona` filters by character and `campus` by track (Backend 21757648).
   const canSelectFirst = edition.general ? isFilterableCharacter : undefined;
   const personaOptions = useMemo(
@@ -288,6 +303,34 @@ function WrappedPageContent() {
               )}
             </CardContent>
           </Card>
+
+          {/* Absent until Backend 21757648 is live, so each card shows only once its numbers come. */}
+          {(openDays || platforms) && (
+            <div className="grid gap-6 xl:grid-cols-2">
+              {openDays && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Opens per day</CardTitle>
+                    <CardDescription>Students opening their Wrapped for the first time, by day in Lagos.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <WrappedOpensChart days={openDays} />
+                  </CardContent>
+                </Card>
+              )}
+              {platforms && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Shares by platform</CardTitle>
+                    <CardDescription>Where students shared, and which card they shared.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <WrappedPlatformShares shares={platforms} />
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-6 xl:grid-cols-2">
             <Card>
