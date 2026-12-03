@@ -75,7 +75,7 @@ export function templateDraftStatusLine(status: TemplateDraftStatus): string | n
     case 'proposed':
       return null;
     case 'pending':
-      return 'Sent to an admin for approval';
+      return 'Suggested for Lawexa’s library';
     case 'dismissed':
       return 'Not saved';
     case 'published':

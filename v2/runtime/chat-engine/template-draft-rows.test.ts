@@ -76,7 +76,8 @@ test("the card's words: what it is, where it stands, and why a request failed", 
   assert.equal(templateDraftKindLine({ blanksCount: 1, documentType: null, practiceArea: null }), 'New template · 1 blank');
   assert.equal(templateDraftStatusLine('proposed'), null);
   assert.equal(templateDraftStatusLine('saved_private'), 'Saved to My templates');
-  assert.equal(templateDraftStatusLine('pending'), 'Sent to an admin for approval');
+  // Renamed 2 Dec 2026 (Arthur, thread 9ae498ae): was "Sent to an admin for approval".
+  assert.equal(templateDraftStatusLine('pending'), 'Suggested for Lawexa’s library');
   assert.equal(templateDraftStatusLine('rejected'), 'Not approved');
   assert.equal(templateDraftErrorSentence({ status: 404, message: 'x', errors: null }), "This draft isn't available to you.");
   assert.equal(
@@ -147,13 +148,15 @@ test("a read of the chat brings a streamed answer's card, and an admin's approve
   assert.equal(after?.template, 'tpl-8');
 });
 
-test('the card sits under the answer once its turn is over; Send to admin only for those allowed', () => {
+test('the card sits under the answer once its turn is over; Suggest for Lawexa’s library only for those allowed', () => {
   const root = join(here, '..', '..', 'features', 'conversations', 'conversation');
   const row = readFileSync(join(root, 'rows', 'AssistantMessageRow.tsx'), 'utf8');
   assert.match(row, /const templateDraft = isStreaming \|\| draining \? undefined : \(message as ChatMessage\)\.templateDraft;/);
   assert.match(row, /\{templateDraft && <TemplateDraftCardView card=\{templateDraft\} \/>\}/);
   const view = readFileSync(join(root, 'template-draft', 'TemplateDraftCard.tsx'), 'utf8');
-  assert.match(view, /\{card\.canSendToAdmin \? \(\s*<Button[\s\S]*?Send to admin/);
+  // Renamed 2 Dec 2026 (Arthur, thread 9ae498ae): the button was "Send to admin".
+  assert.match(view, /\{card\.canSendToAdmin \? \(\s*<Button[\s\S]*?Suggest for Lawexa&rsquo;s library\r?\n/);
+  assert.doesNotMatch(view, /Send to admin/);
   assert.match(view, /Save to my templates/);
   assert.match(view, /<TemplateDocument segments=\{draft\.data\.data\.segments\} \/>/);
   const engine = readFileSync(join(here, 'engine.ts'), 'utf8');
