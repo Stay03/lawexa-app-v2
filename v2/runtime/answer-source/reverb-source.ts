@@ -84,6 +84,13 @@ const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 2;
 
+/** The events that end a turn (the chat engine's terminal handlers). */
+const TERMINAL_EVENTS: ReadonlySet<string> = new Set(['completed', 'error', 'cancelled', 'timeout', 'failed']);
+/** What the SSE stream sends when the answer's stream has ended; the engine closes the turn on it. */
+const END_EVENT = 'end';
+/** After a turn's last event, how soon the catch-up is asked again while the server still says running. */
+const END_CONFIRM_MS = 1_500;
+
 export class ReverbAnswerSource implements SseLike {
   onerror: ((event: Event) => void) | null = null;
   onopen: ((event: Event) => void) | null = null;
@@ -103,6 +110,10 @@ export class ReverbAnswerSource implements SseLike {
   /** A reconnect came while a catch-up ran: what was sent during the drop may be newer than it. */
   private reconnectedMeanwhile = false;
   private sse: SseLike | null = null;
+  /** "end" was passed on: the answer's stream is over, once. */
+  private ended = false;
+  /** A turn's last event was passed on: the catch-up is asked until it says the stream has ended. */
+  private terminalSeen = false;
   private readonly setTimer: (callback: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
   private readonly executionId: string;
@@ -190,7 +201,32 @@ export class ReverbAnswerSource implements SseLike {
   private passOn(event: AnswerEvent) {
     this.lastSeq = event.seq;
     if (event.id) this.lastId = event.id;
+    // The server's own "end", if it ever sends one, ends the stream the same way.
+    if (event.type === END_EVENT) {
+      this.end();
+      return;
+    }
     this.dispatch(event.type, event.data, event.id);
+    // A turn's last event: the catch-up confirms the stream has ended, and "end" follows.
+    if (TERMINAL_EVENTS.has(event.type) && this.state !== CLOSED) {
+      this.terminalSeen = true;
+      this.catchUp();
+    }
+  }
+
+  /**
+   * The answer's stream is over: "end", once, as the SSE stream sends it, so
+   * the callers close the turn (the chat engine's `end` handler). Over Reverb
+   * no "end" comes on the channel; the catch-up's `state: "ended"` says it
+   * (the recorded e2e run, 3 December 2026: without this the turn stayed on
+   * "Working" with its Stop button after the answer was drawn).
+   */
+  private end() {
+    if (this.ended || this.state === CLOSED || this.sse) return;
+    this.ended = true;
+    this.dispatch(END_EVENT, {}, this.lastId);
+    // The callers usually close on "end"; the channel is left either way.
+    if (this.state !== CLOSED) this.leaveChannel();
   }
 
   /** No frame and no beat for 12 s: ask what happened (contract 6). */
@@ -227,6 +263,10 @@ export class ReverbAnswerSource implements SseLike {
         }
         for (const seq of [...this.held.keys()]) if (seq <= this.lastSeq) this.held.delete(seq);
         this.drain();
+        // Everything passed on and the server says the stream has ended: "end".
+        if (!caught.running && this.held.size === 0 && this.state !== CLOSED) this.end();
+        // The turn's last event came, but the server has not yet marked the stream ended: ask again shortly.
+        else if (caught.running && this.terminalSeen && this.state !== CLOSED) this.setTimer(() => this.catchUp(), END_CONFIRM_MS);
       })
       .catch(() => {
         // The next gap, beat, reconnect or silence asks again; the callers'

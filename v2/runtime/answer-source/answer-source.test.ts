@@ -71,12 +71,15 @@ function setup(afters: CatchUp[] = []) {
     clearTimer: (handle) => { if (typeof handle === 'number' && timers[handle]) timers[handle].live = false; },
   });
   const seen: string[] = [];
-  for (const name of ['text_delta', 'completed', 'heartbeat', 'tool_complete']) {
+  for (const name of ['text_delta', 'completed', 'heartbeat', 'tool_complete', 'error', 'cancelled', 'timeout']) {
     source.addEventListener(name, (event) => {
       const data = JSON.parse(event.data) as { delta?: string; content?: string };
       seen.push(`${name}:${event.lastEventId}:${data.delta ?? data.content ?? ''}`);
     });
   }
+  // "end" is counted apart: the turn closes on it (the chat engine's `end` handler).
+  let ends = 0;
+  source.addEventListener('end', () => { ends += 1; });
   /** Fire the live timer of this length (the 2 s join or the 12 s silence). */
   const fire = (ms: number) => {
     const timer = [...timers].reverse().find((t) => t.live && t.ms === ms);
@@ -84,7 +87,9 @@ function setup(afters: CatchUp[] = []) {
     timer.live = false;
     timer.callback();
   };
-  return { source, channel, asked, seen, fire, sse: () => sse, blocked: () => blocked };
+  /** Whether a live timer of this length is waiting (the 1.5 s re-ask after a turn's last event). */
+  const pending = (ms: number) => timers.some((t) => t.live && t.ms === ms);
+  return { source, channel, asked, seen, fire, pending, sse: () => sse, blocked: () => blocked, ends: () => ends };
 }
 
 const settle = async () => {
@@ -298,4 +303,77 @@ test('an expired stream’s terminal comes from the database with no id or seq, 
   await settle();
   assert.deepEqual(s.asked, ['0', '1-0'], 'the id held stays the last real one');
   assert.ok(s.seen.includes('completed::TEST saved answer'));
+});
+
+/* The turn ends (the recorded e2e run, 3 Dec 2026): over Reverb no "end"
+ * comes on the channel, unlike SSE, so the turn stayed on "Working" after its
+ * answer. The source now sends "end" once the catch-up says the stream ended. */
+
+test('(a) the catch-up says ended: what is left is passed on, then one "end", and the channel is left', async () => {
+  const s = setup([{ events: [ev(1), ev(2, 'completed', { data: { content: 'TEST answer' } })], running: false }]);
+  s.channel.joined!.onJoined();
+  await settle();
+  assert.deepEqual(s.seen, ['text_delta:1-0:t1', 'completed:2-0:TEST answer']);
+  assert.equal(s.ends(), 1);
+  assert.equal(s.channel.left, 1, 'nothing more to hear');
+});
+
+test('(b) a turn\'s last event over the socket: one catch-up confirms, then one "end"', async () => {
+  const s = setup([
+    { events: [], running: true },
+    { events: [], running: false },
+  ]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.frame(ev(1), ev(2, 'completed', { data: { content: 'TEST answer' } }));
+  await settle();
+  assert.deepEqual(s.asked, ['0', '2-0'], 'asked once after the last event');
+  assert.equal(s.ends(), 1);
+});
+
+test('(b2) the server has not marked the stream ended yet: asked again after 1.5 s, then "end"', async () => {
+  const s = setup([
+    { events: [], running: true },
+    { events: [], running: true },
+    { events: [], running: false },
+  ]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.frame(ev(1, 'completed', { data: { content: 'TEST answer' } }));
+  await settle();
+  assert.equal(s.ends(), 0, 'still running on the server');
+  assert.ok(s.pending(1_500));
+  s.fire(1_500);
+  await settle();
+  assert.equal(s.ends(), 1);
+});
+
+test('(c) the socket\'s last event and a catch-up that says ended, racing, still give one "end"', async () => {
+  const s = setup([
+    { events: [ev(1), ev(2, 'completed', { data: { content: 'TEST answer' } })], running: false },
+    { events: [], running: false },
+  ]);
+  s.channel.joined!.onJoined();
+  // The same last event arrives live while the join's catch-up is out.
+  s.channel.frame(ev(1), ev(2, 'completed', { data: { content: 'TEST answer' } }));
+  await settle();
+  s.channel.reconnect?.();
+  await settle();
+  assert.equal(s.seen.filter((line) => line.startsWith('completed')).length, 1, 'the last event once');
+  assert.equal(s.ends(), 1, 'one "end"');
+});
+
+test('(d) error, cancelled and timeout end the turn as completed does', async () => {
+  for (const type of ['error', 'cancelled', 'timeout']) {
+    const s = setup([
+      { events: [], running: true },
+      { events: [], running: false },
+    ]);
+    s.channel.joined!.onJoined();
+    await settle();
+    s.channel.frame(ev(1, type, { data: { message: `TEST ${type}` } }));
+    await settle();
+    assert.equal(s.seen.filter((line) => line.startsWith(`${type}:`)).length, 1, type);
+    assert.equal(s.ends(), 1, `${type} ends the turn`);
+  }
 });
