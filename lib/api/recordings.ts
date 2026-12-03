@@ -5,6 +5,7 @@ import type {
   RecordingListPage,
   RecordingLiveConfig,
   RecordingStart,
+  RecordingSource,
   RecordingTargetInput,
 } from '@/types/recording';
 
@@ -18,9 +19,13 @@ import type {
  * tab or a dead phone loses at most the last piece.
  */
 export const recordingsApi = {
-  /** Start a recording in a chat or a Space thread. The server builds the keyterms here. */
-  create: async (target: RecordingTargetInput, audioMime: string): Promise<ApiResponse<RecordingStart>> => {
-    const response = await apiClient.post<ApiResponse<RecordingStart>>('/recordings', { ...target, audio_mime: audioMime });
+  /**
+   * Start a recording in a chat or a Space thread. The server builds the keyterms here.
+   * `source` (Backend, 3 December 2026): "room" for the microphone, "call" for a call in
+   * another tab with the microphone; the summary is worded for a two-sided call.
+   */
+  create: async (target: RecordingTargetInput, audioMime: string, source: RecordingSource = 'room'): Promise<ApiResponse<RecordingStart>> => {
+    const response = await apiClient.post<ApiResponse<RecordingStart>>('/recordings', { ...target, audio_mime: audioMime, source });
     return response.data;
   },
 

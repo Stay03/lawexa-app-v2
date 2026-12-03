@@ -35,6 +35,13 @@ export interface RecordingStart {
 /** After Stop: what the server is doing with the recording. */
 export type RecordingStage = 'recording' | 'uploading' | 'transcribing' | 'summarising' | 'done' | 'failed';
 
+/**
+ * Where a recording's sound comes from (thread 19f0b34d, 3 December 2026):
+ * "room", the microphone; "call", a call in another browser tab mixed with
+ * the microphone. Sent on POST /recordings; the server reads a missing one as "room".
+ */
+export type RecordingSource = 'room' | 'call';
+
 export interface RecordingFileRef {
   id: number;
   name: string;

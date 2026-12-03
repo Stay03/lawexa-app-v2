@@ -1,6 +1,6 @@
 import { recordingsApi } from '@/lib/api/recordings';
 import { extractApiError } from '@/lib/utils/api-error';
-import type { RecordingLiveConfig, RecordingStage, RecordingTargetInput } from '@/types/recording';
+import type { RecordingLiveConfig, RecordingSource, RecordingStage, RecordingTargetInput } from '@/types/recording';
 import { ElevenLabsLiveSession } from './elevenlabs-live';
 import { heldRecording } from './held-recording';
 import { onRecordingUpdated } from './recording-events';
@@ -11,6 +11,7 @@ import {
   micProblem,
   PIECE_MS,
   pickAudioMime,
+  shareProblem,
   type LiveTranscript,
   type StartProblem,
 } from './recording-model';
@@ -58,6 +59,10 @@ export interface RecorderState {
    * minutes (a tab or phone asleep), so it finished what it had.
    */
   closedByServer: boolean;
+  /** Where the sound comes from: the room's microphone, or a call in another tab with the microphone. */
+  source: RecordingSource;
+  /** Recording a call with the microphone refused or missing: only the call's sound is recorded. */
+  micMissing: boolean;
 }
 
 const IDLE: RecorderState = {
@@ -75,6 +80,8 @@ const IDLE: RecorderState = {
   stage: null,
   stageError: null,
   closedByServer: false,
+  source: 'room',
+  micMissing: false,
 };
 
 /** 409 recording_stopped: the server closed the recording itself. */
@@ -123,6 +130,14 @@ export class RecorderController {
   private readonly target: RecordingTargetInput;
 
   private stream: MediaStream | null = null;
+  /**
+   * Recording a call: the shared tab, the microphone and the graph that mixes
+   * them into `stream`. The mix is never played back, so nothing echoes into
+   * the call.
+   */
+  private shared: MediaStream | null = null;
+  private mic: MediaStream | null = null;
+  private mixer: AudioContext | null = null;
   private recorder: MediaRecorder | null = null;
   private audio: AudioContext | null = null;
   private worklet: AudioWorkletNode | null = null;
@@ -177,7 +192,14 @@ export class RecorderController {
       this.set({ ...IDLE, phase: 'problem', problem: { kind: 'recording_elsewhere', message: null } });
       return;
     }
-    this.set({ ...IDLE, phase: 'consent' });
+    // "Try again" after a problem keeps the source the person chose.
+    this.set({ ...IDLE, phase: 'consent', source: this.state.source });
+  };
+
+  /** The consent screen's choice: the room's microphone, or a call in another tab. */
+  chooseSource = (source: RecordingSource) => {
+    if (this.state.phase !== 'consent') return;
+    this.set({ source });
   };
 
   cancel = () => {
@@ -195,17 +217,22 @@ export class RecorderController {
     const mime = pickAudioMime((type) => MediaRecorder.isTypeSupported(type));
     if (!mime) return this.fail('unsupported');
 
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    } catch (error) {
-      return this.fail(micProblem(error));
+    if (this.state.source === 'call') {
+      const problem = await this.captureCall();
+      if (problem) return this.fail(problem);
+    } else {
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+      } catch (error) {
+        return this.fail(micProblem(error));
+      }
     }
-    // Left while the browser asked for the microphone: nothing was recorded, let it go.
+    // Left while the browser asked for the microphone or the tab: nothing was recorded, let it go.
     if (this.disposed) return this.releaseMedia();
 
     let live: RecordingLiveConfig;
     try {
-      const answer = await recordingsApi.create(this.target, mime);
+      const answer = await recordingsApi.create(this.target, mime, this.state.source);
       if (!answer.data) throw new Error(answer.message);
       this.set({ recordingUuid: answer.data.uuid });
       live = answer.data.live;
@@ -415,6 +442,51 @@ export class RecorderController {
     return Math.max(0, (performance.now() - this.startedAt - this.pausedTotal - pausedNow) / 1000);
   }
 
+  /**
+   * A call in another tab (thread 19f0b34d): the browser's tab picker shares
+   * the call's tab with its sound, the microphone records the person, and
+   * WebAudio mixes the two into `stream`, which the rest of the recorder uses
+   * as it uses the microphone alone. Runs first in Start, inside the click, as
+   * the tab picker requires. Returns the problem when it cannot start.
+   */
+  private async captureCall(): Promise<StartProblem | null> {
+    if (typeof navigator.mediaDevices.getDisplayMedia !== 'function') return 'unsupported';
+    try {
+      this.shared = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    } catch (error) {
+      return shareProblem(error);
+    }
+    const tabSound = this.shared.getAudioTracks();
+    // Shared without "Also share tab audio": nothing of the call would be heard.
+    if (tabSound.length === 0) return 'no_tab_audio';
+    // The picture is not recorded; kept, not stopped, so the browser keeps the share open.
+    for (const track of this.shared.getVideoTracks()) track.enabled = false;
+    // The browser's own "Stop sharing" ends the recording as Stop does.
+    tabSound[0].addEventListener('ended', () => void this.stop());
+
+    try {
+      this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    } catch {
+      // No microphone: the call's sound alone, and the panel says so.
+      this.mic = null;
+    }
+
+    try {
+      const mixer = new AudioContext();
+      this.mixer = mixer;
+      const mix = mixer.createMediaStreamDestination();
+      mixer.createMediaStreamSource(new MediaStream(tabSound)).connect(mix);
+      if (this.mic) mixer.createMediaStreamSource(this.mic).connect(mix);
+      // Not connected to the speakers: the call already plays in its own tab.
+      await mixer.resume();
+      this.stream = mix.stream;
+    } catch {
+      return 'unsupported';
+    }
+    this.set({ micMissing: this.mic === null });
+    return null;
+  }
+
   private async startLiveAudio(config: RecordingLiveConfig) {
     if (!this.stream) return;
     try {
@@ -528,6 +600,12 @@ export class RecorderController {
     this.audio = null;
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = null;
+    // A call's tab share and microphone: the browser's sharing bar and mic light go off.
+    for (const track of [...(this.shared?.getTracks() ?? []), ...(this.mic?.getTracks() ?? [])]) track.stop();
+    this.shared = null;
+    this.mic = null;
+    void this.mixer?.close().catch(() => {});
+    this.mixer = null;
     void this.wakeLock?.release().catch(() => {});
     this.wakeLock = null;
   }
