@@ -16,6 +16,10 @@ import { clock } from './recording-model';
  * mounted outside the shell, so it clears the notch with the safe area itself.
  * Tapping the bar goes back to that chat; Stop finishes it as the box's Stop
  * does, and the recording's card arrives in its chat.
+ *
+ * On a phone the recorder fills the screen, so it has a Minimise (Arthur,
+ * 3 December 2026, thread 19f0b34d): the bar then shows on the recording's own
+ * page too, and tapping it opens the screen again.
  */
 export function RecordingBar() {
   const current = useSyncExternalStore(heldRecording.subscribe, heldRecording.view, () => NO_VIEW);
@@ -23,7 +27,7 @@ export function RecordingBar() {
   return <HeldRecordingBar held={current.held} />;
 }
 
-const NO_VIEW: HeldView = { held: null, boxed: false };
+const NO_VIEW: HeldView = { held: null, boxed: false, minimised: false };
 
 /** The bar for one held recording (the page decides whether it shows). */
 export function HeldRecordingBar({ held }: { held: HeldRecording }) {
@@ -40,6 +44,8 @@ export function HeldRecordingBar({ held }: { held: HeldRecording }) {
       <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-background/95 py-1 pr-1 pl-1 shadow-lg backdrop-blur-sm">
         <Link
           href={href}
+          // Back to the recording's page, and its phone screen opens again if it was minimised.
+          onClick={heldRecording.restore}
           aria-label={`${line}. Go back to the recording`}
           className={cn('flex items-center gap-2.5 rounded-full py-1.5 pr-2 pl-3 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/70', FOCUS_RING)}
         >

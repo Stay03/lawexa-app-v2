@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { barLine, barShows, heldRecording } from './held-recording';
+import { barLine, barShows, heldRecording, screenMinimised } from './held-recording';
 import { clock } from './recording-model';
 import type { RecorderController, RecorderPhase } from './recorder-controller';
 
@@ -126,4 +126,34 @@ test('signing out past its time lets the recording go at once (no leave-page pro
   await heldRecording.finish(20);
   assert.equal(recorder.calls.abandon, 1);
   assert.equal(heldRecording.get(), null);
+});
+
+/* A phone's recording screen can be minimised (Arthur, 3 Dec 2026, thread 19f0b34d). */
+
+test('minimising the phone screen keeps the recording, shows the bar on its own page, and the bar brings it back', () => {
+  const recorder = fakeRecorder();
+  heldRecording.attach(recorder);
+  heldRecording.hold({ key: 'c:min', href: '/c/min', recorder });
+  assert.equal(barShows(heldRecording.view()), false, 'its box shows it');
+  heldRecording.minimise(recorder);
+  const minimisedView = heldRecording.view();
+  assert.equal(screenMinimised(minimisedView, recorder), true);
+  assert.equal(barShows(minimisedView), true, 'the bar stands in for the screen on the same page');
+  assert.equal(recorder.calls.stop, 0, 'minimising never stops it');
+  // The bar's tap: the screen comes back and the bar hides.
+  heldRecording.restore();
+  assert.equal(screenMinimised(heldRecording.view(), recorder), false);
+  assert.equal(barShows(heldRecording.view()), false);
+  // Stopped while minimised: the screen shows again for its "Finalising" steps.
+  heldRecording.minimise(recorder);
+  recorder.move('finalising');
+  assert.equal(heldRecording.view().minimised, false);
+  assert.equal(heldRecording.detach(recorder), false);
+});
+
+test('only the held recording can be minimised', () => {
+  const other = fakeRecorder();
+  heldRecording.minimise(other);
+  assert.equal(heldRecording.view().minimised, false);
+  assert.equal(screenMinimised(heldRecording.view(), other), false);
 });

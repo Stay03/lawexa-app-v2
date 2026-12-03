@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, CloudUpload, Loader2, Mic, Pause, Play, RotateCw, ShieldCheck, Smartphone, Square, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, CloudUpload, Loader2, Mic, Pause, Play, RotateCw, ShieldCheck, Smartphone, Square, X } from 'lucide-react';
 
 import {
   AlertDialog,
@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
+import { heldRecording, screenMinimised, type HeldView } from './held-recording';
 import type { RecorderController, RecorderState } from './recorder-controller';
 import {
   clock,
@@ -285,6 +286,8 @@ function SavedNote({ state }: { state: RecorderState }) {
   );
 }
 
+const NO_HELD_VIEW: HeldView = { held: null, boxed: false, minimised: false };
+
 export function RecordingPanel({
   state,
   recorder,
@@ -297,9 +300,12 @@ export function RecordingPanel({
   /** Recording into a Space channel or thread: the results are posted there, not "in the chat". */
   inSpace?: boolean;
 }) {
+  const held = useSyncExternalStore(heldRecording.subscribe, heldRecording.view, () => NO_HELD_VIEW);
   const { phase } = state;
   if (phase !== 'live' && phase !== 'stopping' && phase !== 'finalising') return null;
   const finalising = phase === 'finalising';
+  // The phone's screen is put away: the bar at the top stands in for it (thread 19f0b34d).
+  const minimised = screenMinimised(held, recorder);
   const doneLine = [
     state.closedByServer ? 'Lawexa closed this recording because nothing reached it for 10 minutes. It is finishing what was saved.' : null,
     state.stage === 'done'
@@ -368,15 +374,29 @@ export function RecordingPanel({
         )}
       </section>
 
-      {typeof document !== 'undefined'
+      {typeof document !== 'undefined' && !minimised
         ? createPortal(
             <section
               aria-label="Recording"
               className="fixed inset-0 z-50 flex flex-col bg-background px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] md:hidden"
             >
               <header className="flex min-h-10 items-center gap-2">
+                {/* Minimise while it records (Arthur, 3 December 2026): the recording carries on
+                    and the bar at the top brings this screen back, from this page or any other. */}
+                {finalising ? (
+                  <span aria-hidden className="size-8 shrink-0" />
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Minimise the recording. It keeps recording."
+                    onClick={() => heldRecording.minimise(recorder)}
+                    className={cn('v2-interactive flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary', FOCUS_RING)}
+                  >
+                    <ChevronDown aria-hidden className="size-5" />
+                  </button>
+                )}
                 <p className="min-w-0 flex-1 truncate text-center text-[13px] font-medium text-muted-foreground">{title}</p>
-                {closeButton}
+                {closeButton ?? <span aria-hidden className="size-8 shrink-0" />}
               </header>
 
               <div className="flex flex-col items-center gap-3 pt-6 pb-5">
