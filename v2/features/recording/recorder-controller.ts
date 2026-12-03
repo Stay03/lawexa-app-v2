@@ -244,10 +244,13 @@ export class RecorderController {
     }
     // Left while the server made the recording: it holds no audio, and the server closes it.
     if (this.disposed) return this.releaseMedia();
+    // The microphone, or a call's mix: set above on every path that reaches here.
+    const stream = this.stream;
+    if (!stream) return this.fail('unsupported');
 
     const uuid = this.state.recordingUuid as string;
     this.queue = this.makeQueue(uuid);
-    this.recorder = new MediaRecorder(this.stream, { mimeType: mime });
+    this.recorder = new MediaRecorder(stream, { mimeType: mime });
     this.recorder.ondataavailable = (event) => this.queue?.push(event.data);
     this.recorder.start(PIECE_MS);
     this.startedAt = performance.now();
