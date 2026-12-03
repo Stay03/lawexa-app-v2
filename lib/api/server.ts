@@ -4,7 +4,27 @@ import type {
   PublicQuizPodiumRow,
 } from '@/types/channel-quiz';
 import type { StatuteStatus } from '@/types/statute';
-import { shownCitation } from '@/lib/utils/display-citation';
+import { reportCitation, shownCitation } from '@/lib/utils/display-citation';
+
+/**
+ * How long a read for a share card or a page's tags may take. A link preview
+ * fetcher gives up after a few seconds of its own; past this the read is
+ * abandoned and the card falls back (never kept: `no-store`), so a slow API
+ * costs one plain card, not a hung unfurl (Techlead's review, 2 Dec 2026).
+ */
+export const CARD_READ_TIMEOUT_MS = 4000;
+
+/*
+ * NO CACHING FOR A READ THAT CAN TURN PRIVATE (Lucy's live check, 2 December
+ * 2026, thread 44c7dd83: a chat un-shared at 04:43 still unfurled with its
+ * title at 04:55). A chat, a radar report, a quiz, an invite link and a quiz
+ * challenge can stop being public at any moment, and a revalidated fetch kept
+ * serving the last public answer: the 404 that followed never replaced it.
+ * These reads are `cache: 'no-store'`, so the next unfurl after un-sharing
+ * shows the private card. Cases and statutes are a public catalogue and keep
+ * their windows. A chat's 404 is still remembered for a minute (the miss
+ * list), which only ever errs towards private.
+ */
 
 export interface SeoMeta {
   title: string;
@@ -40,8 +60,9 @@ export const CONVERSATION_MISS_LIMIT = 500;
  * list prefetches each chat row's `/c/{id}`, and each prefetch runs
  * `generateMetadata`, so every Space open asked the backend once per chat row
  * for an answer that never changes (4 reads per open, the same 4 again 11 s
- * later, on a local trace). Only a 404 is remembered: a 200 keeps its own
- * `revalidate`, and a refusal or a failure is asked again next time.
+ * later, on a local trace). Only a 404 is remembered: a 200 is never kept
+ * (`no-store` since 2 December 2026: a chat un-shared must lose its card at
+ * once), and a refusal or a failure is asked again next time.
  */
 const conversationMisses = new Map<string, number>();
 
@@ -93,7 +114,8 @@ export async function fetchConversationForMetadata(
       headers: {
         Accept: 'application/json',
       },
-      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
+      cache: 'no-store',
     });
 
     if (response.status === 404) {
@@ -122,6 +144,10 @@ export interface CaseMetadata {
   title: string;
   displayTitle: string;
   citation: string | null;
+  /** The LELR citation alone, for the share card (Stay: cards show display_citation only). */
+  displayCitation: string | null;
+  /** The law report citation the share card shows after it (thread 95471daa), or null. */
+  reportCitation: string | null;
   court: string | null;
   country: string | null;
   judgmentDate: string | null;
@@ -171,6 +197,8 @@ export function caseMetadataFrom(answer: unknown): CaseMetadata | null {
     title: data.title,
     displayTitle: data.display_title || data.title,
     citation: shownCitation(data),
+    displayCitation: data.display_citation?.trim() || null,
+    reportCitation: reportCitation(data),
     court: data.court?.name ?? null,
     country: data.country?.name ?? null,
     judgmentDate: data.judgment_date ?? null,
@@ -223,7 +251,7 @@ export async function fetchCaseForMetadata(
         next: { revalidate: 300 },
         // Bounded: a hung upstream must not stall `generateMetadata` (and with
         // it the whole page render) — the card degrades to the site default.
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       }
     );
 
@@ -398,7 +426,7 @@ export async function fetchStatuteForMetadata(
         next: { revalidate: 86400 },
         // Bounded: a hung upstream must not stall `generateMetadata` or the OG
         // route — the card degrades to the site default.
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
       }
     );
 
@@ -532,7 +560,8 @@ export async function fetchScanForMetadata(
       `${apiUrl}/api/public/radars/${radarUuid}/scans/${scanUuid}`,
       {
         headers: { Accept: 'application/json' },
-        next: { revalidate: 60 },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
+        cache: 'no-store',
       }
     );
 
@@ -604,6 +633,7 @@ export async function fetchPublicQuizResults(
       `${apiUrl}/api/public/quiz-games/${encodeURIComponent(gameUuid)}/results`,
       {
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
         next: { revalidate: PUBLIC_QUIZ_RESULTS_REVALIDATE_SECONDS },
       }
     );
@@ -739,7 +769,8 @@ export async function fetchQuizPreviewForMetadata(
       `${apiUrl}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/preview`,
       {
         headers: { Accept: 'application/json' },
-        next: { revalidate: 60 },
+        signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
+        cache: 'no-store',
       },
     );
 
@@ -783,4 +814,94 @@ function readQuizPreview(body: unknown): QuizPreviewMetadata | null {
     question_count: questions.length,
     visibility,
   };
+}
+
+/** A Space invite link's public fields, as its card and tags read them. */
+export interface InviteMetadata {
+  spaceName: string;
+  channelName: string | null;
+  inviterName: string | null;
+  description: string | null;
+  spaceType: string | null;
+  memberCount: number | null;
+  /**
+   * The live quiz the link leads into, while its game is still on (lobby to
+   * reveal); null for a plain invite and for a game that has finished or was
+   * cancelled (Stay's yes, 2 Dec 2026, thread 44c7dd83).
+   */
+  liveGame: { quizTitle: string | null } | null;
+}
+
+/** A game still being played or about to be: its link leads into it. */
+const LIVE_GAME_STATUSES = new Set(['lobby', 'countdown', 'question_open', 'reveal']);
+
+/** The invite route's answer as {@link InviteMetadata}, or `null` when it names no Space. Pure. */
+export function readInviteForMetadata(body: unknown): InviteMetadata | null {
+  const invite = (body as { data?: Record<string, unknown> } | null)?.data;
+  if (!invite || typeof invite.space_name !== 'string' || !invite.space_name) return null;
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  const channelName = text(invite.channel_name);
+  const game = invite.game as { status?: unknown; quiz_title?: unknown } | null | undefined;
+  return {
+    spaceName: invite.space_name,
+    channelName,
+    inviterName: text(invite.inviter_name),
+    description: channelName ? text(invite.channel_description) : text(invite.space_description),
+    spaceType: text(invite.space_type),
+    memberCount: typeof invite.member_count === 'number' ? invite.member_count : null,
+    liveGame: game && typeof game.status === 'string' && LIVE_GAME_STATUSES.has(game.status) ? { quizTitle: text(game.quiz_title) } : null,
+  };
+}
+
+/**
+ * A Space invite link's public read (`GET /api/invite-links/{code}`,
+ * deliberately unauthenticated), shared by `/join/{code}`'s tags and its
+ * share card. Sixty seconds of `revalidate`, as the page had.
+ */
+export async function fetchInviteForMetadata(code: string): Promise<InviteMetadata | null> {
+  try {
+    const response = await fetch(`${getApiUrl().replace(/\/$/, '')}/api/invite-links/${encodeURIComponent(code)}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    return readInviteForMetadata(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+/** Who challenged and what they scored, for a challenge link's card. */
+export interface QuizChallengeMetadata {
+  name: string;
+  points: number;
+  maxPoints: number;
+}
+
+/** The challenge route's answer, or `null` unless it names a finished attempt. Pure. */
+export function readQuizChallenge(body: unknown): QuizChallengeMetadata | null {
+  const data = (body as { success?: unknown; data?: Record<string, unknown> } | null);
+  if (data?.success !== true || !data.data) return null;
+  const { challenger, points, max_points: maxPoints } = data.data as { challenger?: { name?: unknown }; points?: unknown; max_points?: unknown };
+  if (typeof challenger?.name !== 'string' || typeof points !== 'number' || typeof maxPoints !== 'number' || maxPoints <= 0) return null;
+  return { name: challenger.name, points, maxPoints };
+}
+
+/**
+ * A quiz challenge link's public read (`GET /api/channel-quizzes/{quiz}/challenge/{attempt}`,
+ * no sign-in; Backend 7a007a8c), so `?from=` puts the score to beat on the
+ * card. `null` for an attempt that is not a finished one at this quiz.
+ */
+export async function fetchQuizChallengeForMetadata(quizUuid: string, attemptUuid: string): Promise<QuizChallengeMetadata | null> {
+  try {
+    const response = await fetch(
+      `${getApiUrl().replace(/\/$/, '')}/api/channel-quizzes/${encodeURIComponent(quizUuid)}/challenge/${encodeURIComponent(attemptUuid)}`,
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CARD_READ_TIMEOUT_MS), cache: 'no-store' },
+    );
+    if (!response.ok) return null;
+    return readQuizChallenge(await response.json());
+  } catch {
+    return null;
+  }
 }

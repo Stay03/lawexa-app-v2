@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { privateCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 import { SpaceScreen } from '@/v2/features/spaces/detail/SpaceScreen';
 
 /**
@@ -27,6 +29,9 @@ import { SpaceScreen } from '@/v2/features/spaces/detail/SpaceScreen';
 export const metadata: Metadata = {
   title: 'Space',
   robots: { index: false, follow: false },
+  // A Space's name is membership-gated: a pasted Space link gets the private
+  // card, which names nothing (thread 44c7dd83).
+  ...shareMetadata({ card: privateCard('Space'), image: 'private/space' }),
 };
 
 export default async function V2SpacePage({

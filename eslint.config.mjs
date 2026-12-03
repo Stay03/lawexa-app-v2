@@ -144,8 +144,16 @@ const eslintConfig = defineConfig([
               // (Stay, thread 085a980c; Techlead's yes, 25 November 2026). It
               // is the single entry file, it mounts every v2 provider and style
               // the rows need itself, and only the admin conversation page
-              // imports it, so the v2 rows load on that route alone. Any other
-              // v1 import of v2 still fails here.
+              // imports it, so the v2 rows load on that route alone.
+              //
+              // `features/private-items/TemplateDocument.tsx` is the second
+              // crossing that carries v2 runtime, on purpose: the admin
+              // template page draws a template's text as it reads, with its
+              // layout and blanks, the same page the person's own templates
+              // use (Techlead's yes, 2 December 2026, thread 9ae498ae). It
+              // brings the draft panel's document walker and its three
+              // stylesheets with it, and only the admin template page imports
+              // it. Any other v1 import of v2 still fails here.
               except: [
                 "cookie.ts",
                 "routes.manifest.ts",
@@ -154,9 +162,10 @@ const eslintConfig = defineConfig([
                 "bar-tuning.ts",
                 "bar-colour-test.ts",
                 "features/conversations/admin-view/AdminTranscript.tsx",
+                "features/private-items/TemplateDocument.tsx",
               ],
               message:
-                "v1 code must not import from v2 (only @/v2/cookie, @/v2/stream-style, @/v2/search-position, @/v2/bar-tuning, @/v2/bar-colour-test, @/v2/routes.manifest and the admin conversation view's AdminTranscript are sanctioned crossings).",
+                "v1 code must not import from v2 (only @/v2/cookie, @/v2/stream-style, @/v2/search-position, @/v2/bar-tuning, @/v2/bar-colour-test, @/v2/routes.manifest the admin conversation view's AdminTranscript and the admin template page's TemplateDocument are sanctioned crossings).",
             },
           ],
         },

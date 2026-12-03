@@ -71,6 +71,15 @@ export const recordingsApi = {
     return response.data;
   },
 
+  /**
+   * Remove a recording no sound reached (failed at "join", no audio file).
+   * Owner only; the server refuses any other recording with 409.
+   */
+  remove: async (uuid: string): Promise<ApiResponse<null>> => {
+    const response = await apiClient.delete<ApiResponse<null>>(`/recordings/${uuid}`);
+    return response.data;
+  },
+
   /** Run a failed step again, from where it failed. The audio is never lost on a failure. */
   retry: async (uuid: string): Promise<ApiResponse<Recording>> => {
     const response = await apiClient.post<ApiResponse<Recording>>(`/recordings/${uuid}/retry`);

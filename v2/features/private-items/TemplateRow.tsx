@@ -94,7 +94,7 @@ export function TemplateRow({
                 <Pencil />
                 Rename
               </DropdownMenuItem>
-              {failed ? (
+              {failed && row.file ? (
                 <DropdownMenuItem onSelect={onRetry}>
                   <RotateCw />
                   Try reading again

@@ -4,6 +4,7 @@ import { createContext, useContext, useMemo } from 'react';
 
 import type { QuestionCardAnswer } from '@/types/chat';
 import type { SkillDraftStatus } from '@/types/skill-draft';
+import type { TemplateDraftStatus } from '@/types/template-draft';
 import type { DraftEditLineFields } from '@/v2/features/notes/types';
 import type { OpenCard } from './question-card/open-card';
 
@@ -44,6 +45,8 @@ interface V2ChatContextValue {
    * reaches the chat's engine. A no-op outside a chat screen.
    */
   settleSkillDraft: (draft: string, status: SkillDraftStatus) => void;
+  /** The same for a template draft's card, with the template it became. A no-op outside a chat screen. */
+  settleTemplateDraft: (draft: string, status: TemplateDraftStatus, template?: string | null) => void;
   /**
    * The server started a turn from this screen without a send (an owner's
    * yes to using their own template in a Space, thread 9ae498ae): the chat
@@ -75,6 +78,7 @@ export function V2ChatProvider({
   applyDraftEditLine,
   cardQuestions = null,
   settleSkillDraft = settleNothing,
+  settleTemplateDraft = settleNothing,
   followResumedTurn = settleNothing,
   inSpace = false,
 }: {
@@ -86,6 +90,7 @@ export function V2ChatProvider({
   applyDraftEditLine: (answer: DraftEditLineFields) => void;
   cardQuestions?: CardQuestions | null;
   settleSkillDraft?: (draft: string, status: SkillDraftStatus) => void;
+  settleTemplateDraft?: (draft: string, status: TemplateDraftStatus, template?: string | null) => void;
   followResumedTurn?: (executionId: string) => void;
   inSpace?: boolean;
 }) {
@@ -93,8 +98,19 @@ export function V2ChatProvider({
   // (tokens flow through the per-message streaming store, not this context), so
   // the card subtree never re-renders on stream growth.
   const value = useMemo<V2ChatContextValue>(
-    () => ({ sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, followResumedTurn, inSpace }),
-    [sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, followResumedTurn, inSpace],
+    () => ({
+      sendMessage,
+      isStreaming,
+      canSend,
+      conversationId,
+      applyDraftEditLine,
+      cardQuestions,
+      settleSkillDraft,
+      settleTemplateDraft,
+      followResumedTurn,
+      inSpace,
+    }),
+    [sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, settleTemplateDraft, followResumedTurn, inSpace],
   );
   return <V2ChatContext.Provider value={value}>{children}</V2ChatContext.Provider>;
 }

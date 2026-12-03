@@ -132,7 +132,8 @@ export function PlanCard({
   );
 }
 
-function BenefitList({ lines }: { lines: readonly string[] }) {
+/** A card's benefit lines, each with a tick. The organisation cards list theirs the same way. */
+export function BenefitList({ lines }: { lines: readonly string[] }) {
   return (
     <ul className="flex flex-col gap-2">
       {lines.map((line) => (
@@ -146,7 +147,7 @@ function BenefitList({ lines }: { lines: readonly string[] }) {
 }
 
 /** The lines v1 kept under "More features", closed until the reader opens them. */
-function MoreBenefits({ lines }: { lines: readonly string[] }) {
+export function MoreBenefits({ lines }: { lines: readonly string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>

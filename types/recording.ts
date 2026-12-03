@@ -57,6 +57,12 @@ export interface Recording {
   stage: RecordingStage;
   /** A plain sentence when a step failed. */
   error: string | null;
+  /**
+   * The step that failed ("join", "transcribe", ...), null unless stage is
+   * "failed". A failed "join" with no audio file means no sound ever reached
+   * the server (Arthur's choice 2, 2 December 2026, thread 1819cd6d).
+   */
+  failed_step?: string | null;
   duration_seconds: number | null;
   speaker_count: number | null;
   created_at: string;

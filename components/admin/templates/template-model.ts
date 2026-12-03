@@ -7,6 +7,7 @@ import type {
   AdminTemplateRow,
   AdminTemplateStatus,
 } from '@/types/admin-templates';
+import type { TemplateSegment } from '@/types/private-items';
 
 /**
  * The rules of the admin templates page (Stay's go 4 November 2026, thread
@@ -15,6 +16,26 @@ import type {
  * whether a draft may go live, and when the list keeps asking for news.
  * Backend's contract is `/api/admin/templates`.
  */
+
+/** What a template is called: its name, else its file's name. */
+export function templateTitle(row: Pick<AdminTemplateRow, 'name' | 'source'>): string {
+  return row.name || row.source?.original_name || 'Untitled template';
+}
+
+/** Where a template came from, under its name in the list. */
+export function sourceLine(row: Pick<AdminTemplateRow, 'source'>, formatBytes: (bytes: number) => string): string {
+  return row.source ? `${row.source.original_name} · ${formatBytes(row.source.size)}` : 'Drafted in chat';
+}
+
+/**
+ * The admin's text as the segments the template page draws: each blank, found
+ * as the server finds it (BLANK_PATTERN), by its name without the brackets.
+ */
+export function previewSegments(text: string): TemplateSegment[] {
+  return blankSegments(text).map((segment) =>
+    segment.blank ? { type: 'blank', name: segment.text.slice(1, -1) } : { type: 'text', text: segment.text },
+  );
+}
 
 /** Backend's limits: at most 20 files a request, each up to 20 MB, Word, RTF or PDF. */
 export const TEMPLATE_UPLOAD = {

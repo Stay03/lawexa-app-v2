@@ -24,11 +24,19 @@ test('the public answer maps to the metadata the page and the card read', () => 
     title: 'Nwadike v Ibekwe',
     displayTitle: 'Nwadike v Ibekwe',
     citation: '(1987) 4 NWLR (Pt. 67) 718; (1987) LELR-11530 (NG-SC)',
+    displayCitation: null,
+    reportCitation: null,
     court: 'Supreme Court of Nigeria',
     country: 'Nigeria',
     judgmentDate: '1987-12-04',
     summary: 'A ground of appeal that raises a question of fact or mixed law and fact cannot be heard without leave.',
   });
+});
+
+test('the share card\'s citation is display_citation alone, never the full citation', () => {
+  const metadata = caseMetadataFrom({ ...nwadike, data: { ...nwadike.data, display_citation: ' (1987) LELR-11530 (NG-SC) ' } });
+  assert.equal(metadata?.displayCitation, '(1987) LELR-11530 (NG-SC)');
+  assert.equal(caseMetadataFrom(nwadike)?.displayCitation, null);
 });
 
 test('the route\'s meta block is not used, so a wrong SEO title never reaches the page', () => {

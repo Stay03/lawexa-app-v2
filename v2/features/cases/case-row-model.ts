@@ -1,7 +1,7 @@
 import type { Case } from '@/types/case';
 import type { TrendingCaseDetailItem } from '@/types/trending';
 import { firstCitation, formatCaseName } from './case-name';
-import { shownCitation } from '@/lib/utils/display-citation';
+import { reportCitation, shownCitation } from '@/lib/utils/display-citation';
 
 /** A renderable ISO alpha-2 flag code from whichever field carries one. */
 export function toAlpha2(
@@ -62,6 +62,8 @@ export interface CaseRowModel {
    * leaves out, as the page does when the case has none.
    */
   fullCitation: string | null;
+  /** The law report citation shown under the Lawexa one (`reportCitation`), or null. */
+  reportCitation: string | null;
   topic: string | null;
   isVerified: boolean;
   bookmarksCount: number | null;
@@ -86,6 +88,7 @@ export function browseRow(item: Case): CaseRowModel {
     tags: item.tags ?? [],
     isBookmarked: item.is_bookmarked,
     fullCitation: shownCitation(item),
+    reportCitation: reportCitation(item),
     topic: item.topic?.trim() || null,
     isVerified: item.is_verified === true,
     bookmarksCount: item.bookmarks_count,
@@ -111,6 +114,7 @@ export function trendingRow(item: TrendingCaseDetailItem): CaseRowModel {
     tags: item.tags ?? [],
     isBookmarked: item.is_bookmarked,
     fullCitation: shownCitation(item),
+    reportCitation: reportCitation(item),
     topic: item.topic?.trim() || null,
     isVerified: item.is_verified === true,
     bookmarksCount: item.bookmarks_count ?? null,

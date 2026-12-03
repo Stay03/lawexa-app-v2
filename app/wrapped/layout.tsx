@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { SEO, getAppUrl } from '@/lib/constants/seo';
 import { WRAPPED_COLOURS } from '@/lib/wrapped/theme';
 import { fetchWrapped26Window } from '@/lib/wrapped26/window';
-import { wrappedBody, wrappedDisplay } from './fonts';
+import { wrappedFontVariables } from './fonts';
 import './wrapped.css';
 import './wrapped26.css';
 
@@ -67,7 +67,7 @@ export const viewport: Viewport = {
 
 export default function WrappedLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`wrapped-root ${wrappedDisplay.variable} ${wrappedBody.variable}`} style={palette}>
+    <div className={`wrapped-root ${wrappedFontVariables}`} style={palette}>
       {children}
     </div>
   );

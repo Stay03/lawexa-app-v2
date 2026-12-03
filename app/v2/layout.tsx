@@ -41,6 +41,7 @@ import '@/v2/shell/shell.css';
    soft-nav reason `shell.css` is. Separate file because that one declares
    itself mechanics-only and these are colours. */
 import '@/v2/shell/tokens.css';
+import { RecordingBar } from '@/v2/features/recording/RecordingBar';
 
 /**
  * v2 metadata convention (exemplar for every phase-3+ feature route):
@@ -390,7 +391,15 @@ export default async function V2Layout({
                       is moving to one, from the tap's first frame; nothing
                       anywhere else. */}
                   <AppShell
-                    header={<V2Header user={user} />}
+                    header={
+                      <>
+                        <V2Header user={user} />
+                        {/* A recording carries on across pages: its bar, a band under the
+                            top bar, on every page but its own chat, or on that chat too
+                            when its phone screen is minimised (threads 1819cd6d, 19f0b34d). */}
+                        <RecordingBar />
+                      </>
+                    }
                     dock={
                       <>
                         <DockHost />

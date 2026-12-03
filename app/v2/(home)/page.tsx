@@ -1,3 +1,7 @@
+import type { Metadata } from 'next';
+
+import { siteCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 import { V2Home } from '../home';
 
 /**
@@ -42,6 +46,18 @@ import { V2Home } from '../home';
  * `loading.tsx` while it did.
  */
 export const unstable_dynamicStaleTime = 300;
+
+/**
+ * The home page's share card, and a referral link's (`/?ref=CODE`): "You are
+ * invited to Lawexa" (B2, thread 44c7dd83). Reads no data, so it costs the
+ * page nothing; the referrer is not named because the code is not looked up.
+ */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ ref?: string | string[] }> }): Promise<Metadata> {
+  const referral = Boolean((await searchParams).ref);
+  return shareMetadata(
+    referral ? { card: siteCard('referral'), image: 'site/referral' } : { card: siteCard('home'), image: 'site/home', path: '/' },
+  );
+}
 
 export default function V2HomePage() {
   return <V2Home tab="chat" />;

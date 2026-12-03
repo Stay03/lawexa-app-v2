@@ -33,6 +33,8 @@ export interface CaseHeaderFacts {
   name: string;
   rawTitle: string;
   citation: string | null;
+  /** The law report citation (NWLR, LPELR ...) shown under the Lawexa one, or null (`reportCitation`). */
+  reportCitation: string | null;
   suitNo: string | null;
   topic: string | null;
   outcome: string | null;
@@ -90,10 +92,19 @@ export function CaseHeader({ facts, actions }: { facts: CaseHeaderFacts; actions
         // No dot between the citation and the suit number: at phone width the
         // line wraps there, and the dot then opened the second line on its
         // own. The copy icon and the word "Suit" already mark the change.
-        <p className="doc-citation flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          {facts.citation ? <CopyCitation name={facts.name} citation={facts.citation} /> : null}
-          {facts.suitNo ? <span>Suit {facts.suitNo}</span> : null}
-        </p>
+        <div className="doc-citation flex flex-col gap-0.5">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            {facts.citation ? <CopyCitation name={facts.name} citation={facts.citation} /> : null}
+            {facts.suitNo ? <span>Suit {facts.suitNo}</span> : null}
+          </p>
+          {/* The law report citation on its own line under Lawexa's, with its own copy
+              (Arthur, 3 December 2026, thread 95471daa: one copy per citation). */}
+          {facts.citation && facts.reportCitation ? (
+            <p>
+              <CopyCitation name={facts.name} citation={facts.reportCitation} />
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {/* The topic — what the case is ABOUT, in one editorial line. */}
@@ -152,6 +163,10 @@ export function outcomeLabel(outcome: string): string {
  * IN it (icon flips to a check for two seconds), the same rule as the Share
  * action's "Link copied". Clipboard denial fails silent: the text is still
  * selectable.
+ *
+ * Each citation line has its own copy and copies only its own citation: the
+ * Lawexa one, or the law report one under it (Arthur, 3 December 2026,
+ * thread 95471daa).
  */
 function CopyCitation({ name, citation }: { name: string; citation: string }) {
   const [copied, setCopied] = useState(false);
@@ -170,7 +185,7 @@ function CopyCitation({ name, citation }: { name: string; citation: string }) {
     <button
       type="button"
       onClick={() => void copy()}
-      aria-label={copied ? 'Case name and citation copied' : 'Copy the case name and citation'}
+      aria-label={copied ? `Case name and ${citation} copied` : `Copy the case name and ${citation}`}
       className={cn(
         'v2-interactive group/copy inline-flex items-center gap-1.5 rounded-md py-0.5 text-left transition-colors hover:text-foreground',
         FOCUS_RING,

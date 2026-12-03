@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { privateCard } from '@/lib/og/link-cards';
+import { shareMetadata } from '@/lib/og/share-metadata';
 
 import { NoteScreen } from '@/v2/features/notes/reader/NoteScreen';
 
@@ -40,6 +42,9 @@ export function generateMetadata(): Metadata {
     title: 'Note',
     description: 'Read a note on Lawexa.',
     robots: { index: false, follow: false },
+    // The private card until a published note has a public read (Backend ask 1,
+    // thread 44c7dd83): a pasted note link names nothing about the note.
+    ...shareMetadata({ card: privateCard('Note'), image: 'private/note' }),
   };
 }
 

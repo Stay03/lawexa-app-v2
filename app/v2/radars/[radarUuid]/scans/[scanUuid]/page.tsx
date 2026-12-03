@@ -65,6 +65,7 @@ export async function generateMetadata({
   const title = scan.title?.trim() || 'Radar report';
   const description = buildDescription(scan.report) ?? SEO.defaultDescription;
   const canonical = `${appUrl}/radars/${radarUuid}/scans/${scanUuid}`;
+  const ogImageUrl = `${appUrl}/api/og/radars/${radarUuid}/${scanUuid}`;
 
   return {
     title,
@@ -77,15 +78,13 @@ export async function generateMetadata({
       siteName: SEO.siteName,
       type: 'article',
       locale: SEO.locale,
-      // The site-wide default card, referenced explicitly — a child
-      // `openGraph` replaces the ancestor's wholesale, which would otherwise
-      // silently drop it (scans have no bespoke share image).
+      // The report's own share card (B2, thread 44c7dd83).
       images: [
         {
-          url: '/opengraph-image',
+          url: ogImageUrl,
           width: SEO.ogImageWidth,
           height: SEO.ogImageHeight,
-          alt: SEO.siteName,
+          alt: title,
         },
       ],
     },
@@ -94,6 +93,7 @@ export async function generateMetadata({
       title,
       description,
       site: SEO.twitterHandle,
+      images: [ogImageUrl],
     },
     robots: { index: true, follow: true },
   };

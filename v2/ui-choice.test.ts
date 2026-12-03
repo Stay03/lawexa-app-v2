@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { V1_COOKIE_SET, V2_COOKIE_SET } from './cookie';
-import { isCrawler, servesV2, v2DefaultFromEnv } from './ui-choice';
+import { isCrawler, isLinkPreview, servesV2, v2DefaultFromEnv } from './ui-choice';
 
 /* v2 Stage 1, item 9, the switch (Stay approved 19 October 2026): everyone gets
  * the new design, "Switch to classic Lawexa" stays, search engines keep the old
@@ -46,13 +46,34 @@ test('one setting turns the switch off: the preview is opt-in again', () => {
   }
 });
 
-test('search engines and link previews keep the old pages', () => {
-  for (const ua of [GOOGLE, BING, WHATSAPP, HEADLESS, 'facebookexternalhit/1.1', 'Twitterbot/1.0', 'LinkedInBot/1.0', 'Slackbot-LinkExpanding 1.0']) {
+const PREVIEWS = [
+  WHATSAPP,
+  'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+  'Twitterbot/1.0',
+  'LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)',
+  'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+  'TelegramBot (like TwitterBot)',
+  'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+];
+
+test('search engines keep the old pages', () => {
+  for (const ua of [GOOGLE, BING, HEADLESS]) {
     assert.equal(isCrawler(ua), true, ua);
+    assert.equal(isLinkPreview(ua), false, ua);
     assert.equal(servesV2({ uiCookie: undefined, v2Default: true, userAgent: ua }), false, ua);
   }
   for (const ua of [CHROME, IPHONE, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0']) {
     assert.equal(isCrawler(ua), false, ua);
+  }
+});
+
+// Rewritten 2 Dec 2026 (decision (a), thread 44c7dd83): link previews used to be
+// pinned to the old pages with the search engines; they now follow the default.
+test('link previews follow the default, so a pasted link unfurls from the new pages', () => {
+  for (const ua of PREVIEWS) {
+    assert.equal(isLinkPreview(ua), true, ua);
+    assert.equal(servesV2({ uiCookie: undefined, v2Default: true, userAgent: ua }), true, ua);
+    assert.equal(servesV2({ uiCookie: undefined, v2Default: false, userAgent: ua }), false, ua);
   }
 });
 

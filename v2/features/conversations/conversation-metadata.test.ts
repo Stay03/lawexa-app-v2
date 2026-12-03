@@ -122,3 +122,24 @@ test('the memory is bounded: past the limit the oldest id is forgotten first', a
   assert.equal(readsOf('chat-new'), 0, 'the newest id is still remembered');
   assert.equal(readsOf(`chat-${CONVERSATION_MISS_LIMIT - 1}`), 0, 'a recent id is still remembered');
 });
+
+/* Lucy's live check, 2 Dec 2026 (thread 44c7dd83): a chat un-shared at 04:43
+ * still unfurled with its title at 04:55. The read is never kept. */
+test('a chat un-shared after it was public loses its card at the next read', async () => {
+  const seen: { url: string; init: RequestInit | undefined }[] = [];
+  let shared = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push({ url: String(input), init });
+    const body = shared ? publicChat : { success: false, message: 'Not found' };
+    return new Response(JSON.stringify(body), { status: shared ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+
+  assert.equal((await fetchConversationForMetadata('public-chat'))?.title, 'Serving a notice to quit');
+  shared = false;
+  assert.equal(await fetchConversationForMetadata('public-chat'), null, 'the private card, at once');
+  assert.equal(seen.length, 2, 'both reads reached the server');
+  for (const { init } of seen) {
+    assert.equal(init?.cache, 'no-store');
+    assert.equal((init as { next?: unknown } | undefined)?.next, undefined, 'no revalidate window');
+  }
+});

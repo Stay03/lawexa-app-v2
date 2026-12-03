@@ -163,3 +163,24 @@ export function restoreBookmarkSnapshot(
     queryClient.setQueryData(key, data);
   }
 }
+
+/**
+ * Settle a case's Save with the server's answer. POST /bookmarks TOGGLES what
+ * the server holds, and the screen sends what it means to do from what it
+ * shows. When the screen was stale (Lucy's check, 1 December 2026: the case
+ * page re-read the case as not saved, though it was, so Save drew "Saved 3"
+ * while the server removed the bookmark), the two disagree, and the screen
+ * stayed wrong until a reload. The server's answer is the truth: it is written
+ * everywhere, and the case is read again so the count is right too.
+ */
+export function settleCaseBookmark(
+  queryClient: QueryClient,
+  id: number,
+  intended: boolean,
+  answered: boolean | undefined,
+): boolean {
+  if (typeof answered !== 'boolean' || answered === intended) return false;
+  writeBookmarkEverywhere(queryClient, id, answered);
+  void queryClient.invalidateQueries({ queryKey: casesQueries.details() });
+  return true;
+}
