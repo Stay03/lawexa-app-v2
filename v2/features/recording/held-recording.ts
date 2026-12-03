@@ -33,6 +33,8 @@ export const HELD_PHASES: ReadonlySet<RecorderPhase> = new Set<RecorderPhase>(['
 
 let held: HeldRecording | null = null;
 let unfollow: (() => void) | null = null;
+/** The phone's full-screen recorder is put away (Arthur, 3 December 2026, thread 19f0b34d). */
+let minimised = false;
 const listeners = new Set<() => void>();
 /** How many boxes show each recorder now (a box that unmounts lets go of it). */
 const shown = new Map<RecorderController, number>();
@@ -42,13 +44,19 @@ export interface HeldView {
   held: HeldRecording | null;
   /** A chat or Space box shows the held recorder: its panel is the control, so the bar hides. */
   boxed: boolean;
+  /**
+   * The person minimised the phone's full-screen recorder to go on using
+   * Lawexa: the screen hides and the bar shows, on the recording's own page
+   * too. Tapping the bar brings the screen back.
+   */
+  minimised: boolean;
 }
 
-let view: HeldView = { held: null, boxed: false };
+let view: HeldView = { held: null, boxed: false, minimised: false };
 
 function emit() {
   const boxed = held ? (shown.get(held.recorder) ?? 0) > 0 : false;
-  if (view.held !== held || view.boxed !== boxed) view = { held, boxed };
+  if (view.held !== held || view.boxed !== boxed || view.minimised !== minimised) view = { held, boxed, minimised };
   for (const listener of listeners) listener();
 }
 
@@ -57,6 +65,8 @@ function letGo(recorder: RecorderController) {
   unfollow?.();
   unfollow = null;
   held = null;
+  // Its Stop's "Finalising" screen shows again wherever its box is.
+  minimised = false;
   emit();
   // Nobody shows it: end its polling and timers. A box that shows it disposes it itself.
   if (!shown.get(recorder)) recorder.dispose();
@@ -93,6 +103,20 @@ export const heldRecording = {
     unfollow = entry.recorder.subscribe(() => {
       if (!HELD_PHASES.has(entry.recorder.getSnapshot().phase)) letGo(entry.recorder);
     });
+    emit();
+  },
+
+  /** Put the phone's recording screen away; the recording carries on and the bar shows. Only the held recording. */
+  minimise(recorder: RecorderController): void {
+    if (held?.recorder !== recorder || minimised) return;
+    minimised = true;
+    emit();
+  },
+
+  /** Bring the recording screen back (the bar's tap). */
+  restore(): void {
+    if (!minimised) return;
+    minimised = false;
     emit();
   },
 
@@ -139,12 +163,18 @@ export const heldRecording = {
 };
 
 /**
- * Whether the bar shows: a recording is held and no box shows it. By the box,
- * not the address (Techlead's review): a recording started in a Space task's
- * box keeps its bar once that box closes, though the page is the same.
+ * Whether the bar shows: a recording is held and no box shows it, or the
+ * person minimised its screen. By the box, not the address (Techlead's
+ * review): a recording started in a Space task's box keeps its bar once that
+ * box closes, though the page is the same.
  */
 export function barShows(current: HeldView): boolean {
-  return current.held !== null && !current.boxed;
+  return current.held !== null && (!current.boxed || current.minimised);
+}
+
+/** Whether a box's phone screen for `recorder` is put away (the bar stands in for it). */
+export function screenMinimised(current: HeldView, recorder: RecorderController): boolean {
+  return current.minimised && current.held?.recorder === recorder;
 }
 
 /** The bar's words: what the held recording is doing and for how long. */

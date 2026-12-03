@@ -86,6 +86,24 @@ html[data-v2-chat-screen] .v2-shell {
   --v2-bar-h: calc(env(safe-area-inset-top, 0px) + 3.5rem);
 }
 
+/* A recording's band (`RecordingBar`, `h-11`) sits under the bar in the header
+   while a recording carries on away from its screen. Where the header is solid
+   its row simply grows; where it is see-through (below), the content starts
+   `--v2-bar-h` down, so the band's height joins the bar's and the page's first
+   line stays clear of both (Techlead's review, 3 December 2026). */
+.v2-shell:has(> .v2-shell__header [data-v2-recording-band]) {
+  --v2-bar-h: calc(env(safe-area-inset-top, 0px) + 3.5rem + 2.75rem);
+}
+
+/* Inside a channel on a phone the bar stands down (the screen draws its own),
+   so the band is the top of the screen and clears the notch itself. */
+@media (max-width: 47.999rem) {
+  .v2-shell__header [data-v2-bar-stood-down] + [data-v2-recording-band] {
+    height: calc(env(safe-area-inset-top, 0px) + 2.75rem);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 /* The WIDTH twin of the `min-height: 0` note below, learned the hard way: a
    grid item's automatic minimum size is its content's min-content in BOTH
    axes. The first wide dock child (the notes editor's 16-button formatting

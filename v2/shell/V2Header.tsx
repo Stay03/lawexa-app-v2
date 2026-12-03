@@ -288,6 +288,8 @@ export function V2Header({ user }: { user: SessionUser | null }) {
 
   return (
     <div
+      // Says the bar stands down on a phone, so a recording's band under it clears the notch itself (shell.css).
+      data-v2-bar-stood-down={screenOwnsPhoneBar ? '' : undefined}
       className={cn(
         // The notch strip is painted by whichever bar is showing. It used to
         // ride the shell's header ROW, which meant a stood-down bar would have

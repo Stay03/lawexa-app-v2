@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import { barLine, barShows, heldRecording } from './held-recording';
+import { barLine, barShows, heldRecording, screenMinimised } from './held-recording';
 import { clock } from './recording-model';
 import type { RecorderController, RecorderPhase } from './recorder-controller';
 
@@ -126,4 +128,50 @@ test('signing out past its time lets the recording go at once (no leave-page pro
   await heldRecording.finish(20);
   assert.equal(recorder.calls.abandon, 1);
   assert.equal(heldRecording.get(), null);
+});
+
+/* A phone's recording screen can be minimised (Arthur, 3 Dec 2026, thread 19f0b34d). */
+
+test('minimising the phone screen keeps the recording, shows the bar on its own page, and the bar brings it back', () => {
+  const recorder = fakeRecorder();
+  heldRecording.attach(recorder);
+  heldRecording.hold({ key: 'c:min', href: '/c/min', recorder });
+  assert.equal(barShows(heldRecording.view()), false, 'its box shows it');
+  heldRecording.minimise(recorder);
+  const minimisedView = heldRecording.view();
+  assert.equal(screenMinimised(minimisedView, recorder), true);
+  assert.equal(barShows(minimisedView), true, 'the bar stands in for the screen on the same page');
+  assert.equal(recorder.calls.stop, 0, 'minimising never stops it');
+  // The bar's tap: the screen comes back and the bar hides.
+  heldRecording.restore();
+  assert.equal(screenMinimised(heldRecording.view(), recorder), false);
+  assert.equal(barShows(heldRecording.view()), false);
+  // Stopped while minimised: the screen shows again for its "Finalising" steps.
+  heldRecording.minimise(recorder);
+  recorder.move('finalising');
+  assert.equal(heldRecording.view().minimised, false);
+  assert.equal(heldRecording.detach(recorder), false);
+});
+
+test('only the held recording can be minimised', () => {
+  const other = fakeRecorder();
+  heldRecording.minimise(other);
+  assert.equal(heldRecording.view().minimised, false);
+  assert.equal(screenMinimised(heldRecording.view(), other), false);
+});
+
+/* The bar takes its own row (Techlead's review, 3 Dec 2026): it covered a page's first lines while it floated. */
+
+test('the recording bar is a band in the shell header, and the page starts below it', () => {
+  const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8').replace(/\r\n/g, '\n');
+  const bar = read('v2', 'features', 'recording', 'RecordingBar.tsx');
+  assert.match(bar, /data-v2-recording-band=""/);
+  assert.doesNotMatch(bar, /\bfixed\b/, 'never floats over the page');
+  assert.match(bar, /className="flex h-11 /, 'h-11 is the 2.75rem in shell.css');
+  const layout = read('app', 'v2', 'layout.tsx');
+  assert.match(layout, /header=\{\s*<>\s*<V2Header user=\{user\} \/>[\s\S]*?<RecordingBar \/>\s*<\/>\s*\}/);
+  const css = read('v2', 'shell', 'shell.css');
+  assert.match(css, /\.v2-shell:has\(> \.v2-shell__header \[data-v2-recording-band\]\) \{\s*--v2-bar-h: calc\(env\(safe-area-inset-top, 0px\) \+ 3\.5rem \+ 2\.75rem\);/);
+  assert.match(css, /\[data-v2-bar-stood-down\] \+ \[data-v2-recording-band\]/);
+  assert.match(read('v2', 'shell', 'V2Header.tsx'), /data-v2-bar-stood-down=\{screenOwnsPhoneBar \? '' : undefined\}/);
 });
