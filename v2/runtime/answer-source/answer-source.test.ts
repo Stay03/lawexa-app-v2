@@ -24,6 +24,11 @@ class FakeChannel implements ChannelPort {
     this.reconnect = callback;
     return () => { this.reconnect = null; };
   }
+  dropped: (() => void) | null = null;
+  onDropped(callback: () => void) {
+    this.dropped = callback;
+    return () => { this.dropped = null; };
+  }
   frame(...events: AnswerEvent[]) {
     this.joined?.onEvent('answer.frame', { v: 1, x: 'TEST-exec-1', events });
   }
@@ -59,13 +64,14 @@ function setup(afters: CatchUp[] = []) {
   const timers: { callback: () => void; ms: number; live: boolean }[] = [];
   let sse: FakeSse | null = null;
   let blocked = 0;
+  let sseAfter: string | null = null;
   const source = new ReverbAnswerSource('TEST-exec-1', 'answers.TEST-exec-1', {
     channel,
     fetchAfter: async (_id, after) => {
       asked.push(after);
       return afters.shift() ?? { events: [], running: true };
     },
-    openSse: () => (sse = new FakeSse()),
+    openSse: (afterId?: string) => { sse = new FakeSse(); sseAfter = afterId ?? null; return sse; },
     onBlocked: () => { blocked += 1; },
     setTimer: (callback, ms) => { timers.push({ callback, ms, live: true }); return timers.length - 1; },
     clearTimer: (handle) => { if (typeof handle === 'number' && timers[handle]) timers[handle].live = false; },
@@ -89,7 +95,7 @@ function setup(afters: CatchUp[] = []) {
   };
   /** Whether a live timer of this length is waiting (the 1.5 s re-ask after a turn's last event). */
   const pending = (ms: number) => timers.some((t) => t.live && t.ms === ms);
-  return { source, channel, asked, seen, fire, pending, sse: () => sse, blocked: () => blocked, ends: () => ends };
+  return { source, channel, asked, seen, fire, pending, sse: () => sse, blocked: () => blocked, ends: () => ends, sseAfter: () => sseAfter };
 }
 
 const settle = async () => {
@@ -376,4 +382,47 @@ test('(d) error, cancelled and timeout end the turn as completed does', async ()
     assert.equal(s.seen.filter((line) => line.startsWith(`${type}:`)).length, 1, type);
     assert.equal(s.ends(), 1, `${type} ends the turn`);
   }
+});
+
+/* A dropped connection mid-answer (Techlead, 3 Dec 2026): a Reverb restart
+ * left pusher-js "unavailable" for a minute and the answer crawled in 12 s
+ * catch-ups. Now a live answer gives the connection 3 s, then moves to SSE and
+ * resumes after the last event it had. */
+
+test('(e) the connection drops mid-answer and stays down: SSE takes over after 3 s, after the last event', async () => {
+  const s = setup([{ events: [ev(1), ev(2)], running: true }]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.frame(ev(3));
+  s.channel.dropped!();
+  assert.equal(s.sse(), null, 'not at once: pusher-js may come straight back');
+  s.fire(3_000);
+  assert.ok(s.sse(), 'SSE carries the rest');
+  assert.equal(s.sseAfter(), '3-0', 'resumes after the last event passed on, so nothing repeats');
+  assert.equal(s.blocked(), 0, 'a drop does not keep the tab on SSE');
+  assert.equal(s.sse()!.listeners.get('text_delta')?.length, 1, 'listeners moved across');
+});
+
+test('(f) the connection comes back within 3 s: no SSE, and the catch-up fills the gap', async () => {
+  const s = setup([{ events: [ev(1)], running: true }, { events: [ev(2), ev(3)], running: true }]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.dropped!();
+  s.channel.reconnect!();
+  await settle();
+  assert.equal(s.pending(3_000), false, 'the wait for SSE is over');
+  assert.equal(s.sse(), null);
+  assert.deepEqual(seqs(s.seen), ['1-0', '2-0', '3-0']);
+});
+
+test('(g) a drop before the join, or after the answer ended, does not start SSE', async () => {
+  const before = setup();
+  before.channel.dropped!();
+  assert.equal(before.pending(3_000), false, 'the join timer covers a drop before the join');
+  const after = setup([{ events: [ev(1, 'completed', { data: { content: 'TEST answer' } })], running: false }]);
+  after.channel.joined!.onJoined();
+  await settle();
+  assert.equal(after.ends(), 1);
+  after.channel.dropped?.();
+  assert.equal(after.pending(3_000), false, 'nothing left to carry');
 });

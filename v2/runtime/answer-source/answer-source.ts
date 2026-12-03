@@ -59,7 +59,8 @@ async function fetchAfter(executionId: string, afterId: string, getToken: () => 
 }
 
 export function openAnswerSource({ executionId, getToken, ...options }: OpenAnswerSource): AnswerSource {
-  const openSse = () => new AuthedEventSource(sseUrl(executionId), { getToken });
+  // `afterId`: an answer moving over from Reverb mid-way resumes after the last event it had.
+  const openSse = (afterId?: string) => new AuthedEventSource(sseUrl(executionId), { getToken, lastEventId: afterId });
   const transport = options.transport ?? transportFor(executionId);
   if (transport.mode !== 'reverb' || reverbBlocked()) return openSse();
   const channel = options.channel === undefined ? echoChannelPort() : options.channel;

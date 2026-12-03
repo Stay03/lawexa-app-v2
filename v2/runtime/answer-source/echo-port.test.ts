@@ -132,3 +132,29 @@ test('(d) a join that never succeeds still moves the answer to SSE after 2 s, wi
   assert.equal(blocked, 0, 'a slow join does not keep the tab on SSE');
   source.close();
 });
+
+test('(h) a connected connection dropping is reported; reconnecting is reported separately', () => {
+  const { echo } = fakeEcho();
+  const bound: ((states: { previous: string; current: string }) => void)[] = [];
+  (echo as { connector: unknown }).connector = {
+    pusher: {
+      connection: {
+        bind: (_event: string, callback: (states: { previous: string; current: string }) => void) => bound.push(callback),
+        unbind: () => {},
+      },
+    },
+  };
+  const port = echoChannelPort(echo)!;
+  let drops = 0;
+  let backs = 0;
+  port.onDropped!(() => { drops += 1; });
+  port.onReconnect(() => { backs += 1; });
+  const change = (previous: string, current: string) => bound.forEach((callback) => callback({ previous, current }));
+  change('connecting', 'connected');
+  assert.equal(drops, 0, 'connecting the first time is not a drop');
+  change('connected', 'unavailable');
+  change('unavailable', 'connecting');
+  assert.equal(drops, 1, 'one drop');
+  change('connecting', 'connected');
+  assert.equal(backs, 1, 'and one return');
+});

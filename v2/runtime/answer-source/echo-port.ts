@@ -117,5 +117,16 @@ export function echoChannelPort(echo: EchoLike | null = getV2Echo() as unknown a
       connection.bind('state_change', onChange);
       return () => connection.unbind('state_change', onChange);
     },
+    onDropped(callback) {
+      const connection = pusherOf(echo)?.connection;
+      if (!connection) return () => {};
+      // Connected, then not: a server restart or a network drop. pusher-js reconnects on its own;
+      // the answer source decides how long a live answer waits for it.
+      const onChange = ({ previous, current }: { previous: string; current: string }) => {
+        if (previous === 'connected' && current !== 'connected') callback();
+      };
+      connection.bind('state_change', onChange);
+      return () => connection.unbind('state_change', onChange);
+    },
   };
 }

@@ -43,6 +43,11 @@ export interface AuthedEventSourceOptions {
   getToken: () => string | null | undefined;
   /** Wait before reconnecting after a drop; the server's `retry:` overrides it. */
   reconnectDelayMs?: number;
+  /**
+   * Start after this event: the first request sends it as `Last-Event-ID`, so the
+   * API replays only what came after (an answer moving over from Reverb mid-way).
+   */
+  lastEventId?: string;
 }
 
 type Listener = (event: MessageEvent<string>) => void;
@@ -69,6 +74,7 @@ export class AuthedEventSource {
     this.url = url;
     this.getToken = options.getToken;
     this.reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS;
+    this.lastEventId = options.lastEventId ?? '';
     // Start on the next task, as `new EventSource()` does, so listeners attached
     // right after construction see the first events.
     this.reconnectTimer = setTimeout(() => this.connect(), 0);

@@ -33,9 +33,11 @@ import {
  * callers keep waiting instead of reporting a stall or switching transport.
  *
  * FALLBACK. If the channel is not joined within 2 seconds, or the join is
- * refused, this answer moves to SSE and the
- * listeners already registered move with it. Only a refusal keeps the tab on
- * SSE; a slow join moves this answer alone (Techlead, 3 December 2026).
+ * refused, this answer moves to SSE and the listeners already registered move
+ * with it. Once joined, a connection that drops and is not back within 3
+ * seconds moves the answer to SSE too, resuming after the last event passed on.
+ * Only a refusal keeps the tab on SSE; a slow join or a drop moves this answer
+ * alone (Techlead, 3 December 2026).
  */
 
 type Listener = (event: MessageEvent<string>) => void;
@@ -57,13 +59,15 @@ export interface ChannelPort {
   ): ChannelSubscription;
   /** Calls back each time the connection comes back after a drop; returns the unsubscribe. */
   onReconnect(callback: () => void): () => void;
+  /** Calls back each time a connected connection drops; returns the unsubscribe. */
+  onDropped?(callback: () => void): () => void;
 }
 
 export interface ReverbSourcePorts {
   channel: ChannelPort;
   fetchAfter: (executionId: string, afterId: string) => Promise<CatchUp>;
-  /** Today's stream for this answer, when Reverb cannot carry it. */
-  openSse: () => SseLike;
+  /** Today's stream for this answer, when Reverb cannot carry it; `afterId` resumes after that event. */
+  openSse: (afterId?: string) => SseLike;
   /** Told when Reverb could not be joined, so the session stays on SSE. */
   onBlocked?: () => void;
   setTimer?: (callback: () => void, ms: number) => unknown;
@@ -90,6 +94,13 @@ const TERMINAL_EVENTS: ReadonlySet<string> = new Set(['completed', 'error', 'can
 const END_EVENT = 'end';
 /** After a turn's last event, how soon the catch-up is asked again while the server still says running. */
 const END_CONFIRM_MS = 1_500;
+/**
+ * How long a live answer waits for a dropped connection to come back before it
+ * moves to SSE and resumes after its last event (Techlead, 3 December 2026: the
+ * plan's "within about 2 to 3 s"; a Reverb restart can leave pusher-js
+ * "unavailable" for a minute, and the answer must not crawl in 12 s catch-ups).
+ */
+const DROP_FALLBACK_MS = 3_000;
 
 export class ReverbAnswerSource implements SseLike {
   onerror: ((event: Event) => void) | null = null;
@@ -99,6 +110,9 @@ export class ReverbAnswerSource implements SseLike {
   private readonly listeners = new Map<string, Set<Listener>>();
   private subscription: ChannelSubscription | null = null;
   private stopReconnect: (() => void) | null = null;
+  private stopDropWatch: (() => void) | null = null;
+  /** The connection dropped while this answer was live: SSE takes over if it is not back in time. */
+  private dropTimer: unknown = null;
   private joinTimer: unknown = null;
   private lastSeq = 0;
   /** The stream entry id of the last event passed on: catch-up asks for what comes after it. */
@@ -130,7 +144,8 @@ export class ReverbAnswerSource implements SseLike {
       onRefused: () => this.fallBack('refused'),
       onEvent: (name, payload) => this.received(name, payload),
     });
-    this.stopReconnect = ports.channel.onReconnect(() => this.catchUp(true));
+    this.stopReconnect = ports.channel.onReconnect(() => this.reconnected());
+    this.stopDropWatch = ports.channel.onDropped?.(() => this.connectionDropped()) ?? null;
   }
 
   get readyState(): number {
@@ -212,6 +227,27 @@ export class ReverbAnswerSource implements SseLike {
       this.terminalSeen = true;
       this.catchUp();
     }
+  }
+
+  /**
+   * The connection dropped. Before the join, the join timer already covers it.
+   * Once joined, a live answer gives the connection `DROP_FALLBACK_MS` to come
+   * back; if it does not, the answer moves to SSE and resumes after its last
+   * event, instead of crawling in 12 s catch-ups while pusher-js waits.
+   */
+  private connectionDropped() {
+    if (this.state !== OPEN || this.sse || this.ended || this.dropTimer !== null) return;
+    this.dropTimer = this.setTimer(() => {
+      this.dropTimer = null;
+      this.fallBack('dropped');
+    }, DROP_FALLBACK_MS);
+  }
+
+  /** The connection is back: the wait for SSE ends, and the catch-up fills in what was missed. */
+  private reconnected() {
+    if (this.dropTimer !== null) this.clearTimer(this.dropTimer);
+    this.dropTimer = null;
+    this.catchUp(true);
   }
 
   /**
@@ -299,14 +335,15 @@ export class ReverbAnswerSource implements SseLike {
    * slow (a slow first auth, a busy server) moves this answer alone, so one slow
    * moment never puts the whole session on SSE (Techlead's review, 3 Dec 2026).
    */
-  private fallBack(reason: 'timeout' | 'refused') {
+  private fallBack(reason: 'timeout' | 'refused' | 'dropped') {
     if (this.state === CLOSED || this.sse) return;
     this.clearTimer(this.joinTimer);
     this.joinTimer = null;
     this.leaveChannel();
     this.held.clear();
     if (reason === 'refused') this.ports.onBlocked?.();
-    const sse = this.ports.openSse();
+    // A drop mid-answer resumes after the last event passed on; a join that never happened starts from the top.
+    const sse = this.ports.openSse(reason === 'dropped' && this.lastId !== '0' ? this.lastId : undefined);
     this.sse = sse;
     for (const [type, set] of this.listeners) for (const listener of set) sse.addEventListener(type, listener);
     sse.onerror = (event) => this.onerror?.(event);
@@ -319,6 +356,10 @@ export class ReverbAnswerSource implements SseLike {
     this.silenceTimer = null;
     this.stopReconnect?.();
     this.stopReconnect = null;
+    this.stopDropWatch?.();
+    this.stopDropWatch = null;
+    if (this.dropTimer !== null) this.clearTimer(this.dropTimer);
+    this.dropTimer = null;
     this.subscription?.leave();
     this.subscription = null;
   }
