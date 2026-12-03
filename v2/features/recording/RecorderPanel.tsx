@@ -100,8 +100,8 @@ export function RecordingConsent({
   );
 }
 
-/** The live sound level: thin bars following the microphone, the newest on the right. */
-function LevelMeter({ levels: history, bars, tall = false, className }: { levels: number[]; bars: number; tall?: boolean; className?: string }) {
+/** The live sound level: thin bars following a source, the newest on the right. The tab-audio test page draws its two meters with it. */
+export function LevelMeter({ levels: history, bars, tall = false, className }: { levels: number[]; bars: number; tall?: boolean; className?: string }) {
   // The newest readings, right-aligned; empty bars before the first ones arrive.
   const recent = history.slice(-bars);
   const levels = Array.from({ length: bars }, (_, index) => recent[index - (bars - recent.length)] ?? 0);
