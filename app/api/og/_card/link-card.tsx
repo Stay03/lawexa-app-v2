@@ -86,7 +86,13 @@ export function smallLine(card: Pick<LinkCard, 'kind' | 'where'>): string {
 
 function Detail({ detail }: { detail: LinkCardDetail }) {
   if ('gold' in detail) {
-    return <div style={{ display: 'flex', marginTop: 24, color: T.goldOnWhite, fontSize: 28, fontWeight: 500 }}>{detail.gold}</div>;
+    // A case's law report citation sits on its own line under Lawexa's (thread 95471daa).
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 24, color: T.goldOnWhite, fontSize: 28, fontWeight: 500 }}>
+        <div style={{ display: 'flex' }}>{detail.gold}</div>
+        {detail.goldNext ? <div style={{ display: 'flex' }}>{detail.goldNext}</div> : null}
+      </div>
+    );
   }
   if ('excerpt' in detail) {
     return (

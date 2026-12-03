@@ -27,6 +27,7 @@ export type CasePeek = Pick<
   | 'countryName'
   | 'judgmentDate'
   | 'fullCitation'
+  | 'reportCitation'
   | 'topic'
   | 'isVerified'
   | 'isBookmarked'
@@ -50,6 +51,7 @@ export function rememberCasePeek(row: CasePeek): void {
     countryName: row.countryName,
     judgmentDate: row.judgmentDate,
     fullCitation: row.fullCitation,
+    reportCitation: row.reportCitation,
     topic: row.topic,
     isVerified: row.isVerified,
     isBookmarked: row.isBookmarked,

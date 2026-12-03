@@ -4,7 +4,7 @@ import type {
   PublicQuizPodiumRow,
 } from '@/types/channel-quiz';
 import type { StatuteStatus } from '@/types/statute';
-import { shownCitation } from '@/lib/utils/display-citation';
+import { reportCitation, shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * How long a read for a share card or a page's tags may take. A link preview
@@ -146,6 +146,8 @@ export interface CaseMetadata {
   citation: string | null;
   /** The LELR citation alone, for the share card (Stay: cards show display_citation only). */
   displayCitation: string | null;
+  /** The law report citation the share card shows after it (thread 95471daa), or null. */
+  reportCitation: string | null;
   court: string | null;
   country: string | null;
   judgmentDate: string | null;
@@ -196,6 +198,7 @@ export function caseMetadataFrom(answer: unknown): CaseMetadata | null {
     displayTitle: data.display_title || data.title,
     citation: shownCitation(data),
     displayCitation: data.display_citation?.trim() || null,
+    reportCitation: reportCitation(data),
     court: data.court?.name ?? null,
     country: data.country?.name ?? null,
     judgmentDate: data.judgment_date ?? null,

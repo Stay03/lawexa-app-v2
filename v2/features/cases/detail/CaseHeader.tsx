@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Check, Copy, ShieldCheck } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { citationLine } from '@/lib/utils/display-citation';
 import type { CaseOutcome } from '@/types/case';
 import { FlagIcon } from '@/v2/shell/FlagIcon';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
@@ -33,6 +34,8 @@ export interface CaseHeaderFacts {
   name: string;
   rawTitle: string;
   citation: string | null;
+  /** The law report citation (NWLR, LPELR ...) shown under the Lawexa one, or null (`reportCitation`). */
+  reportCitation: string | null;
   suitNo: string | null;
   topic: string | null;
   outcome: string | null;
@@ -90,10 +93,16 @@ export function CaseHeader({ facts, actions }: { facts: CaseHeaderFacts; actions
         // No dot between the citation and the suit number: at phone width the
         // line wraps there, and the dot then opened the second line on its
         // own. The copy icon and the word "Suit" already mark the change.
-        <p className="doc-citation flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          {facts.citation ? <CopyCitation name={facts.name} citation={facts.citation} /> : null}
-          {facts.suitNo ? <span>Suit {facts.suitNo}</span> : null}
-        </p>
+        <div className="doc-citation flex flex-col gap-0.5">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            {facts.citation ? (
+              <CopyCitation name={facts.name} citation={facts.citation} report={facts.reportCitation} />
+            ) : null}
+            {facts.suitNo ? <span>Suit {facts.suitNo}</span> : null}
+          </p>
+          {/* The law report citation on its own line under Lawexa's (Arthur, 3 December 2026, thread 95471daa). */}
+          {facts.citation && facts.reportCitation ? <p>{facts.reportCitation}</p> : null}
+        </div>
       ) : null}
 
       {/* The topic — what the case is ABOUT, in one editorial line. */}
@@ -152,13 +161,16 @@ export function outcomeLabel(outcome: string): string {
  * IN it (icon flips to a check for two seconds), the same rule as the Share
  * action's "Link copied". Clipboard denial fails silent: the text is still
  * selectable.
+ *
+ * With a law report citation the clipboard gets both, Lawexa's first:
+ * "{name} {Lawexa citation}; {report citation}" (thread 95471daa).
  */
-function CopyCitation({ name, citation }: { name: string; citation: string }) {
+function CopyCitation({ name, citation, report }: { name: string; citation: string; report: string | null }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`${name} ${citation}`);
+      await navigator.clipboard.writeText(`${name} ${citationLine(citation, report)}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
