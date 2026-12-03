@@ -33,8 +33,9 @@ import {
  * callers keep waiting instead of reporting a stall or switching transport.
  *
  * FALLBACK. If the channel is not joined within 2 seconds, or the join is
- * refused, this answer moves to SSE (the plan's blocked-network case) and the
- * listeners already registered move with it.
+ * refused, this answer moves to SSE and the
+ * listeners already registered move with it. Only a refusal keeps the tab on
+ * SSE; a slow join moves this answer alone (Techlead, 3 December 2026).
  */
 
 type Listener = (event: MessageEvent<string>) => void;
@@ -112,10 +113,10 @@ export class ReverbAnswerSource implements SseLike {
     this.ports = ports;
     this.setTimer = ports.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
     this.clearTimer = ports.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
-    this.joinTimer = this.setTimer(() => this.fallBack(), JOIN_TIMEOUT_MS);
+    this.joinTimer = this.setTimer(() => this.fallBack('timeout'), JOIN_TIMEOUT_MS);
     this.subscription = ports.channel.join(channel, {
       onJoined: () => this.joined(),
-      onRefused: () => this.fallBack(),
+      onRefused: () => this.fallBack('refused'),
       onEvent: (name, payload) => this.received(name, payload),
     });
     this.stopReconnect = ports.channel.onReconnect(() => this.catchUp(true));
@@ -252,14 +253,19 @@ export class ReverbAnswerSource implements SseLike {
     }
   }
 
-  /** Reverb could not carry this answer: today's stream takes over, listeners and all. */
-  private fallBack() {
+  /**
+   * Reverb could not carry this answer: today's stream takes over, listeners and all.
+   * Only a refused join keeps the tab on SSE (`onBlocked`): a join that is merely
+   * slow (a slow first auth, a busy server) moves this answer alone, so one slow
+   * moment never puts the whole session on SSE (Techlead's review, 3 Dec 2026).
+   */
+  private fallBack(reason: 'timeout' | 'refused') {
     if (this.state === CLOSED || this.sse) return;
     this.clearTimer(this.joinTimer);
     this.joinTimer = null;
     this.leaveChannel();
     this.held.clear();
-    this.ports.onBlocked?.();
+    if (reason === 'refused') this.ports.onBlocked?.();
     const sse = this.ports.openSse();
     this.sse = sse;
     for (const [type, set] of this.listeners) for (const listener of set) sse.addEventListener(type, listener);

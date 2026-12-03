@@ -197,12 +197,13 @@ test('12 s with no frame and no beat runs catch-up (and keeps waiting, not SSE)'
   assert.equal(s.sse(), null, 'silence is not a reason to leave Reverb');
 });
 
-test('not joined in time: the answer moves to SSE with its listeners, and the session stays on SSE', () => {
+test('not joined in time: this answer moves to SSE with its listeners; the tab is not blocked (a slow join is not a refusal)', () => {
   const s = setup();
   s.fire(2_000);
   const sse = s.sse();
   assert.ok(sse, 'SSE opened');
-  assert.equal(s.blocked(), 1);
+  // Techlead's review, 3 Dec 2026: a slow first auth must not put the whole session on SSE.
+  assert.equal(s.blocked(), 0);
   assert.equal(s.channel.left, 1, 'the channel is left');
   assert.equal(sse!.listeners.get('text_delta')?.length, 1, 'listeners moved across');
   sse!.readyState = 2;
@@ -216,6 +217,7 @@ test('a refused join (403) moves to SSE at once', () => {
   const s = setup();
   s.channel.joined!.onRefused();
   assert.ok(s.sse());
+  assert.equal(s.blocked(), 1, 'a refusal keeps the tab on SSE');
 });
 
 test('closing leaves the channel and passes nothing on afterwards', async () => {
