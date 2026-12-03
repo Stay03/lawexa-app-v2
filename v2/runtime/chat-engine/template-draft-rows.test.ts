@@ -155,7 +155,7 @@ test('the card sits under the answer once its turn is over; Suggest for Lawexaâ€
   assert.match(row, /\{templateDraft && <TemplateDraftCardView card=\{templateDraft\} \/>\}/);
   const view = readFileSync(join(root, 'template-draft', 'TemplateDraftCard.tsx'), 'utf8');
   // Renamed 2 Dec 2026 (Arthur, thread 9ae498ae): the button was "Send to admin".
-  assert.match(view, /\{card\.canSendToAdmin \? \(\s*<Button[\s\S]*?Suggest for Lawexa&rsquo;s library\n/);
+  assert.match(view, /\{card\.canSendToAdmin \? \(\s*<Button[\s\S]*?Suggest for Lawexa&rsquo;s library\r?\n/);
   assert.doesNotMatch(view, /Send to admin/);
   assert.match(view, /Save to my templates/);
   assert.match(view, /<TemplateDocument segments=\{draft\.data\.data\.segments\} \/>/);
