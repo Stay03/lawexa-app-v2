@@ -73,7 +73,8 @@ test('what the card says', () => {
   assert.equal(templateDraftKindLine(card()), 'New template · 4 blanks · Agreement · Property');
   assert.equal(templateDraftKindLine(card({ blanksCount: 1, documentType: null, practiceArea: null })), 'New template · 1 blank');
   assert.equal(templateDraftStatusLine('proposed'), null, 'the buttons say it');
-  assert.equal(templateDraftStatusLine('pending'), 'Sent to an admin for approval');
+  // Renamed 2 Dec 2026 (Arthur, thread 9ae498ae): was "Sent to an admin for approval".
+  assert.equal(templateDraftStatusLine('pending'), 'Suggested for Lawexa’s library');
   assert.equal(templateDraftStatusLine('saved_private'), 'Saved to My templates');
   assert.equal(templateDraftStatusLine('published'), 'Approved and published');
   assert.equal(templateDraftStatusLine('rejected'), 'Not approved');
@@ -95,7 +96,7 @@ test('a failed request says what happened, in the server’s words when it has s
   assert.equal(templateDraftErrorSentence({ status: 500, message: '', errors: null }), 'Something went wrong. Try again.');
 });
 
-test('the card under the answer: Save for everyone, Send to admin only when allowed, and every row moves at once', () => {
+test('the card under the answer: Save for everyone, Suggest for Lawexa’s library only when allowed, and every row moves at once', () => {
   const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
   const view = read('v2', 'features', 'conversations', 'conversation', 'template-draft', 'TemplateDraftCard.tsx');
   assert.match(view, /Save to my templates/);
