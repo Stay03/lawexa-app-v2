@@ -11,15 +11,22 @@ import { clock } from './recording-model';
 
 /**
  * The bar a recording carries on with when its chat is left (Arthur's option
- * B, 2 December 2026, thread 1819cd6d): "Recording 3:12 · Stop", floating
- * under the top bar whenever no chat or Space box shows the recording. It is
- * mounted outside the shell, so it clears the notch with the safe area itself.
- * Tapping the bar goes back to that chat; Stop finishes it as the box's Stop
- * does, and the recording's card arrives in its chat.
+ * B, 2 December 2026, thread 1819cd6d): "Recording 3:12 · Stop", whenever no
+ * chat or Space box shows the recording. Tapping the bar goes back to that
+ * chat; Stop finishes it as the box's Stop does, and the recording's card
+ * arrives in its chat.
  *
  * On a phone the recorder fills the screen, so it has a Minimise (Arthur,
  * 3 December 2026, thread 19f0b34d): the bar then shows on the recording's own
  * page too, and tapping it opens the screen again.
+ *
+ * ── IT TAKES ITS OWN ROW ───────────────────────────────────────────────────
+ * The bar is a band in the shell's header, under the top bar, so it never
+ * covers a page's first lines or the top bar's buttons (Techlead's review of
+ * the floating pill, 3 December 2026). On a page whose top bar is solid the
+ * header row grows by the band. On a phone page whose top bar is see-through,
+ * the content starts `--v2-bar-h` down, and `shell.css` adds the band's height
+ * to that while `[data-v2-recording-band]` is in the header.
  */
 export function RecordingBar() {
   const current = useSyncExternalStore(heldRecording.subscribe, heldRecording.view, () => NO_VIEW);
@@ -39,9 +46,11 @@ export function HeldRecordingBar({ held }: { held: HeldRecording }) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] z-50 flex justify-center px-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
+      data-v2-recording-band=""
+      // h-11 is the band's height in shell.css's `--v2-bar-h` rule; change both together.
+      className="flex h-11 items-center justify-center border-b border-border bg-background px-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
     >
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-background/95 py-1 pr-1 pl-1 shadow-lg backdrop-blur-sm">
+      <div className="flex items-center gap-1 rounded-full border border-border bg-background py-0.5 pr-0.5 pl-0.5">
         <Link
           href={href}
           // Back to the recording's page, and its phone screen opens again if it was minimised.
