@@ -421,7 +421,7 @@ export function RecordingPanel({
                   <div className="mt-4 flex flex-col items-center gap-1.5">
                     <p className="flex items-center gap-1.5 rounded-full bg-muted/70 px-3 py-1 text-xs text-muted-foreground">
                       <Smartphone aria-hidden className="size-3.5" />
-                      Keep this screen open while you record
+                      Keep Lawexa open while you record
                     </p>
                     <SavedNote state={state} />
                   </div>
