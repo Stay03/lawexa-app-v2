@@ -12,7 +12,7 @@ import { toAlpha2 } from '@/v2/features/cases/case-row-model';
 import { casesQueries } from '@/v2/features/cases/queries';
 import { MoveFirstLink } from '@/v2/shell/move-first';
 import { useNoteAnswerMoment } from '@/v2/features/chat-rating/answer-scope';
-import { shownCitation } from '@/lib/utils/display-citation';
+import { reportCitation, shownCitation } from '@/lib/utils/display-citation';
 
 /**
  * CasePreview — the body of a case-mention preview (desktop hover-card + touch
@@ -163,6 +163,7 @@ function PreviewBody({
             countryName: detail.country?.name ?? null,
             judgmentDate: detail.judgment_date ?? null,
             fullCitation: shownCitation(detail),
+            reportCitation: reportCitation(detail),
             topic: detail.topic?.trim() || null,
             isVerified: detail.is_verified === true,
             isBookmarked: detail.is_bookmarked,

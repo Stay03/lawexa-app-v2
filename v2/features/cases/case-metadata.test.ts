@@ -25,6 +25,7 @@ test('the public answer maps to the metadata the page and the card read', () => 
     displayTitle: 'Nwadike v Ibekwe',
     citation: '(1987) 4 NWLR (Pt. 67) 718; (1987) LELR-11530 (NG-SC)',
     displayCitation: null,
+    reportCitation: null,
     court: 'Supreme Court of Nigeria',
     country: 'Nigeria',
     judgmentDate: '1987-12-04',

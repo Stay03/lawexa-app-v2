@@ -9,9 +9,15 @@
  * nothing gets that card, so a private chat and a deleted one look the same.
  */
 
+import { citationLine } from '@/lib/utils/display-citation';
+
 /** The detail under the title (app/api/og/_card/link-card.tsx draws each). */
 export type LinkCardDetail =
-  | { gold: string }
+  | {
+      gold: string;
+      /** A second gold line under the first (a case's law report citation). */
+      goldNext?: string;
+    }
   | { excerpt: string }
   | { line: string }
   | { score: string; scoreWord: string }
@@ -52,14 +58,23 @@ export function privateCard(kind: 'Note' | 'Chat' | 'Space' | 'Folder'): LinkCar
 }
 
 export function caseCard(
-  meta: { displayTitle: string; displayCitation: string | null; court: string | null; judgmentDate: string | null },
+  meta: {
+    displayTitle: string;
+    displayCitation: string | null;
+    /** The law report citation, after Lawexa's (thread 95471daa). */
+    reportCitation?: string | null;
+    court: string | null;
+    judgmentDate: string | null;
+  },
   view: 'case' | 'judgment' = 'case',
 ): LinkCard {
+  // Lawexa's citation first, the law report one on the line under it: a line each, so neither breaks.
+  const report = meta.displayCitation && meta.reportCitation ? clip(meta.reportCitation, 60) : null;
   return {
     kind: view === 'judgment' ? 'Full judgment' : 'Case',
     where: joinWhere(meta.court, yearOf(meta.judgmentDate)),
     title: clip(meta.displayTitle, 110),
-    ...(meta.displayCitation ? { detail: { gold: meta.displayCitation } } : {}),
+    ...(meta.displayCitation ? { detail: { gold: meta.displayCitation, ...(report ? { goldNext: report } : {}) } } : {}),
   };
 }
 
@@ -203,7 +218,7 @@ export function cardDescription(card: LinkCard): string {
   const words = !detail
     ? null
     : 'gold' in detail
-      ? detail.gold
+      ? citationLine(detail.gold, detail.goldNext ?? null)
       : 'excerpt' in detail
         ? detail.excerpt
         : 'line' in detail

@@ -131,6 +131,7 @@ function PeekHeader({ peek }: { peek: CasePeek }) {
         name: peek.title,
         rawTitle: peek.rawTitle,
         citation: peek.fullCitation,
+        reportCitation: peek.reportCitation,
         suitNo: peek.suitNo,
         topic: peek.topic,
         outcome: peek.outcome,
