@@ -2,7 +2,22 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, ChevronDown, CloudUpload, Loader2, Mic, Pause, Play, RotateCw, ShieldCheck, Smartphone, Square, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  CloudUpload,
+  Loader2,
+  Mic,
+  MonitorSpeaker,
+  Pause,
+  Play,
+  RotateCw,
+  ShieldCheck,
+  Smartphone,
+  Square,
+  X,
+} from 'lucide-react';
 
 import {
   AlertDialog,
@@ -16,14 +31,17 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import type { RecordingSource } from '@/types/recording';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { heldRecording, screenMinimised, type HeldView } from './held-recording';
 import type { RecorderController, RecorderState } from './recorder-controller';
 import {
+  canRecordCalls,
   clock,
   finalSteps,
   liveTranscriptNote,
   savedUpToLine,
+  SOURCE_CHOICES,
   startProblemLine,
   type LiveLine,
 } from './recording-model';
@@ -34,6 +52,50 @@ import {
  * box's place; on a phone it fills the screen, since the phone sits on the
  * table through the meeting. Staff only at first (`user.can_record`).
  */
+
+const noSubscribe = () => () => {};
+const readCallsSupported = () =>
+  canRecordCalls(navigator.mediaDevices, (navigator as Navigator & { userAgentData?: { mobile?: boolean; brands?: { brand: string }[] } }).userAgentData);
+
+/**
+ * The room, or a call in another tab: two cards as radios (one tab stop, arrow
+ * keys), each saying what it records. Shown only where calls can be recorded.
+ */
+export function SourceChoice({ value, disabled, onChange }: { value: RecordingSource; disabled: boolean; onChange: (source: RecordingSource) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={disabled}>
+      <legend className="sr-only">What to record</legend>
+      {SOURCE_CHOICES.map((choice) => {
+        const selected = choice.source === value;
+        const Icon = choice.source === 'call' ? MonitorSpeaker : Mic;
+        return (
+          <label
+            key={choice.source}
+            className={cn(
+              'v2-interactive flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
+              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+              selected ? 'border-primary bg-primary/[0.06]' : 'border-border hover:bg-secondary/60',
+            )}
+          >
+            <input
+              type="radio"
+              name="recording-source"
+              value={choice.source}
+              checked={selected}
+              onChange={() => onChange(choice.source)}
+              className="sr-only"
+            />
+            <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')} />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[14px] font-medium text-foreground">{choice.label}</span>
+              <span className="text-[12.5px] leading-snug text-muted-foreground">{choice.detail}</span>
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
 
 /** The line said before every recording, and where it is saved. */
 export function RecordingConsent({
@@ -47,6 +109,9 @@ export function RecordingConsent({
 }) {
   const open = state.phase === 'consent' || state.phase === 'starting' || state.phase === 'problem';
   const starting = state.phase === 'starting';
+  // "A call in another tab" only where it works: Chrome or Edge on a computer (thread 19f0b34d).
+  const callsSupported = useSyncExternalStore(noSubscribe, readCallsSupported, () => false);
+  const call = callsSupported && state.source === 'call';
   return (
     <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : recorder.cancel())}>
       <AlertDialogContent size="sm" className="gap-5 data-[size=sm]:max-w-[380px]">
@@ -58,9 +123,12 @@ export function RecordingConsent({
           </span>
           <AlertDialogTitle className="text-lg">Record this meeting</AlertDialogTitle>
           <AlertDialogDescription className="text-[15px] leading-relaxed">
-            Tell everyone present that you&rsquo;re recording. Lawexa will transcribe it.
+            {call
+              ? 'Tell everyone on the call that you’re recording. Lawexa will transcribe it.'
+              : 'Tell everyone present that you’re recording. Lawexa will transcribe it.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {callsSupported ? <SourceChoice value={state.source} disabled={starting} onChange={recorder.chooseSource} /> : null}
         {state.problem ? (
           <p role="alert" className="flex items-start gap-2 rounded-xl bg-destructive/10 px-3 py-2.5 text-[13px] leading-snug text-destructive">
             <AlertTriangle aria-hidden className="mt-px size-4 shrink-0" />
@@ -100,8 +168,8 @@ export function RecordingConsent({
   );
 }
 
-/** The live sound level: thin bars following the microphone, the newest on the right. */
-function LevelMeter({ levels: history, bars, tall = false, className }: { levels: number[]; bars: number; tall?: boolean; className?: string }) {
+/** The live sound level: thin bars following a source, the newest on the right. The tab-audio test page draws its two meters with it. */
+export function LevelMeter({ levels: history, bars, tall = false, className }: { levels: number[]; bars: number; tall?: boolean; className?: string }) {
   // The newest readings, right-aligned; empty bars before the first ones arrive.
   const recent = history.slice(-bars);
   const levels = Array.from({ length: bars }, (_, index) => recent[index - (bars - recent.length)] ?? 0);
@@ -366,6 +434,12 @@ export function RecordingPanel({
             <footer className="flex items-center gap-3 border-t border-border/70 px-5 py-3">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-xs text-muted-foreground">{liveTranscriptNote(state.speakerLabels)}</span>
+                {state.micMissing ? (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <MonitorSpeaker aria-hidden className="size-3.5" />
+                    Microphone not allowed: only the call is recorded.
+                  </span>
+                ) : null}
                 <SavedNote state={state} />
               </span>
               <Controls state={state} recorder={recorder} />

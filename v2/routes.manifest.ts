@@ -190,6 +190,9 @@ export const V2_ROUTES = [
   // The staff live-voice test page (thread ac47b1df). EXACT; linked from no
   // menu, and v1 has no page here (see `classicFallbackFor`).
   '/labs/voice',
+  // The tab-audio test page (thread 19f0b34d): can Lawexa record a call in another
+  // browser tab? EXACT; linked from no menu, and v1 has no page here.
+  '/labs/tab-audio-test',
 ] as const;
 
 /**
@@ -258,7 +261,7 @@ export function classicFallbackFor(pathname: string): string | null {
   const exact = segments.length === 1 ? first : null;
   if (exact === 'work' || exact === 'study' || exact === 'channels') return '/';
   if (exact === 'organization') return '/settings';
-  if (first === 'labs' && second === 'voice' && segments.length === 2) return '/';
+  if (first === 'labs' && (second === 'voice' || second === 'tab-audio-test') && segments.length === 2) return '/';
   if (first === 'activity' && second === 'stats' && segments.length === 2) return '/activity';
   if (first === 'settings' && (second === 'devices' || second === 'verification' || second === 'certificates') && segments.length === 2) return '/settings';
   if (first === 'quiz' && segments.length >= 2) {

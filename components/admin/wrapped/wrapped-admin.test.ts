@@ -1,10 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { studentParams } from '@/lib/api/admin-wrapped';
 import type { WrappedAdminSummary } from '@/types/wrapped-admin';
 import {
   campusLabel,
+  characterLabel,
+  isFilterableCharacter,
+  dayLabel,
+  opensPerDay,
+  platformShares,
+  editionOf,
+  editionUpdate,
+  splitNames,
+  trackLabel,
+  WRAPPED_EDITIONS,
   CLEAR_FILTERS,
   editionLabel,
   filterUpdate,
@@ -147,8 +159,10 @@ test('a split lists the biggest group first, with "No campus" last whatever its 
 
 test('the list view reads from the URL and falls back to "all" for anything it cannot read', () => {
   const view = (query: string) => readStudentView(new URLSearchParams(query));
-  assert.deepEqual(view(''), { status: null, persona: null, campus: null, search: '', page: 1 });
-  assert.deepEqual(view('status=finished&persona=drafting_don&campus=lagos&search=Ada&page=3'), {
+  // edition added 2 Dec 2026 (thread f833c285): Wrapped 2026 when the URL names none.
+  assert.deepEqual(view(''), { edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '', page: 1 });
+  assert.deepEqual(view('edition=bar-finals-2026&status=finished&persona=drafting_don&campus=lagos&search=Ada&page=3'), {
+    edition: 'bar-finals-2026',
     status: 'finished',
     persona: 'drafting_don',
     campus: 'lagos',
@@ -166,18 +180,18 @@ test('a filter change resets the page; page 1 leaves no page in the URL; Clear e
   assert.deepEqual(pageUpdate(1), { page: null });
   assert.deepEqual(pageUpdate(4), { page: '4' });
   assert.deepEqual(Object.keys(CLEAR_FILTERS).sort(), ['campus', 'page', 'persona', 'search', 'status']);
-  assert.equal(isFiltered({ status: null, persona: null, campus: null, search: '  ', page: 2 }), false);
-  assert.equal(isFiltered({ status: 'shared', persona: null, campus: null, search: '', page: 1 }), true);
+  assert.equal(isFiltered({ edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '  ', page: 2 }), false);
+  assert.equal(isFiltered({ edition: 'wrapped-2026', status: 'shared', persona: null, campus: null, search: '', page: 1 }), true);
 });
 
 test('the request names only the filters chosen, with the search trimmed', () => {
   assert.deepEqual(
-    studentParams({ status: null, persona: null, campus: null, search: '  ', page: 1, per_page: 25 }),
-    { page: 1, per_page: 25 }
+    studentParams({ edition: 'wrapped-2026', status: null, persona: null, campus: null, search: '  ', page: 1, per_page: 25 }),
+    { edition: 'wrapped-2026', page: 1, per_page: 25 }
   );
   assert.deepEqual(
-    studentParams({ status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: ' Ada ', page: 2, per_page: 25 }),
-    { page: 2, per_page: 25, status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: 'Ada' }
+    studentParams({ edition: 'bar-finals-2026', status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: ' Ada ', page: 2, per_page: 25 }),
+    { edition: 'bar-finals-2026', page: 2, per_page: 25, status: 'not_opened', persona: 'drafting_don', campus: 'abuja', search: 'Ada' }
   );
 });
 
@@ -202,4 +216,104 @@ test('times read in Lagos time, and the header says from when opens are counted'
   assert.equal(trackingLine(null), 'No opens recorded yet.');
   assert.equal(editionLabel('bar-finals-2026'), 'Bar Finals 2026');
   assert.equal(editionLabel('call-to-bar-2026'), 'call-to-bar-2026');
+});
+
+/* The edition picker (Arthur, 2 Dec 2026, thread f833c285). TEST DATA. */
+
+test('the editions: Wrapped 2026 first and by default, Bar Finals 2026 second; an unknown key falls back', () => {
+  assert.deepEqual(WRAPPED_EDITIONS.map((edition) => edition.key), ['wrapped-2026', 'bar-finals-2026']);
+  assert.equal(editionOf(null).key, 'wrapped-2026');
+  assert.equal(editionOf('wrapped-2019').key, 'wrapped-2026');
+  assert.equal(editionOf('bar-finals-2026').general, false);
+  assert.equal(editionOf('wrapped-2026').general, true);
+  assert.equal(editionLabel('wrapped-2026'), 'Wrapped 2026');
+  assert.equal(editionLabel('bar-finals-2026'), 'Bar Finals 2026');
+});
+
+test('choosing an edition clears every filter and the page; the default leaves no key in the URL', () => {
+  assert.deepEqual(editionUpdate('bar-finals-2026'), { status: null, persona: null, campus: null, search: null, page: null, edition: 'bar-finals-2026' });
+  assert.equal(editionUpdate('wrapped-2026').edition, null);
+});
+
+test('Wrapped 2026 splits by character and track, counts slides, and names the slide a student reached', () => {
+  assert.deepEqual(splitNames(editionOf('wrapped-2026')), {
+    first: 'By character',
+    second: 'By track',
+    firstHeading: 'Character',
+    secondHeading: 'Track',
+    anyFirst: 'Any character',
+    anySecond: 'Any track',
+  });
+  assert.equal(splitNames(editionOf('bar-finals-2026')).first, 'By personality');
+  assert.equal(splitNames(editionOf('bar-finals-2026')).anySecond, 'Any campus');
+  assert.equal(characterLabel('The Closer'), 'The Closer');
+  assert.equal(characterLabel('none'), 'No character');
+  assert.equal(characterLabel(null), 'No character');
+  assert.equal(isFilterableCharacter('The Closer'), true);
+  assert.equal(isFilterableCharacter('none'), false);
+  assert.equal(trackLabel('unknown'), 'No track');
+  assert.equal(trackLabel(null), 'No track');
+  assert.equal(trackLabel('undergraduates'), 'Undergraduates');
+  assert.equal(trackLabel('law_school'), 'Law school');
+  // A general story's cards are the server's, slides 1 to 15, not Bar Finals' 1, 7 and 8.
+  const steps = storyFunnelSteps('short', { have: 10, opened: 6, reached: { '1': 6, '2': 4, '15': 2 }, finished: 2, shared: 1 }, true);
+  assert.deepEqual(steps.map((step) => step.label), ['Have this story', 'Opened it', 'Reached slide 1', 'Reached slide 2', 'Reached slide 15', 'Finished', 'Shared']);
+  const summary = { ...SUMMARY, edition: 'wrapped-2026' };
+  assert.ok(storyFunnels(summary, true).every((funnel) => funnel.note === ''), 'no Bar Finals notes');
+  assert.equal(progressText({ first_opened_at: '2026-12-01T10:00:00Z', last_card: 9, finished_at: null }, true), 'Slide 9');
+  assert.equal(progressText({ first_opened_at: '2026-12-01T10:00:00Z', last_card: 5, finished_at: null }), 'Card 5 of 8');
+});
+
+test('the page sends the edition on both reads and offers both group filters in every edition', () => {
+  const read = (...parts: string[]) => readFileSync(join(process.cwd(), ...parts), 'utf8');
+  const api = read('lib', 'api', 'admin-wrapped.ts');
+  assert.match(api, /'\/admin\/wrapped\/summary', \{ params: \{ edition \} \}/);
+  assert.match(api, /\{ edition: query\.edition, page: query\.page, per_page: query\.per_page \}/);
+  assert.match(read('lib', 'hooks', 'useAdminWrapped.ts'), /summary: \(edition: string\) => \[\.\.\.adminWrappedKeys\.all, 'summary', edition\] as const,/);
+  const page = read('app', '(admin)', 'admin', 'wrapped', 'page.tsx');
+  assert.match(page, /const summary = useWrappedSummary\(edition\.key\);/);
+  // Wrapped 2026's character and track filter through `persona` and `campus` (Backend 21757648).
+  assert.doesNotMatch(page, /splitsFilter/);
+  assert.match(page, /const canSelectFirst = general \? isFilterableCharacter : undefined;/);
+  assert.match(page, /<FilterSelect\s*value=\{view\.persona\}[\s\S]*?anyLabel=\{names\.anyFirst\}/);
+  assert.match(page, /<FilterSelect\s*value=\{view\.campus\}[\s\S]*?anyLabel=\{names\.anySecond\}/);
+  const table = read('components', 'admin', 'wrapped', 'WrappedStudentsTable.tsx');
+  assert.match(table, /characterLabel\(student\.character \?\? student\.persona\)/);
+  assert.match(table, /trackLabel\(student\.track \?\? student\.campus\)/);
+  assert.match(page, /<Select value=\{edition\.key\} onValueChange=\{chooseEdition\}>/);
+});
+
+/* Opens per day and shares by platform (Backend 21757648). TEST DATA. */
+
+test('opens per day fill the days between with zero, in date order, and skip a key that is not a date', () => {
+  assert.deepEqual(opensPerDay({ '2026-11-08': 1, '2026-11-06': 2, nonsense: 9 }), [
+    { date: '2026-11-06', opens: 2 },
+    { date: '2026-11-07', opens: 0 },
+    { date: '2026-11-08', opens: 1 },
+  ]);
+  // Across a month end.
+  assert.deepEqual(opensPerDay({ '2026-11-30': 3, '2026-12-01': 4 }).map((day) => day.date), ['2026-11-30', '2026-12-01']);
+  assert.deepEqual(opensPerDay({}), []);
+  assert.deepEqual(opensPerDay(undefined), []);
+  assert.equal(dayLabel('2026-11-06'), '6 Nov');
+});
+
+test('shares by platform: most first, each with its cards, and a note when some shares predate platforms', () => {
+  const shares = platformShares(
+    { linkedin: 2, whatsapp: 3, save: 1 },
+    { 'whatsapp:story': 3, 'linkedin:landscape': 1, 'linkedin:square': 1, 'save:story': 1, broken: 4 },
+    9
+  );
+  assert.deepEqual(shares.rows.map((row) => [row.label, row.count, row.ofKnown]), [
+    ['WhatsApp', 3, 50],
+    ['LinkedIn', 2, 33],
+    ['Saved the image', 1, 17],
+  ]);
+  assert.deepEqual(shares.rows[1].formats.map((format) => format.label), ['Square card', 'Wide card']);
+  assert.equal(shares.known, 6);
+  assert.equal(shares.allShares, 9);
+  // Every share has a platform: no note.
+  assert.equal(platformShares({ whatsapp: 2 }, undefined, 2).allShares, null);
+  // A platform the app does not know shows as sent.
+  assert.equal(platformShares({ telegram: 1 }, {}, 1).rows[0].label, 'telegram');
 });

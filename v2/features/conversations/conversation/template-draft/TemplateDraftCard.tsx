@@ -29,7 +29,7 @@ import { useV2ChatContext } from '../chat-context';
  *
  * While the draft waits for the person ("proposed"): Save to my templates
  * keeps it as one of their own, live at once in their chats (everyone may);
- * Send to admin asks an admin to approve it for everyone (researchers and
+ * Suggest for Lawexa's library asks an admin to approve it for everyone (researchers and
  * above, `canSendToAdmin`); Not now sets it aside. The server's answer moves
  * every row showing the draft at once (`settleTemplateDraft`). After that the
  * card says where the draft stands, and follows an admin's approve or delete
@@ -130,7 +130,7 @@ export function TemplateDraftCardView({ card }: { card: TemplateDraftCard }) {
             {card.canSendToAdmin ? (
               <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => settle.mutate('save')}>
                 {settle.isPending && settle.variables === 'save' ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-                Send to admin
+                Suggest for Lawexa&rsquo;s library
               </Button>
             ) : null}
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => settle.mutate('dismiss')}>
@@ -138,7 +138,7 @@ export function TemplateDraftCardView({ card }: { card: TemplateDraftCard }) {
             </Button>
             <p className="min-w-0 basis-full text-xs text-muted-foreground">
               {card.canSendToAdmin
-                ? 'My templates: works at once, in your chats only. Send to admin: an admin approves it for everyone.'
+                ? 'My templates: works at once, in your chats only. Lawexa’s library: an admin approves it for everyone.'
                 : 'My templates: works at once, in your chats only.'}
             </p>
           </>

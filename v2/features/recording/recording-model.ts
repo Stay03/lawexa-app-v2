@@ -1,5 +1,5 @@
 import type { Channel } from '@/types/collab';
-import type { RecordingStage, RecordingTargetInput } from '@/types/recording';
+import type { RecordingSource, RecordingStage, RecordingTargetInput } from '@/types/recording';
 
 /**
  * The recorder's rules, React-free so they can be read and tested on their own
@@ -31,7 +31,61 @@ export function pickAudioMime(isTypeSupported: (mime: string) => boolean): strin
 }
 
 /** Why the recorder could not start, in the person's words. */
-export type StartProblem = 'no_mic' | 'mic_denied' | 'mic_busy' | 'insecure' | 'unsupported' | 'no_access' | 'server' | 'recording_elsewhere';
+export type StartProblem =
+  | 'no_mic'
+  | 'mic_denied'
+  | 'mic_busy'
+  | 'insecure'
+  | 'unsupported'
+  | 'no_access'
+  | 'server'
+  | 'recording_elsewhere'
+  | 'no_tab_audio'
+  | 'share_cancelled';
+
+// ── Where the sound comes from (Arthur, 3 December 2026, thread 19f0b34d) ───
+
+/**
+ * "This room": the microphone, as before. "A call in another tab": a Google
+ * Meet or Teams call in another browser tab (its sound, shared with the
+ * browser's tab picker) and the microphone, mixed into one recording.
+ */
+export const SOURCE_CHOICES: readonly { source: RecordingSource; label: string; detail: string }[] = [
+  { source: 'room', label: 'This room', detail: 'Your microphone hears everyone in the room.' },
+  {
+    source: 'call',
+    label: 'A call in another tab',
+    detail: 'A Google Meet or Teams call open in another tab. You pick the tab and tick “Also share tab audio”; your microphone records you.',
+  },
+];
+
+interface BrowserBrands {
+  mobile?: boolean;
+  brands?: readonly { brand: string }[];
+}
+
+/**
+ * Whether this browser can record a call in another tab: Chrome or Edge on a
+ * computer. Those are the browsers whose tab picker shares a tab's sound;
+ * Safari and Firefox share a screen without it, and phones share nothing.
+ * Chromium browsers say so in `navigator.userAgentData`, which the others do
+ * not have, so the choice is offered only where it works.
+ */
+export function canRecordCalls(
+  mediaDevices: { getDisplayMedia?: unknown } | undefined,
+  userAgentData: BrowserBrands | undefined,
+): boolean {
+  if (typeof mediaDevices?.getDisplayMedia !== 'function' || !userAgentData) return false;
+  if (userAgentData.mobile !== false) return false;
+  return (userAgentData.brands ?? []).some((entry) => entry.brand === 'Chromium');
+}
+
+/** What a refused tab share means: the person closed the picker. */
+export function shareProblem(error: unknown): StartProblem {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === 'NotAllowedError' || name === 'AbortError') return 'share_cancelled';
+  return 'unsupported';
+}
 
 export function startProblemLine(problem: StartProblem, serverMessage?: string | null): string {
   switch (problem) {
@@ -51,6 +105,10 @@ export function startProblemLine(problem: StartProblem, serverMessage?: string |
       return serverMessage || 'The recording didn’t start. Try again.';
     case 'recording_elsewhere':
       return 'A recording is already running. Stop it from the bar at the top first.';
+    case 'no_tab_audio':
+      return 'The tab you picked isn’t sharing its sound. Try again, pick the call’s tab and tick “Also share tab audio” before you press Share.';
+    case 'share_cancelled':
+      return 'No tab was shared. Try again and pick the call’s tab.';
   }
 }
 
