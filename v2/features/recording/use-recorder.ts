@@ -10,7 +10,7 @@ import { RecorderController, type RecorderState } from './recorder-controller';
 const keyOf = (target: RecordingTargetInput) =>
   'conversation_uuid' in target ? `c:${target.conversation_uuid}` : `s:${target.space_uuid}:${target.channel_uuid}:${target.thread_uuid ?? ''}`;
 
-/** The recording carrying on for this target (held across pages), else a new recorder. */
+/** The recording carrying on or finishing for this target (kept across pages), else a new recorder. */
 const recorderFor = (key: string, target: RecordingTargetInput) => heldRecording.claim(key) ?? new RecorderController(target);
 
 /**
@@ -20,7 +20,10 @@ const recorderFor = (key: string, target: RecordingTargetInput) => heldRecording
  * A recording under way is held above the page (held-recording.ts, Arthur's
  * option B): leaving the chat lets go of it without ending it, the bar on
  * every other page carries it, and coming back to this chat shows the same
- * recorder. A recorder with nothing under way is disposed as before.
+ * recorder. A recording finishing after Stop is kept for its chat the same
+ * way (`keepFinishing`), so coming back shows "Finalising", or the failed step
+ * and Retry, until it is done. A recorder with nothing under way is disposed
+ * as before.
  */
 export function useRecorder(target: RecordingTargetInput): { state: RecorderState; recorder: RecorderController } {
   const key = keyOf(target);
@@ -28,15 +31,16 @@ export function useRecorder(target: RecordingTargetInput): { state: RecorderStat
   const [entry, setEntry] = useState(() => ({ key, recorder: recorderFor(key, target) }));
   // Another chat: its recorder, set during render (React's "adjust state when a prop changes").
   if (entry.key !== key) setEntry({ key, recorder: recorderFor(key, target) });
-  const { recorder } = entry;
+  const { recorder, key: recorderKey } = entry;
 
   useEffect(() => {
     heldRecording.attach(recorder);
     return () => {
-      // Held: it carries on across pages. Otherwise this box was its only screen.
-      if (!heldRecording.detach(recorder)) recorder.dispose();
+      // Held: it carries on across pages. Finishing after Stop: kept for its chat, so
+      // coming back shows its steps (thread 19f0b34d). Otherwise this box was its only screen.
+      if (!heldRecording.detach(recorder) && !heldRecording.keepFinishing(recorderKey, recorder)) recorder.dispose();
     };
-  }, [recorder]);
+  }, [recorder, recorderKey]);
 
   const state = useSyncExternalStore(recorder.subscribe, recorder.getSnapshot, recorder.getSnapshot);
 

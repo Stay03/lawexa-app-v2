@@ -39,6 +39,23 @@ const listeners = new Set<() => void>();
 /** How many boxes show each recorder now (a box that unmounts lets go of it). */
 const shown = new Map<RecorderController, number>();
 
+/**
+ * Recordings finishing after Stop, by their box's key (thread 19f0b34d,
+ * recording #26): leaving the chat used to dispose the recorder, so coming
+ * back showed nothing while the server was still transcribing. Kept apart from
+ * `held`, so a finishing recording never stops a new one from starting.
+ */
+const finishing = new Map<string, { recorder: RecorderController; unfollow: () => void }>();
+
+function dropFinishing(key: string, recorder: RecorderController) {
+  const entry = finishing.get(key);
+  if (entry?.recorder !== recorder) return;
+  entry.unfollow();
+  finishing.delete(key);
+  // Nobody shows it: end its polling. A box that shows it disposes it itself.
+  if (!shown.get(recorder)) recorder.dispose();
+}
+
 /** What the bar reads: the held recording, and whether a box shows it now. */
 export interface HeldView {
   held: HeldRecording | null;
@@ -85,7 +102,30 @@ export const heldRecording = {
 
   /** The recorder a box for `key` should show: the held one when it is this box's, else none. */
   claim(key: string): RecorderController | null {
-    return held?.key === key ? held.recorder : null;
+    if (held?.key === key) return held.recorder;
+    return finishing.get(key)?.recorder ?? null;
+  },
+
+  /**
+   * A box lets go of a recorder that is finishing after Stop: keep it for its
+   * chat, still following its stage, so the box shows "Finalising" (or the
+   * failed step and Retry) again on return. `true` when kept, so the box must
+   * not dispose it. Kept until it is done or closed; a failed one stays, so
+   * its Retry is there on return.
+   */
+  keepFinishing(key: string, recorder: RecorderController): boolean {
+    const now = recorder.getSnapshot();
+    // Not finishing, or already done (its card is in the chat): the box disposes it as before.
+    if (now.phase !== 'finalising' || now.stage === 'done') return false;
+    if (finishing.get(key)?.recorder === recorder) return true;
+    const older = finishing.get(key);
+    if (older) dropFinishing(key, older.recorder);
+    const unfollow = recorder.subscribe(() => {
+      const state = recorder.getSnapshot();
+      if (state.phase !== 'finalising' || state.stage === 'done') dropFinishing(key, recorder);
+    });
+    finishing.set(key, { recorder, unfollow });
+    return true;
   },
 
   /** A recording under way: hold it until it ends. Holding another is refused (one at a time). */

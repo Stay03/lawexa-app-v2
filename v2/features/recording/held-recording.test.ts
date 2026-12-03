@@ -175,3 +175,69 @@ test('the recording bar is a band in the shell header, and the page starts below
   assert.match(css, /\[data-v2-bar-stood-down\] \+ \[data-v2-recording-band\]/);
   assert.match(read('v2', 'shell', 'V2Header.tsx'), /data-v2-bar-stood-down=\{screenOwnsPhoneBar \? '' : undefined\}/);
 });
+
+/* A recording finishing after Stop shows again in its chat (thread 19f0b34d, recording #26). */
+
+/** A recorder after Stop: its phase and stage move together, as the controller's do. */
+function finishingRecorder(stage: string) {
+  const listeners = new Set<() => void>();
+  const calls = { stop: 0, dispose: 0, abandon: 0 };
+  const fake = {
+    snapshot: { phase: 'finalising' as RecorderPhase, stage: stage as string | null },
+    calls,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => fake.snapshot,
+    stop: async () => {},
+    dispose: () => {
+      calls.dispose += 1;
+    },
+    moveTo(phase: RecorderPhase, next: string | null) {
+      fake.snapshot = { phase, stage: next };
+      for (const listener of listeners) listener();
+    },
+  };
+  return fake as unknown as RecorderController & Pick<typeof fake, 'calls' | 'moveTo'>;
+}
+
+test('leaving a chat while its recording is transcribing keeps it, and the chat claims it back', () => {
+  const recorder = finishingRecorder('transcribing');
+  heldRecording.attach(recorder);
+  assert.equal(heldRecording.detach(recorder), false, 'not held: Stop has happened');
+  assert.equal(heldRecording.keepFinishing('c:fin', recorder), true);
+  assert.equal(recorder.calls.dispose, 0, 'still following its stage');
+  assert.equal(heldRecording.claim('c:fin'), recorder);
+  assert.equal(heldRecording.claim('c:other'), null);
+  // It never stops a new recording starting.
+  assert.equal(heldRecording.busyFor(fakeRecorder('idle')), false);
+});
+
+test('a kept recording is let go once it is done, or closed; a failed one stays for its Retry', () => {
+  const done = finishingRecorder('summarising');
+  heldRecording.attach(done);
+  heldRecording.detach(done);
+  heldRecording.keepFinishing('c:done', done);
+  done.moveTo('finalising', 'done');
+  assert.equal(heldRecording.claim('c:done'), null);
+  assert.equal(done.calls.dispose, 1, 'its card is in the chat; polling ends');
+
+  const failed = finishingRecorder('failed');
+  heldRecording.attach(failed);
+  heldRecording.detach(failed);
+  assert.equal(heldRecording.keepFinishing('c:failed', failed), true);
+  assert.equal(heldRecording.claim('c:failed'), failed, 'back in the chat: the failed step and Retry');
+  // Closed (X) after coming back: let go; the box that shows it disposes it itself.
+  heldRecording.attach(failed);
+  failed.moveTo('idle', null);
+  assert.equal(heldRecording.claim('c:failed'), null);
+  assert.equal(failed.calls.dispose, 0);
+});
+
+test('a recording already done when its chat is left is not kept', () => {
+  const recorder = finishingRecorder('done');
+  assert.equal(heldRecording.keepFinishing('c:was-done', recorder), false);
+  assert.equal(heldRecording.keepFinishing('c:idle', fakeRecorder('idle')), false);
+  assert.equal(heldRecording.claim('c:was-done'), null);
+});
