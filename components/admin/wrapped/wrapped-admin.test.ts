@@ -274,7 +274,7 @@ test('the page sends the edition on both reads and offers both group filters in 
   assert.match(page, /const summary = useWrappedSummary\(edition\.key\);/);
   // Wrapped 2026's character and track filter through `persona` and `campus` (Backend 21757648).
   assert.doesNotMatch(page, /splitsFilter/);
-  assert.match(page, /const canSelectFirst = edition\.general \? isFilterableCharacter : undefined;/);
+  assert.match(page, /const canSelectFirst = general \? isFilterableCharacter : undefined;/);
   assert.match(page, /<FilterSelect\s*value=\{view\.persona\}[\s\S]*?anyLabel=\{names\.anyFirst\}/);
   assert.match(page, /<FilterSelect\s*value=\{view\.campus\}[\s\S]*?anyLabel=\{names\.anySecond\}/);
   const table = read('components', 'admin', 'wrapped', 'WrappedStudentsTable.tsx');

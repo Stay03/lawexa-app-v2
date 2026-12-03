@@ -147,6 +147,7 @@ function WrappedPageContent() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const edition = editionOf(view.edition);
+  const general = edition.general;
   const names = splitNames(edition);
   const summary = useWrappedSummary(edition.key);
   const studentQuery = useMemo(
@@ -155,40 +156,21 @@ function WrappedPageContent() {
   );
   const students = useWrappedStudents(studentQuery);
 
-  const funnels = useMemo(
-    () => (summary.data ? storyFunnels(summary.data, edition.general) : []),
-    [summary.data, edition.general]
-  );
+  // Derived each render without manual memos: the React Compiler memoizes them, and a
+  // hand-written useMemo over `edition` (an object passed to splitNames) cannot be kept.
+  const data = summary.data;
+  const funnels = data ? storyFunnels(data, general) : [];
   // A general edition counts characters and tracks in these two splits (WrappedAnalytics).
-  const personaRows = useMemo(
-    () => (summary.data ? splitRows(summary.data.by_persona, edition.general ? characterLabel : personaLabel) : []),
-    [summary.data, edition.general]
-  );
-  const campusRows = useMemo(
-    () => (summary.data ? splitRows(summary.data.by_campus, edition.general ? trackLabel : campusLabel) : []),
-    [summary.data, edition.general]
-  );
-  const openDays = useMemo(
-    () => (summary.data?.opens_by_day ? opensPerDay(summary.data.opens_by_day) : null),
-    [summary.data]
-  );
-  const platforms = useMemo(
-    () =>
-      summary.data?.shares_by_channel
-        ? platformShares(summary.data.shares_by_channel, summary.data.shares_by_format, summary.data.totals.shares)
-        : null,
-    [summary.data]
-  );
+  const personaRows = data ? splitRows(data.by_persona, general ? characterLabel : personaLabel) : [];
+  const campusRows = data ? splitRows(data.by_campus, general ? trackLabel : campusLabel) : [];
+  const openDays = data?.opens_by_day ? opensPerDay(data.opens_by_day) : null;
+  const platforms = data?.shares_by_channel
+    ? platformShares(data.shares_by_channel, data.shares_by_format, data.totals.shares)
+    : null;
   // In a general edition `persona` filters by character and `campus` by track (Backend 21757648).
-  const canSelectFirst = edition.general ? isFilterableCharacter : undefined;
-  const personaOptions = useMemo(
-    () => optionsOf(canSelectFirst ? personaRows.filter((row) => canSelectFirst(row.key)) : personaRows),
-    [personaRows, canSelectFirst]
-  );
-  const campusOptions = useMemo(
-    () => optionsOf(campusRows.filter((row) => isFilterableCampus(row.key))),
-    [campusRows]
-  );
+  const canSelectFirst = general ? isFilterableCharacter : undefined;
+  const personaOptions = optionsOf(general ? personaRows.filter((row) => isFilterableCharacter(row.key)) : personaRows);
+  const campusOptions = optionsOf(campusRows.filter((row) => isFilterableCampus(row.key)));
 
   const setFilter = useCallback((patch: Parameters<typeof filterUpdate>[0]) => {
     replaceUrlParams(filterUpdate(patch));
@@ -275,7 +257,7 @@ function WrappedPageContent() {
             <CardHeader>
               <CardTitle>Funnel</CardTitle>
               <CardDescription>
-                {edition.general
+                {general
                   ? 'One funnel per story, since the short story shows fewer slides. Each bar is the share of that story’s students.'
                   : 'One funnel per story, since the short story skips cards 2 to 6. Each bar is the share of that story’s students.'}
               </CardDescription>
@@ -437,7 +419,7 @@ function WrappedPageContent() {
             ) : (
               <WrappedStudentsTable
                 students={page?.students ?? []}
-                general={edition.general}
+                general={general}
                 isLoading={students.isPending}
                 empty={
                   filtered ? (
