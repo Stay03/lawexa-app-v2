@@ -22,8 +22,10 @@ import { useV2Session } from '@/v2/runtime/session-context';
 import { TabRow } from '@/v2/shell/TabRow';
 import { EnterprisePanel } from './EnterprisePanel';
 import {
+  ENTERPRISE_EMAIL,
   PERIOD_LABEL,
   PRICING_TABS,
+  RECOMMENDED_TIER_KEY,
   REGISTER_HREF,
   SIGN_IN_HREF,
   accountNotices,
@@ -43,6 +45,15 @@ import {
   type PlanAction,
   type PricingTab,
 } from './model';
+import { OrganisationPlanCard } from './OrganisationPlanCard';
+import {
+  PLAN_GROUPS,
+  organisationPlans,
+  organisationSavingHint,
+  parsePlanGroup,
+  planGroupParam,
+  type PlanGroup,
+} from './organisation-plans';
 import { PayAsYouGoPanel } from './PayAsYouGoPanel';
 import { PlanCard } from './PlanCard';
 import { pricingQueries, useCheckout, useStartTrial } from './queries';
@@ -62,6 +73,12 @@ import './pricing.css';
  * same tab here. Plans is the bare URL; anything unknown reads as Plans
  * (`parsePricingTab`). The tab is written with `replaceUrlParams`, the v2
  * write path that keeps the switch on the client.
+ *
+ * ── TWO GROUPS OF PLANS ────────────────────────────────────────────────────
+ * Plans opens on Individual, today's plans. Organisation (`?group=organisation`,
+ * thread 6e0079a3) shows the firm plans from `organisation-plans.ts` under the
+ * same period and currency switches; their button is "Contact us" until buying
+ * for a firm is built.
  *
  * ── THE MONEY FLOW IS v1's ─────────────────────────────────────────────────
  * A plan card starts the same call v1 started with the same arguments
@@ -120,7 +137,14 @@ function PricingPage() {
         aria-labelledby={`${PANEL_ID}-tab-${tab}`}
         className="pt-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
       >
-        {tab === 'plans' ? <Plans viewer={planViewer} offersDaily={role === 'superadmin'} /> : null}
+        {tab === 'plans' ? (
+          <Plans
+            viewer={planViewer}
+            offersDaily={role === 'superadmin'}
+            group={parsePlanGroup(searchParams.get('group'))}
+            onGroupChange={(next) => replaceUrlParams({ group: planGroupParam(next) })}
+          />
+        ) : null}
         {tab === 'payg' ? (
           viewer ? (
             <Packs viewer={viewer} />
@@ -177,7 +201,17 @@ function PricingTabs({ value, onChange }: { value: PricingTab; onChange: (next: 
   );
 }
 
-function Plans({ viewer, offersDaily }: { viewer: 'account' | 'guest'; offersDaily: boolean }) {
+function Plans({
+  viewer,
+  offersDaily,
+  group,
+  onGroupChange,
+}: {
+  viewer: 'account' | 'guest';
+  offersDaily: boolean;
+  group: PlanGroup;
+  onGroupChange: (next: PlanGroup) => void;
+}) {
   const router = useRouter();
   const isAccount = viewer === 'account';
   const plans = useQuery(pricingQueries.plans());
@@ -234,7 +268,9 @@ function Plans({ viewer, offersDaily }: { viewer: 'account' | 'guest'; offersDai
 
   const account = isAccount ? (current.data ?? null) : null;
   const tiers = buildTiers(plans.data, currency);
-  const periods = periodsOnSale(tiers, offersDaily);
+  const organisation = group === 'organisation';
+  // Organisation plans are priced monthly and yearly only (`organisation-plans.ts`).
+  const periods = periodsOnSale(tiers, offersDaily && !organisation);
   const period = chosenPeriod && periods.includes(chosenPeriod) ? chosenPeriod : defaultPeriod(periods);
   const cards = tiers.flatMap((tier) => {
     const plan = planFor(tier, period, periods);
@@ -242,7 +278,7 @@ function Plans({ viewer, offersDaily }: { viewer: 'account' | 'guest'; offersDai
   });
   const notices = accountNotices(account, currency);
   const trialOffered = asksTrial && !!eligibility.data?.trial_enabled && !!eligibility.data.user_eligible;
-  const yearlyHint = savingHint(tiers);
+  const yearlyHint = organisation ? organisationSavingHint(organisationPlans(currency)) : savingHint(tiers);
   const recommended = recommendedTierKey(tiers);
 
   const choose = (plan: IPlan, action: PlanAction) => {
@@ -282,6 +318,16 @@ function Plans({ viewer, offersDaily }: { viewer: 'account' | 'guest'; offersDai
 
   return (
     <>
+      <div className="mb-4">
+        <SegmentedChoice<PlanGroup>
+          name="pricing-group"
+          legend="Plans for"
+          value={group}
+          options={PLAN_GROUPS.map((option) => ({ value: option.value, label: option.label, hint: null }))}
+          onChange={onGroupChange}
+        />
+      </div>
+
       {periods.length > 1 || offered.length > 1 ? (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           {periods.length > 1 && period ? (
@@ -309,62 +355,68 @@ function Plans({ viewer, offersDaily }: { viewer: 'account' | 'guest'; offersDai
         </div>
       ) : null}
 
-      {/* No account on this device: every plan button opens registration, so
-          the way in for someone who already has one is said once, here. */}
-      {!isAccount ? (
-        <p className="mb-6 px-1 text-[13px] leading-snug text-muted-foreground">
-          Already have an account?{' '}
-          <Link href={SIGN_IN_HREF} className="font-medium text-foreground underline underline-offset-2">
-            Sign in
-          </Link>{' '}
-          to choose a plan.
-        </p>
-      ) : null}
-
-      {notices.length > 0 ? (
-        <div className="mb-6 flex flex-col gap-2">
-          {notices.map((notice) => (
-            <p key={notice} className="rounded-2xl bg-secondary px-4 py-3 text-[13px] leading-snug text-foreground">
-              {notice}
-            </p>
-          ))}
-        </div>
-      ) : null}
-
-      {cards.length === 0 ? (
-        <SettingsState
-          icon={Globe}
-          title={`No plans in ${currencyName(currency)} right now`}
-          description="There are no plans on sale to this account at the moment. Check again later."
-        />
+      {organisation ? (
+        <OrganisationPlans period={period} currency={currency} />
       ) : (
-        <ul className="@container/plans grid gap-4 @xl/pricing:grid-cols-2 @5xl/pricing:grid-cols-4">
-          {cards.map(({ tier, plan }) => {
-            const action = planAction(plan, account);
-            return (
-              <li key={tier.key}>
-                <PlanCard
-                  tier={tier}
-                  plan={plan}
-                  saving={tierSaving(tier)}
-                  action={action}
-                  isCurrent={isCurrentTier(tier, account)}
-                  account={account}
-                  recommended={tier.key === recommended}
-                  trialOffer={trialOffered && action === 'subscribe' && plan.trial_eligible}
-                  viewer={viewer}
-                  busy={busyPlanId === plan.id}
-                  locked={busyPlanId !== null && busyPlanId !== plan.id}
-                  onChoose={choose}
-                  onTrial={(next) => {
-                    setTrialPlan(next);
-                    setTrialDialogOpen(true);
-                  }}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {/* No account on this device: every plan button opens registration, so
+              the way in for someone who already has one is said once, here. */}
+          {!isAccount ? (
+            <p className="mb-6 px-1 text-[13px] leading-snug text-muted-foreground">
+              Already have an account?{' '}
+              <Link href={SIGN_IN_HREF} className="font-medium text-foreground underline underline-offset-2">
+                Sign in
+              </Link>{' '}
+              to choose a plan.
+            </p>
+          ) : null}
+
+          {notices.length > 0 ? (
+            <div className="mb-6 flex flex-col gap-2">
+              {notices.map((notice) => (
+                <p key={notice} className="rounded-2xl bg-secondary px-4 py-3 text-[13px] leading-snug text-foreground">
+                  {notice}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          {cards.length === 0 ? (
+            <SettingsState
+              icon={Globe}
+              title={`No plans in ${currencyName(currency)} right now`}
+              description="There are no plans on sale to this account at the moment. Check again later."
+            />
+          ) : (
+            <ul className="@container/plans grid gap-4 @xl/pricing:grid-cols-2 @5xl/pricing:grid-cols-4">
+              {cards.map(({ tier, plan }) => {
+                const action = planAction(plan, account);
+                return (
+                  <li key={tier.key}>
+                    <PlanCard
+                      tier={tier}
+                      plan={plan}
+                      saving={tierSaving(tier)}
+                      action={action}
+                      isCurrent={isCurrentTier(tier, account)}
+                      account={account}
+                      recommended={tier.key === recommended}
+                      trialOffer={trialOffered && action === 'subscribe' && plan.trial_eligible}
+                      viewer={viewer}
+                      busy={busyPlanId === plan.id}
+                      locked={busyPlanId !== null && busyPlanId !== plan.id}
+                      onChoose={choose}
+                      onTrial={(next) => {
+                        setTrialPlan(next);
+                        setTrialDialogOpen(true);
+                      }}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
 
       <PriceNote />
@@ -410,6 +462,45 @@ function Packs({ viewer }: { viewer: 'account' | 'guest' }) {
     <>
       <PayAsYouGoPanel pricing={pricing} viewer={viewer} />
       <PriceNote />
+    </>
+  );
+}
+
+/**
+ * The Organisation group: one card per plan in the chosen currency, Pro
+ * recommended as on the individual cards, and the address to write to set
+ * out as text, since a mail link does nothing where no mail app is set up.
+ */
+function OrganisationPlans({ period, currency }: { period: Period | null; currency: TCurrency }) {
+  const organisationCards = organisationPlans(currency);
+  if (organisationCards.length === 0) {
+    return (
+      <SettingsState
+        icon={Globe}
+        title={`No organisation plans in ${currencyName(currency)} right now`}
+        description={`Write to ${ENTERPRISE_EMAIL} for a price.`}
+      />
+    );
+  }
+  return (
+    <>
+      <ul className="@container/plans grid gap-4 @xl/pricing:grid-cols-2 @5xl/pricing:grid-cols-4">
+        {organisationCards.map((plan) => (
+          <li key={plan.key}>
+            <OrganisationPlanCard
+              plan={plan}
+              period={period}
+              currency={currency}
+              recommended={plan.key === RECOMMENDED_TIER_KEY}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 px-1 text-[13px] leading-snug text-muted-foreground">
+        To set up your firm, write to{' '}
+        <span className="font-medium text-foreground select-all">{ENTERPRISE_EMAIL}</span>. Tell us the plan and
+        how many seats you need.
+      </p>
     </>
   );
 }

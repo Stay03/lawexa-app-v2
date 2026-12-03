@@ -25,7 +25,8 @@ const screen = read('v2', 'features', 'pricing', 'PricingScreen.tsx');
 
 test('a visitor sees the plans as a guest does, never a sign-in wall on the plans tab', () => {
   assert.match(screen, /const planViewer = signedIn && role !== 'guest' \? 'account' : 'guest';/);
-  assert.match(screen, /\{tab === 'plans' \? <Plans viewer=\{planViewer\} offersDaily=\{role === 'superadmin'\} \/> : null\}/);
+  // The Plans call also carries the Individual/Organisation group (thread 6e0079a3), so it spans lines.
+  assert.match(screen, /\{tab === 'plans' \? \(\s*<Plans\s+viewer=\{planViewer\}\s+offersDaily=\{role === 'superadmin'\}/);
   assert.doesNotMatch(screen, /Sign in to see plans/);
 });
 
