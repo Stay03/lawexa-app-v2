@@ -65,7 +65,7 @@ export interface OrganisationPriceView {
   amount: string;
   /** "a month for 3 seats". */
   per: string;
-  /** "₦16,667 a month for each seat after the third". */
+  /** "Extra seats ₦16,667 a month each". */
   extraSeat: string;
 }
 
@@ -78,7 +78,7 @@ export function organisationPriceView(
   return {
     amount: formatMoneyMajor(yearly ? plan.annual : plan.monthly, currency),
     per: `${yearly ? 'a year' : 'a month'} for ${ORGANISATION_MIN_SEATS} seats`,
-    extraSeat: `${formatMoneyMajor(plan.extraSeatMonthly, currency)} a month for each seat after the third`,
+    extraSeat: `Extra seats ${formatMoneyMajor(plan.extraSeatMonthly, currency)} a month each`,
   };
 }
 

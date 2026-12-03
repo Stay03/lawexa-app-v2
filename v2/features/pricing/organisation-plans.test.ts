@@ -48,12 +48,12 @@ test('a card prints the price for three seats, the period, and the extra seat', 
   assert.deepEqual(organisationPriceView(pro, 'monthly', 'NGN'), {
     amount: '₦50,000',
     per: 'a month for 3 seats',
-    extraSeat: '₦16,667 a month for each seat after the third',
+    extraSeat: 'Extra seats ₦16,667 a month each',
   });
   assert.equal(organisationPriceView(pro, 'annually', 'NGN').amount, '₦520,000');
   assert.equal(organisationPriceView(pro, 'annually', 'NGN').per, 'a year for 3 seats');
   const usdBasic = organisationPlans('USD')[0];
-  assert.equal(organisationPriceView(usdBasic, 'monthly', 'USD').extraSeat, '$13.67 a month for each seat after the third');
+  assert.equal(organisationPriceView(usdBasic, 'monthly', 'USD').extraSeat, 'Extra seats $13.67 a month each');
   // Daily is a test period for individual plans; an organisation card shows monthly.
   assert.equal(organisationPeriod('daily'), 'monthly');
   assert.equal(organisationPeriod(null), 'monthly');
