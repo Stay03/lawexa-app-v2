@@ -391,7 +391,15 @@ export default async function V2Layout({
                       is moving to one, from the tap's first frame; nothing
                       anywhere else. */}
                   <AppShell
-                    header={<V2Header user={user} />}
+                    header={
+                      <>
+                        <V2Header user={user} />
+                        {/* A recording carries on across pages: its bar, a band under the
+                            top bar, on every page but its own chat, or on that chat too
+                            when its phone screen is minimised (threads 1819cd6d, 19f0b34d). */}
+                        <RecordingBar />
+                      </>
+                    }
                     dock={
                       <>
                         <DockHost />
@@ -403,9 +411,6 @@ export default async function V2Layout({
                   </AppShell>
                 </SidebarInset>
                 <V2Drawer user={user} />
-                {/* A recording carries on across pages: its bar on every page but its own
-                    chat (Arthur's option B, thread 1819cd6d). */}
-                <RecordingBar />
                 {/* "Lawexa, redesigned": once per account, the first time it
                     opens the new design (Stay, 25 October 2026). */}
                 <RedesignIntro seenOnServer={user?.v2_intro_seen === true} />
