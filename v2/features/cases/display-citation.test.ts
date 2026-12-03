@@ -105,7 +105,7 @@ test('no report citation when there is nothing more to show', () => {
   assert.equal(reportCitation(null), null);
 });
 
-test("Copy citation and the share card put Lawexa's citation first, then the report citation (a line each on the card)", () => {
+test("the share card puts Lawexa's citation first, then the report citation (a line each on the card)", () => {
   assert.equal(citationLine(LELR, '(2026) 11 NWLR (Pt. 2051) 321'), '(2026) LELR-24706 (NG-SC); (2026) 11 NWLR (Pt. 2051) 321');
   assert.equal(citationLine(LELR, null), LELR);
   const card = caseCard({ displayTitle: 'TEST Ade v Bola', displayCitation: LELR, reportCitation: '(2026) 11 NWLR (Pt. 2051) 321', court: 'Supreme Court', judgmentDate: '2026-05-01' });
@@ -116,10 +116,13 @@ test("Copy citation and the share card put Lawexa's citation first, then the rep
   assert.equal(metadata?.reportCitation, '(2026) 11 NWLR (Pt. 2051) 321');
 });
 
-test('the case page shows the report citation on its own line and Copy citation copies both', () => {
+test('the case page shows the report citation on its own line, each line with its own copy', () => {
   const header = readFileSync(join(process.cwd(), 'v2', 'features', 'cases', 'detail', 'CaseHeader.tsx'), 'utf8');
-  assert.match(header, /\{facts\.citation && facts\.reportCitation \? <p>\{facts\.reportCitation\}<\/p> : null\}/);
-  assert.match(header, /writeText\(`\$\{name\} \$\{citationLine\(citation, report\)\}`\)/);
+  // Arthur, 13:31Z 3 Dec 2026: one copy per citation, each copying only its own.
+  assert.match(header, /<CopyCitation name=\{facts\.name\} citation=\{facts\.citation\} \/>/);
+  assert.match(header, /\{facts\.citation && facts\.reportCitation \? \(\s*<p>\s*<CopyCitation name=\{facts\.name\} citation=\{facts\.reportCitation\} \/>/);
+  assert.match(header, /writeText\(`\$\{name\} \$\{citation\}`\)/);
+  assert.doesNotMatch(header, /citationLine/);
   const doc = readFileSync(join(process.cwd(), 'v2', 'features', 'cases', 'detail', 'CaseDocument.tsx'), 'utf8');
   assert.match(doc, /reportCitation: reportCitation\(detail\),/);
 });

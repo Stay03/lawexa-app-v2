@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { Check, Copy, ShieldCheck } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { citationLine } from '@/lib/utils/display-citation';
 import type { CaseOutcome } from '@/types/case';
 import { FlagIcon } from '@/v2/shell/FlagIcon';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
@@ -95,13 +94,16 @@ export function CaseHeader({ facts, actions }: { facts: CaseHeaderFacts; actions
         // own. The copy icon and the word "Suit" already mark the change.
         <div className="doc-citation flex flex-col gap-0.5">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            {facts.citation ? (
-              <CopyCitation name={facts.name} citation={facts.citation} report={facts.reportCitation} />
-            ) : null}
+            {facts.citation ? <CopyCitation name={facts.name} citation={facts.citation} /> : null}
             {facts.suitNo ? <span>Suit {facts.suitNo}</span> : null}
           </p>
-          {/* The law report citation on its own line under Lawexa's (Arthur, 3 December 2026, thread 95471daa). */}
-          {facts.citation && facts.reportCitation ? <p>{facts.reportCitation}</p> : null}
+          {/* The law report citation on its own line under Lawexa's, with its own copy
+              (Arthur, 3 December 2026, thread 95471daa: one copy per citation). */}
+          {facts.citation && facts.reportCitation ? (
+            <p>
+              <CopyCitation name={facts.name} citation={facts.reportCitation} />
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -162,15 +164,16 @@ export function outcomeLabel(outcome: string): string {
  * action's "Link copied". Clipboard denial fails silent: the text is still
  * selectable.
  *
- * With a law report citation the clipboard gets both, Lawexa's first:
- * "{name} {Lawexa citation}; {report citation}" (thread 95471daa).
+ * Each citation line has its own copy and copies only its own citation: the
+ * Lawexa one, or the law report one under it (Arthur, 3 December 2026,
+ * thread 95471daa).
  */
-function CopyCitation({ name, citation, report }: { name: string; citation: string; report: string | null }) {
+function CopyCitation({ name, citation }: { name: string; citation: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`${name} ${citationLine(citation, report)}`);
+      await navigator.clipboard.writeText(`${name} ${citation}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -182,7 +185,7 @@ function CopyCitation({ name, citation, report }: { name: string; citation: stri
     <button
       type="button"
       onClick={() => void copy()}
-      aria-label={copied ? 'Case name and citation copied' : 'Copy the case name and citation'}
+      aria-label={copied ? `Case name and ${citation} copied` : `Copy the case name and ${citation}`}
       className={cn(
         'v2-interactive group/copy inline-flex items-center gap-1.5 rounded-md py-0.5 text-left transition-colors hover:text-foreground',
         FOCUS_RING,

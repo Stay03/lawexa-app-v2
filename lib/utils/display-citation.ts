@@ -7,9 +7,10 @@
  * line is shown, so the server and the app can go live in either order.
  *
  * ── THE LAW REPORT CITATION TOO ────────────────────────────────────────────
- * Arthur asked, Stay agreed (3 December 2026, same thread): the case page,
- * Copy citation and the share card also show the law report citation (NWLR,
- * LPELR, JELR ...), after the Lawexa one. The server sends no field of its
+ * Arthur asked, Stay agreed (3 December 2026, same thread): the case page
+ * and the share card also show the law report citation (NWLR, LPELR, JELR
+ * ...), after the Lawexa one; on the case page each has its own copy (Arthur,
+ * 13:31 the same day). The server sends no field of its
  * own for it; the full `citation` line holds every citation the case has,
  * joined by ";", so the report citation is the first of those that is not
  * Lawexa's. When the shown citation is not Lawexa's (a case with no LELR),
@@ -52,8 +53,8 @@ export function reportCitation(fields: CitationFields | null | undefined): strin
 
 /**
  * Both citations as one line, Lawexa's first: "(2026) LELR-24706 (NG-SC);
- * (2026) 11 NWLR (Pt. 2051) 321". What Copy citation copies after the name,
- * and the share card's citation line.
+ * (2026) 11 NWLR (Pt. 2051) 321". The share card's og:description (the card
+ * itself draws a line each).
  */
 export function citationLine(shown: string | null, report: string | null): string | null {
   if (!shown) return report;
