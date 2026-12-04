@@ -50,7 +50,7 @@ import type { BackgroundJob } from '@/types/background-jobs';
 import type { AgentChain } from '@/types/agent-chain';
 import { agentChainQueries, agentConversationQueries } from './agents/queries';
 import { useSpaceChainLive } from './agents/use-space-chain-live';
-import { onHeldMessagesAnswered } from './agents/chain-events';
+import { onAgentChainChanged, onHeldMessagesAnswered } from './agents/chain-events';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { peekConvInit, readConvInit } from './conv-init';
 import { toast } from 'sonner';
@@ -81,7 +81,7 @@ import {
   unmarkRedacted,
   useModeMarks,
 } from './mode-marks';
-import { followPendingStatus, followTurnOnce } from './follow-turn';
+import { followPendingStatus, followTurnOnce, readStatusOnTurnSign } from './follow-turn';
 
 /**
  * useConversationController — the v2 conversation screen's mount flow, decomposed
@@ -1014,18 +1014,6 @@ export function useConversationController(
     conversationId,
   ]);
 
-  // Waiting on a job ended (Lawexa answered, or gave up) while this screen was
-  // not following the turn: a hidden tab pauses the status poll, and the
-  // broadcast that would re-read the chat may not come. Read the transcript
-  // once on that edge, so the return and its answer are drawn (review of
-  // 8d263fb2). A query call on the edge, no setState.
-  const wasAwaitingRef = useRef(awaitingBackgroundJob);
-  useEffect(() => {
-    const ended = wasAwaitingRef.current && !awaitingBackgroundJob;
-    wasAwaitingRef.current = awaitingBackgroundJob;
-    if (ended && !isStreaming) void queryClient.refetchQueries({ queryKey: detailKey, exact: true });
-  }, [awaitingBackgroundJob, isStreaming, queryClient, detailKey]);
-
   // ── A space chat follows its other members (Spaces F4, backend B4). ──
   // B4 has no push channel, so an open space chat reads its status every four
   // seconds (`conversationsQueries.status`: paused in a hidden tab, stopped by
@@ -1142,6 +1130,41 @@ export function useConversationController(
     // No cleanup: a newer status read never cancels a follow in flight (follow-turn.ts).
     return followPendingStatus(statusData.execution_id, followTurn, { liveRef, streamingNowRef, conversationId });
   }, [statusData, isStreaming, queryClient, detailKey, followTurn, conversationId, spaceUuid]);
+
+  // A TURN THIS SCREEN DID NOT START MAY HAVE BEGUN: read the status once, and
+  // a pending answer is followed by the effect above (follow-turn.ts,
+  // readStatusOnTurnSign). Query calls only, no setState.
+  const readStatusOnce = useCallback(() => {
+    void queryClient.fetchQuery(statusOptions).catch(() => {});
+  }, [queryClient, statusOptions]);
+
+  // Waiting on a job ended (Lawexa answered, or gave up) while this screen was
+  // not following the turn: a hidden tab pauses the status poll, and the
+  // broadcast that would re-read the chat may not come. Read the transcript
+  // once on that edge, so the return and its answer are drawn (review of
+  // 8d263fb2). The wake turns "woken" as the woken turn STARTS, which also
+  // stops the status poll, so the status is read once too: that turn is
+  // attached and streams (recorded e2e run, 4 Dec 2026).
+  const wasAwaitingRef = useRef(awaitingBackgroundJob);
+  useEffect(() => {
+    const ended = wasAwaitingRef.current && !awaitingBackgroundJob;
+    wasAwaitingRef.current = awaitingBackgroundJob;
+    if (ended && !isStreaming) {
+      void queryClient.refetchQueries({ queryKey: detailKey, exact: true });
+      readStatusOnTurnSign({ liveRef, streamingNowRef, conversationId }, readStatusOnce);
+    }
+  }, [awaitingBackgroundJob, isStreaming, queryClient, detailKey, conversationId, readStatusOnce]);
+
+  // The server pushes `agent_chain.changed` as it starts the woken turn (and on
+  // every other change in the chain): the same one status read.
+  useEffect(
+    () =>
+      onAgentChainChanged((event) => {
+        if (event.conversation_id !== conversationId) return;
+        readStatusOnTurnSign({ liveRef, streamingNowRef, conversationId }, readStatusOnce);
+      }),
+    [conversationId, readStatusOnce],
+  );
 
   // A refused status read: read the transcript again, whose own refusal
   // shows "not available" (gone.ts). The poll has already stopped itself.

@@ -94,8 +94,12 @@ test('a personal chat waiting on a job follows Lawexa’s return live, and re-re
   assert.match(controller, /const readsBackgroundJobs = detailData !== null && \(isOwner \|\| isSpaceMember\) && !isConfidential && !isGoneOnServer;/);
   assert.match(controller, /\(isSpaceMember \|\| awaitingBackgroundJob\) &&/);
   assert.match(controller, /if \(ended && readsBackgroundJobs && !backgroundJobsRefused\) \{/);
-  // Waiting ended unseen (a hidden tab): the transcript is read once.
-  assert.match(controller, /if \(ended && !isStreaming\) void queryClient\.refetchQueries\(\{ queryKey: detailKey, exact: true \}\);/);
+  // Waiting ended unseen (a hidden tab): the transcript is read once; and the status once, since the wake
+  // turns "woken" as the woken turn starts and the poll stops then (follow-turn.test.ts has the behaviour).
+  assert.match(
+    controller,
+    /if \(ended && !isStreaming\) \{\s*void queryClient\.refetchQueries\(\{ queryKey: detailKey, exact: true \}\);\s*readStatusOnTurnSign\(\{ liveRef, streamingNowRef, conversationId \}, readStatusOnce\);\s*\}/,
+  );
   const queries = read('v2', 'features', 'conversations', 'queries.ts');
   assert.match(queries, /awaitsBackgroundJob\(query\.state\.data\?\.data\.background_jobs \?\? \[\]\)\s*\? BACKGROUND_JOBS_POLL_MS\s*: false,/);
 });

@@ -77,3 +77,18 @@ export function followPendingStatus(
   void follow(executionId, () => liveRef.current === conversationId && !streamingNowRef.current, false);
   return undefined;
 }
+
+/**
+ * A sign that a turn this screen did not start may be running: the chat
+ * stopped waiting on its background jobs, or the server pushed
+ * `agent_chain.changed`. The server marks a job's wake "woken" in the same
+ * step that starts the woken turn, and the status poll runs only while a wake
+ * is pending, so without this read the page never saw that turn pending and
+ * never attached (recorded e2e run, 4 December 2026). Read the status once;
+ * a pending answer is followed as every status read is (followPendingStatus).
+ * Not while the screen streams, nor after it left the chat.
+ */
+export function readStatusOnTurnSign(screen: FollowingScreen, readStatus: () => void): void {
+  if (screen.liveRef.current !== screen.conversationId || screen.streamingNowRef.current) return;
+  readStatus();
+}

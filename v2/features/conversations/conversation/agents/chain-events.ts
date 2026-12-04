@@ -19,6 +19,21 @@ import { agentChainQueries, agentConversationQueries } from './queries';
  * chain and the transcript are read again, so the held marks clear.
  */
 
+type ChainChangedListener = (event: Pick<AgentChainChangedEvent, 'conversation_id'>) => void;
+const chainChangedListeners = new Set<ChainChangedListener>();
+
+/**
+ * The open chat listens here too: the server pushes `agent_chain.changed` as
+ * it starts the turn that wakes Lawexa with a helper's reply, and the chat
+ * reads its status once to attach to that turn (recorded e2e run, 4 Dec 2026).
+ */
+export function onAgentChainChanged(listener: ChainChangedListener): () => void {
+  chainChangedListeners.add(listener);
+  return () => {
+    chainChangedListeners.delete(listener);
+  };
+}
+
 type HeldAnsweredListener = (event: HeldMessagesAnsweredEvent) => void;
 const heldAnsweredListeners = new Set<HeldAnsweredListener>();
 
@@ -39,6 +54,7 @@ function readChainAgain(queryClient: QueryClient, conversationId: string): void 
 export function landAgentChainChanged(queryClient: QueryClient, event: Pick<AgentChainChangedEvent, 'conversation_id'>): void {
   if (!event?.conversation_id) return;
   readChainAgain(queryClient, event.conversation_id);
+  for (const listener of chainChangedListeners) listener(event);
 }
 
 export function landHeldMessagesAnswered(queryClient: QueryClient, event: HeldMessagesAnsweredEvent): void {
