@@ -1,10 +1,33 @@
 'use client';
 
+import { useState } from 'react';
 import { MessageSquare, Pencil, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import type { ExamChat } from '@/types/admin-exams';
+
+/** A reference this long gets clamped to three lines with a "Show more". */
+const LONG_REFERENCE = 280;
+
+/** The source the chat's law was checked against; long ones open on request. */
+function ExamReference({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG_REFERENCE;
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <p className={cn('whitespace-pre-wrap break-words', long && !open && 'line-clamp-3')}>
+        Checked against: {text}
+      </p>
+      {long && (
+        <button type="button" className="text-primary hover:underline" onClick={() => setOpen((value) => !value)}>
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface ExamChatCardProps {
   chat: ExamChat;
@@ -46,7 +69,7 @@ export function ExamChatCard({ chat, editable, onEdit, onDelete }: ExamChatCardP
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        {chat.reference && <p className="text-xs text-muted-foreground">Checked against: {chat.reference}</p>}
+        {chat.reference && <ExamReference text={chat.reference} />}
         <ol className="space-y-3">
           {turns.map((turn, index) => (
             <li key={turn.id} className="grid grid-cols-[2rem_1fr] gap-2">

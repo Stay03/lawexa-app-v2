@@ -62,11 +62,11 @@ export function ExamRunsTable({
           <TableRow className="bg-muted/40 hover:bg-muted/40">
             {selectable && <TableHead className="w-[44px]" aria-label="Compare" />}
             <TableHead className="w-[64px] font-semibold">Run</TableHead>
-            {showExam && <TableHead className="min-w-[160px] font-semibold">Exam</TableHead>}
-            <TableHead className="min-w-[160px] font-semibold">Agent and model</TableHead>
+            {showExam && <TableHead className="min-w-[140px] font-semibold">Exam</TableHead>}
+            <TableHead className="min-w-[140px] font-semibold">Agent and model</TableHead>
             <TableHead className="font-semibold">Status</TableHead>
             {EXAM_GRADE_KEYS.map((key) => (
-              <TableHead key={key} className="text-right font-semibold">
+              <TableHead key={key} className="w-[76px] whitespace-normal text-right font-semibold leading-tight">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span className="cursor-help">{EXAM_GRADE_SHORT_LABELS[key]}</span>
@@ -77,7 +77,7 @@ export function ExamRunsTable({
             ))}
             <TableHead className="text-right font-semibold">Review</TableHead>
             <TableHead className="text-right font-semibold">Cost</TableHead>
-            <TableHead className="min-w-[140px] font-semibold">Started</TableHead>
+            <TableHead className="min-w-[120px] font-semibold">Started</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -101,12 +101,12 @@ export function ExamRunsTable({
                 )}
                 <TableCell className="font-mono text-xs tabular-nums">#{run.id}</TableCell>
                 {showExam && (
-                  <TableCell className="max-w-[220px]">
+                  <TableCell className="max-w-[180px]">
                     <span className="block truncate">{run.exam.name}</span>
                     {run.label && <span className="block truncate text-xs text-muted-foreground">{run.label}</span>}
                   </TableCell>
                 )}
-                <TableCell className="max-w-[220px] text-sm">
+                <TableCell className="max-w-[160px] text-sm">
                   <span className="block truncate">{run.agent.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{run.model.name}</span>
                   {!showExam && run.label && (
