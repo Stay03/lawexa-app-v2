@@ -98,17 +98,21 @@ test('"only changed" keeps missing, edited and differently graded turns', () => 
   const base: ExamCompareTurn = {
     chat_id: 1,
     chat_title: 'TEST chat',
+    chat_position: 1,
     turn_id: 1,
     position: 1,
     user_content: 'TEST turn',
     changed_since_a: false,
-    a: { answer_content: 'A', grades: grades() },
-    b: { answer_content: 'B', grades: grades() },
+    a: { answer_content: 'A', grades: grades(), status: 'graded' },
+    b: { answer_content: 'B', grades: grades(), status: 'graded' },
   };
   assert.equal(compareTurnChanged(base), false);
   assert.equal(compareTurnChanged({ ...base, changed_since_a: true }), true);
   assert.equal(compareTurnChanged({ ...base, a: null }), true);
-  assert.equal(compareTurnChanged({ ...base, b: { answer_content: 'B', grades: grades({ kept_earlier_point: grade(0.2) }) } }), true);
+  assert.equal(
+    compareTurnChanged({ ...base, b: { answer_content: 'B', grades: grades({ kept_earlier_point: grade(0.2) }), status: 'graded' } }),
+    true,
+  );
 });
 
 test('two runs of one exam compare with the older as before; anything else says why not', () => {
