@@ -39,7 +39,7 @@ export function ExamRunTranscript({
       <CardContent>
         <ol className="space-y-6">
           {turns.map((turn, index) => (
-            <li key={turn.turn_id} className="space-y-3 border-l-2 border-border pl-4">
+            <li key={turn.id} className="space-y-3 border-l-2 border-border pl-4">
               <p className="font-mono text-xs text-muted-foreground">Turn {index + 1}</p>
               <ExamUserTurn content={turn.user_content} />
               {turn.error ? (
@@ -61,7 +61,7 @@ export function ExamRunTranscript({
                 </p>
               )}
               {turn.answer_content && <ExamGradeChips grades={turn.grades} />}
-              {turn.grades && canReview && <ExamNeedsReview runId={runId} turnId={turn.turn_id} grades={turn.grades} />}
+              {turn.grades && canReview && <ExamNeedsReview runId={runId} turnId={turn.id} grades={turn.grades} />}
               {turn.grades && <ExamReviewedNote grades={turn.grades} />}
             </li>
           ))}

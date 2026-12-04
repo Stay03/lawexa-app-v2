@@ -6,8 +6,7 @@ import { format } from 'date-fns';
 import { AlertTriangle } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import type { AdminExamRun, AdminExamRunDetail } from '@/types/admin-exams';
+import type { AdminExamRun } from '@/types/admin-exams';
 import { formatCost } from './exam-model';
 import { ExamRunStatusBadge } from './ExamScore';
 
@@ -21,8 +20,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Which exam, agent and model a run used, who started it, its state and cost. */
-export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun | AdminExamRunDetail; actions?: ReactNode; title?: string }) {
-  const prompt = 'prompt_version' in run ? run.prompt_version : null;
+export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun; actions?: ReactNode; title?: string }) {
+  const stopped = [run.stop_reason, run.error].filter(Boolean).join(': ');
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
@@ -55,27 +54,23 @@ export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun | Adm
           <Fact label="Finished">{run.finished_at ? format(new Date(run.finished_at), 'PPp') : '-'}</Fact>
           <Fact label="Cost">
             <span className="tabular-nums">
-              {formatCost(run.cost.cost_usd)}, {run.cost.calls} of {run.cost.cap} calls
+              {formatCost(run.cost.cost_usd)} + {formatCost(run.cost.grader_cost_usd)} grading
             </span>
           </Fact>
+          <Fact label="Calls">
+            <span className="tabular-nums">
+              {run.cost.calls} of {run.cost.cap}
+            </span>
+          </Fact>
+          <Fact label="Prompt version">
+            <span className="font-mono text-xs">{run.prompt_hash ? run.prompt_hash.slice(0, 8) : '-'}</span>
+          </Fact>
         </dl>
-        {run.status === 'failed' && run.error && (
+        {(run.status === 'failed' || run.status === 'cancelled') && stopped && (
           <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>Stopped: {run.error}</span>
+            <span>Stopped: {stopped}</span>
           </div>
-        )}
-        {prompt && (
-          <Collapsible>
-            <CollapsibleTrigger className="text-sm text-primary hover:underline">
-              Agent prompt at run time ({prompt.hash.slice(0, 8)})
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/30 p-3 text-xs">
-                {prompt.text}
-              </pre>
-            </CollapsibleContent>
-          </Collapsible>
         )}
       </CardContent>
     </Card>

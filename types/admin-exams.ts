@@ -80,6 +80,7 @@ export type ExamTurnGrades = Record<ExamGradeKey, ExamGrade | null> & {
 export type ExamRunSummary = Record<ExamGradeKey, number | null> & {
   needs_review_count: number;
   failed_turns_count: number;
+  graded_turns_count: number;
 };
 
 // ============================================
@@ -99,6 +100,8 @@ export interface ExamChat {
   id: number;
   title: string;
   position: number;
+  /** The source the chat's law was checked against, when one is noted. */
+  reference: string | null;
   turns: ExamTurn[];
 }
 
@@ -161,7 +164,10 @@ export interface ExamChatInput {
 export interface ExamRunCost {
   calls: number;
   cap: number;
+  /** The agent's spend; grading is counted apart. */
   cost_usd: number;
+  cost_cap_usd: number;
+  grader_cost_usd: number;
 }
 
 export interface AdminExamRun {
@@ -181,8 +187,12 @@ export interface AdminExamRun {
   /** The model that graded the answers. */
   grader_model: AdminExamRef | null;
   abilities: ExamAbilities;
-  /** Why it stopped, when it failed (e.g. "call cap reached"). */
+  /** Why a run stopped early (e.g. "call cap reached"). */
+  stop_reason: string | null;
+  /** The error that ended a failed run. */
   error: string | null;
+  /** Hash of the agent's prompt when the run started. */
+  prompt_hash: string | null;
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
@@ -190,12 +200,18 @@ export interface AdminExamRun {
 
 /** A turn of a run: the user turn as it was when the run started, the answer and its grades. */
 export interface ExamRunTurn {
+  /** The run turn; the review PATCH takes this id. */
+  id: number;
+  /** The exam turn it came from. */
   turn_id: number;
   position: number;
+  status: string;
   user_content: string;
+  note: string | null;
   answer_content: string | null;
   answer_ms: number | null;
   tokens: number | null;
+  cost_usd: number | null;
   /** Why this turn failed, when it did. */
   error: string | null;
   grades: ExamTurnGrades | null;
@@ -204,14 +220,13 @@ export interface ExamRunTurn {
 export interface ExamRunChat {
   chat_id: number;
   title: string;
+  position: number;
   /** The hidden exam conversation, for the admin conversation viewer. */
-  conversation_id: string | null;
+  conversation_id: number | null;
   turns: ExamRunTurn[];
 }
 
 export interface AdminExamRunDetail extends AdminExamRun {
-  /** The agent's prompt when the run started. */
-  prompt_version: { hash: string; text: string } | null;
   chats: ExamRunChat[];
 }
 
@@ -248,11 +263,13 @@ export interface ExamReviewData {
 export interface ExamCompareSide {
   answer_content: string | null;
   grades: ExamTurnGrades | null;
+  status: string;
 }
 
 export interface ExamCompareTurn {
   chat_id: number;
   chat_title: string;
+  chat_position: number;
   turn_id: number;
   position: number;
   user_content: string;
@@ -266,5 +283,7 @@ export interface ExamCompareTurn {
 export interface AdminExamCompare {
   a: AdminExamRun;
   b: AdminExamRun;
+  summary_a: ExamRunSummary | null;
+  summary_b: ExamRunSummary | null;
   turns: ExamCompareTurn[];
 }

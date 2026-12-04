@@ -88,7 +88,10 @@ function CompareContent() {
           <CardTitle className="text-base">After, with the change from before</CardTitle>
         </CardHeader>
         <CardContent>
-          <ExamScoreStrip summary={compare.b.summary} before={compare.a.summary} />
+          <ExamScoreStrip
+            summary={compare.summary_b ?? compare.b.summary}
+            before={compare.summary_a ?? compare.a.summary}
+          />
         </CardContent>
       </Card>
 

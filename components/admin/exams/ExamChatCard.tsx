@@ -45,7 +45,8 @@ export function ExamChatCard({ chat, editable, onEdit, onDelete }: ExamChatCardP
           </div>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        {chat.reference && <p className="text-xs text-muted-foreground">Checked against: {chat.reference}</p>}
         <ol className="space-y-3">
           {turns.map((turn, index) => (
             <li key={turn.id} className="grid grid-cols-[2rem_1fr] gap-2">
