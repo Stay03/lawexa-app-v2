@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Brain, ChevronRight, Server, Box, Bot, Wrench, GitBranch, BookOpenCheck } from 'lucide-react';
+import { Brain, ChevronRight, Server, Box, Bot, Wrench, GitBranch, BookOpenCheck, ClipboardCheck } from 'lucide-react';
 import {
   Collapsible,
   CollapsibleContent,
@@ -27,6 +27,7 @@ const aiNavItems = [
   { title: 'Tools', url: '/admin/ai/tools', icon: Wrench },
   { title: 'Skills', url: '/admin/ai/skills', icon: BookOpenCheck },
   { title: 'Workflows', url: '/admin/ai/workflows', icon: GitBranch },
+  { title: 'Exams', url: '/admin/ai/exams', icon: ClipboardCheck },
 ];
 
 export function AdminNavAiSection() {
