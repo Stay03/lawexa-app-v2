@@ -263,7 +263,9 @@ test('the poll waits for the mount flow, stops while streaming, and reads the tr
     controller,
     /await queryClient\.refetchQueries\(\{ queryKey: detailKey, exact: true \}\);\s*if \(!stillWanted\(\)\) return;\s*const fresh = queryClient\.getQueryData\(detailKey\);\s*if \(fresh\) adoptConversationHistory\(fresh\);\s*if \(executionId\) \{\s*connectToStream\(executionId\);\s*if \(readStatus\) void queryClient\.fetchQuery\(statusOptions\)\.catch\(\(\) => \{\}\);\s*\} else \{\s*await recoverPendingState\(conversationId\)/,
   );
-  assert.match(controller, /void followTurn\(statusData\.execution_id, \(\) => !cancelled, false\);/);
+  // A newer status read does not cancel a follow in flight: only leaving the chat or a turn of its own does.
+  assert.match(controller, /void followTurn\(statusData\.execution_id, \(\) => liveRef\.current === conversationId && !streamingNowRef\.current, false\);/);
+  assert.doesNotMatch(controller, /\(\) => !cancelled, false\)/);
   // A send drops the last status read before it goes.
   assert.match(controller, /queryClient\.removeQueries\(\{ queryKey: statusKey, exact: true \}\);[\s\S]*?await send\(/);
 });

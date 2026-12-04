@@ -1138,11 +1138,11 @@ export function useConversationController(
       if (changed) void queryClient.refetchQueries({ queryKey: detailKey, exact: true });
       return;
     }
-    let cancelled = false;
-    void followTurn(statusData.execution_id, () => !cancelled, false);
-    return () => {
-      cancelled = true;
-    };
+    // Still wanted while this screen shows this chat and has not started a turn of its own. Not
+    // "until the next poll": the poll reads every 4 s, and a transcript read slower than that
+    // cancelled each follow while the next one found a follow still running and gave up, so a
+    // turn Lawexa started after a helper replied was never followed (recorded e2e run, 4 Dec 2026).
+    void followTurn(statusData.execution_id, () => liveRef.current === conversationId && !streamingNowRef.current, false);
   }, [statusData, isStreaming, queryClient, detailKey, followTurn, conversationId, spaceUuid]);
 
   // A refused status read: read the transcript again, whose own refusal
