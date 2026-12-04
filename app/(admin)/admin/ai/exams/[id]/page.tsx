@@ -128,14 +128,18 @@ function ExamDetailContent({ idParam }: { idParam: string }) {
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setExamFormOpen(true)}>
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit
-            </Button>
-            <Button onClick={() => setRunOpen(true)} disabled={exam.turns_count === 0}>
-              <Play className="mr-2 h-4 w-4" />
-              Run exam
-            </Button>
+            {exam.abilities.update && (
+              <Button variant="outline" onClick={() => setExamFormOpen(true)}>
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit
+              </Button>
+            )}
+            {exam.abilities.run && (
+              <Button onClick={() => setRunOpen(true)} disabled={exam.turns_count === 0}>
+                <Play className="mr-2 h-4 w-4" />
+                Run exam
+              </Button>
+            )}
           </div>
         </CardHeader>
       </Card>
@@ -150,7 +154,7 @@ function ExamDetailContent({ idParam }: { idParam: string }) {
           {chats.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                No chats yet. Add a chat and write the user turns it sends.
+                {exam.abilities.update ? 'No chats yet. Add a chat and write the user turns it sends.' : 'No chats yet.'}
               </CardContent>
             </Card>
           ) : (
@@ -158,6 +162,7 @@ function ExamDetailContent({ idParam }: { idParam: string }) {
               <ExamChatCard
                 key={chat.id}
                 chat={chat}
+                editable={exam.abilities.update}
                 onEdit={(target) => {
                   setEditingChat(target);
                   setChatSheetOpen(true);
@@ -166,16 +171,18 @@ function ExamDetailContent({ idParam }: { idParam: string }) {
               />
             ))
           )}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setEditingChat(null);
-              setChatSheetOpen(true);
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Add chat
-          </Button>
+          {exam.abilities.update && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditingChat(null);
+                setChatSheetOpen(true);
+              }}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Add chat
+            </Button>
+          )}
         </TabsContent>
 
         <TabsContent value="runs" className="mt-4">

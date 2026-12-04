@@ -22,6 +22,7 @@ import { extractApiError } from '@/lib/utils/api-error';
 import type { AdminExamRun } from '@/types/admin-exams';
 
 const AGENTS_OWN_MODEL = 'agent';
+const AGENTS_OWN_SWITCH = 'agent';
 
 interface RunExamDialogProps {
   examId: number;
@@ -61,6 +62,7 @@ function RunForm({
   const [agentId, setAgentId] = useState('');
   const [modelId, setModelId] = useState(AGENTS_OWN_MODEL);
   const [label, setLabel] = useState('');
+  const [turnNotes, setTurnNotes] = useState<string>(AGENTS_OWN_SWITCH);
   const [problem, setProblem] = useState<string | null>(null);
   const { data: agentsData, isLoading: agentsLoading } = useAdminAiAgents({ per_page: 100, active_only: true });
   const { data: modelsData, isLoading: modelsLoading } = useAdminAiModels({ per_page: 100 });
@@ -81,6 +83,7 @@ function RunForm({
         agent_id: Number(agentId),
         ...(modelId !== AGENTS_OWN_MODEL ? { model_id: Number(modelId) } : {}),
         ...(label.trim() ? { label: label.trim() } : {}),
+        ...(turnNotes === 'on' || turnNotes === 'off' ? { turn_notes: turnNotes } : {}),
       },
       {
         onSuccess: (response) => {
@@ -129,6 +132,19 @@ function RunForm({
                 {model.name}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="exam-run-turn-notes">Turn notes</Label>
+        <Select value={turnNotes} onValueChange={setTurnNotes}>
+          <SelectTrigger id="exam-run-turn-notes" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AGENTS_OWN_SWITCH}>Agent&apos;s own setting</SelectItem>
+            <SelectItem value="on">On</SelectItem>
+            <SelectItem value="off">Off</SelectItem>
           </SelectContent>
         </Select>
       </div>

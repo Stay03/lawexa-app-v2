@@ -20,10 +20,19 @@ export interface AdminExamMutationResponse<T> {
   errors?: Record<string, string[]> | null;
 }
 
+/** What the signed-in person may do; a researcher may view and review only. */
+export interface ExamAbilities {
+  update: boolean;
+  run: boolean;
+  review: boolean;
+}
+
 export interface AdminExamListResponse<T> {
   success: boolean;
   message: string;
   data: T[];
+  /** On the exam list: whether the person may create exams. */
+  abilities?: ExamAbilities;
   pagination: AdminConversationsPagination;
   links: AdminConversationsLinks;
 }
@@ -112,6 +121,7 @@ export interface AdminExam {
   chats_count: number;
   turns_count: number;
   last_run: ExamLastRun | null;
+  abilities: ExamAbilities;
   created_at: string;
   updated_at: string;
 }
@@ -166,6 +176,11 @@ export interface AdminExamRun {
   summary: ExamRunSummary | null;
   cost: ExamRunCost;
   started_by: AdminExamRef | null;
+  /** Run settings as the run used them. */
+  options: { turn_notes: ExamTurnNotes };
+  /** The model that graded the answers. */
+  grader_model: AdminExamRef | null;
+  abilities: ExamAbilities;
   /** Why it stopped, when it failed (e.g. "call cap reached"). */
   error: string | null;
   started_at: string | null;
@@ -209,11 +224,16 @@ export interface AdminExamRunsParams {
   status?: ExamRunStatus;
 }
 
+/** Whether the agent writes its turn notes during the run. */
+export type ExamTurnNotes = 'on' | 'off';
+
 export interface ExamStartRunData {
   agent_id: number;
   /** Left out: the agent's own model at run time. */
   model_id?: number;
   label?: string;
+  /** Left out: the agent's own switch. */
+  turn_notes?: ExamTurnNotes;
 }
 
 export interface ExamReviewData {

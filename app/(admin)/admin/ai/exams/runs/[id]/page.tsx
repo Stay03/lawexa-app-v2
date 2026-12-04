@@ -83,7 +83,8 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
       <ExamRunHeader
         run={run}
         actions={
-          active && (
+          active &&
+          run.abilities.run && (
             <Button variant="outline" size="sm" onClick={() => setCancelOpen(true)}>
               <Square className="mr-2 h-4 w-4" />
               Cancel run
@@ -101,7 +102,15 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
           </CardContent>
         </Card>
       ) : (
-        chats.map((chat) => <ExamRunTranscript key={chat.chat_id} runId={run.id} chat={chat} running={active} />)
+        chats.map((chat) => (
+          <ExamRunTranscript
+            key={chat.chat_id}
+            runId={run.id}
+            chat={chat}
+            running={active}
+            canReview={run.abilities.review}
+          />
+        ))
       )}
 
       <ExamConfirmDialog

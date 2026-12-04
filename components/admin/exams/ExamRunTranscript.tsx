@@ -11,7 +11,17 @@ import { ExamGradeChips } from './ExamScore';
 import { ExamNeedsReview, ExamReviewedNote } from './ExamTurnReview';
 
 /** One chat of a run: each user turn, the answer under it, and the answer's grades. */
-export function ExamRunTranscript({ runId, chat, running }: { runId: number; chat: ExamRunChat; running: boolean }) {
+export function ExamRunTranscript({
+  runId,
+  chat,
+  running,
+  canReview,
+}: {
+  runId: number;
+  chat: ExamRunChat;
+  running: boolean;
+  canReview: boolean;
+}) {
   const turns = [...chat.turns].sort((a, b) => a.position - b.position);
   return (
     <Card>
@@ -51,7 +61,7 @@ export function ExamRunTranscript({ runId, chat, running }: { runId: number; cha
                 </p>
               )}
               {turn.answer_content && <ExamGradeChips grades={turn.grades} />}
-              {turn.grades && <ExamNeedsReview runId={runId} turnId={turn.turn_id} grades={turn.grades} />}
+              {turn.grades && canReview && <ExamNeedsReview runId={runId} turnId={turn.turn_id} grades={turn.grades} />}
               {turn.grades && <ExamReviewedNote grades={turn.grades} />}
             </li>
           ))}

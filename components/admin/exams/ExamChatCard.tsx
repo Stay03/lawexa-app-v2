@@ -8,12 +8,14 @@ import type { ExamChat } from '@/types/admin-exams';
 
 interface ExamChatCardProps {
   chat: ExamChat;
+  /** False for review-only people: no edit or delete. */
+  editable: boolean;
   onEdit: (chat: ExamChat) => void;
   onDelete: (chat: ExamChat) => void;
 }
 
 /** One test chat: its fixed user turns in order, each with what it tests. */
-export function ExamChatCard({ chat, onEdit, onDelete }: ExamChatCardProps) {
+export function ExamChatCard({ chat, editable, onEdit, onDelete }: ExamChatCardProps) {
   const turns = [...chat.turns].sort((a, b) => a.position - b.position);
   return (
     <Card>
@@ -25,21 +27,23 @@ export function ExamChatCard({ chat, onEdit, onDelete }: ExamChatCardProps) {
             {turns.length} {turns.length === 1 ? 'turn' : 'turns'}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => onEdit(chat)}>
-            <Pencil className="mr-2 h-4 w-4" />
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-destructive hover:text-destructive"
-            onClick={() => onDelete(chat)}
-            aria-label={`Delete ${chat.title}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+        {editable && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="sm" onClick={() => onEdit(chat)}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-destructive hover:text-destructive"
+              onClick={() => onDelete(chat)}
+              aria-label={`Delete ${chat.title}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </CardHeader>
       <CardContent>
         <ol className="space-y-3">

@@ -78,15 +78,17 @@ function ExamsPageContent() {
                 All runs
               </Link>
             </Button>
-            <Button
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              New exam
-            </Button>
+            {data?.abilities?.update && (
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                New exam
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -41,13 +41,15 @@ export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun | Adm
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
           <Fact label="Agent">
             <Link href={`/admin/ai/agents/${run.agent.id}`} className="text-primary hover:underline">
               {run.agent.name}
             </Link>
           </Fact>
           <Fact label="Model used">{run.model.name}</Fact>
+          <Fact label="Graded by">{run.grader_model?.name ?? '-'}</Fact>
+          <Fact label="Turn notes">{run.options.turn_notes === 'on' ? 'On' : 'Off'}</Fact>
           <Fact label="Started by">{run.started_by?.name ?? 'unknown'}</Fact>
           <Fact label="Started">{run.started_at ? format(new Date(run.started_at), 'PPp') : 'Not yet'}</Fact>
           <Fact label="Finished">{run.finished_at ? format(new Date(run.finished_at), 'PPp') : '-'}</Fact>
