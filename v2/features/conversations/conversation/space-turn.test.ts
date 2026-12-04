@@ -259,12 +259,17 @@ test('the poll waits for the mount flow, stops while streaming, and reads the tr
   // Opened mid-turn: the status the attach reads is kept (onStatusRead).
   assert.doesNotMatch(controller, /prefetchQuery\(statusOptions\)/);
   assert.match(controller, /onConnected: \(\) => \{\s*\/\/[^\n]*\n[^\n]*\n\s*setRecoveredFor\(conversationId\);/);
+  // The follow's steps are the controller's (the order is follow-turn.ts's, tested in follow-turn.test.ts).
   assert.match(
     controller,
-    /await queryClient\.refetchQueries\(\{ queryKey: detailKey, exact: true \}\);\s*if \(!stillWanted\(\)\) return;\s*const fresh = queryClient\.getQueryData\(detailKey\);\s*if \(fresh\) adoptConversationHistory\(fresh\);\s*if \(executionId\) \{\s*connectToStream\(executionId\);\s*if \(readStatus\) void queryClient\.fetchQuery\(statusOptions\)\.catch\(\(\) => \{\}\);\s*\} else \{\s*await recoverPendingState\(conversationId\)/,
+    /readTranscript: \(\) => queryClient\.refetchQueries\(\{ queryKey: detailKey, exact: true \}\),\s*adoptTranscript: \(\) => \{\s*const fresh = queryClient\.getQueryData\(detailKey\);\s*if \(fresh\) adoptConversationHistory\(fresh\);\s*\},\s*attach: \(id\) => connectToStream\(id\),\s*readStatus: \(\) => void queryClient\.fetchQuery\(statusOptions\)\.catch\(\(\) => \{\}\),\s*recover: \(\) => recoverPendingState\(conversationId\)\.catch\(\(\) => \{\}\),/,
+  );
+  assert.match(
+    readHere('follow-turn.ts'),
+    /await ports\.readTranscript\(\);\s*if \(!stillWanted\(\)\) return;\s*ports\.adoptTranscript\(\);\s*if \(executionId\) \{\s*ports\.attach\(executionId\);\s*if \(readStatus\) ports\.readStatus\(\);\s*\} else \{\s*await ports\.recover\(\);/,
   );
   // A newer status read does not cancel a follow in flight: only leaving the chat or a turn of its own does.
-  assert.match(controller, /void followTurn\(statusData\.execution_id, \(\) => liveRef\.current === conversationId && !streamingNowRef\.current, false\);/);
+  assert.match(controller, /return followPendingStatus\(statusData\.execution_id, followTurn, \{ liveRef, streamingNowRef, conversationId \}\);/);
   assert.doesNotMatch(controller, /\(\) => !cancelled, false\)/);
   // A send drops the last status read before it goes.
   assert.match(controller, /queryClient\.removeQueries\(\{ queryKey: statusKey, exact: true \}\);[\s\S]*?await send\(/);
@@ -531,9 +536,11 @@ test('the activity row goes above the last group only while that answer is being
 
 test('after a 409 the running turn’s question is read before its answer streams', () => {
   const controller = readHere('useConversationController.ts');
-  // One follow at a time: the poll and a 409 can both lead here.
-  assert.match(controller, /if \(followingRef\.current\) return;\s*followingRef\.current = true;/);
-  assert.match(controller, /\} finally \{\s*followingRef\.current = false;\s*\}/);
+  // One follow at a time: the poll and a 409 can both lead here (the gate is the controller's followingRef).
+  assert.match(controller, /followTurnOnce\(\s*followingRef,/);
+  const follow = readHere('follow-turn.ts');
+  assert.match(follow, /if \(gate\.current\) return;\s*gate\.current = true;/);
+  assert.match(follow, /\} finally \{\s*gate\.current = false;\s*\}/);
   // The engine no longer attaches in the 409 branch.
   const engine = read('v2', 'runtime', 'chat-engine', 'engine.ts');
   const branch = engine.slice(engine.indexOf("if (responseData?.code === 'PENDING_RESPONSE') {"), engine.indexOf('// 503 redaction service unavailable'));
@@ -602,8 +609,8 @@ test('a 409’s follow attaches only while the screen still shows that chat', ()
   const clears = controller.match(/cancelled = true;\s*liveRef\.current = null;/g);
   assert.equal(clears?.length, 2, 'both of the mount flow’s cleanups');
   assert.match(controller, /void followTurn\(refusal\.executionId, \(\) => liveRef\.current === conversationId, true\);/);
-  // followTurn checks before it attaches, after the read.
-  assert.match(controller, /if \(!stillWanted\(\)\) return;\s*const fresh = queryClient\.getQueryData\(detailKey\);/);
+  // followTurn checks before it attaches, after the read (follow-turn.ts).
+  assert.match(readHere('follow-turn.ts'), /await ports\.readTranscript\(\);\s*if \(!stillWanted\(\)\) return;\s*ports\.adoptTranscript\(\);/);
 });
 
 /* ── A refused send's turn does not label the next one (re-review R4) ─────── */

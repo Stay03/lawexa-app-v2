@@ -81,6 +81,7 @@ import {
   unmarkRedacted,
   useModeMarks,
 } from './mode-marks';
+import { followPendingStatus, followTurnOnce } from './follow-turn';
 
 /**
  * useConversationController — the v2 conversation screen's mount flow, decomposed
@@ -1062,25 +1063,25 @@ export function useConversationController(
   // status too when the screen does not hold a fresh one (`readStatus`: a 409's
   // follow; the status poll's own follow already holds it), so the screen is
   // never left showing the reader's own-turn state for a colleague's turn.
+  // The order and the one-at-a-time gate are in follow-turn.ts.
   const followTurn = useCallback(
-    async (executionId: string | null, stillWanted: () => boolean, readStatus: boolean) => {
-      if (followingRef.current) return;
-      followingRef.current = true;
-      try {
-        await queryClient.refetchQueries({ queryKey: detailKey, exact: true });
-        if (!stillWanted()) return;
-        const fresh = queryClient.getQueryData(detailKey);
-        if (fresh) adoptConversationHistory(fresh);
-        if (executionId) {
-          connectToStream(executionId);
-          if (readStatus) void queryClient.fetchQuery(statusOptions).catch(() => {});
-        } else {
-          await recoverPendingState(conversationId).catch(() => {});
-        }
-      } finally {
-        followingRef.current = false;
-      }
-    },
+    (executionId: string | null, stillWanted: () => boolean, readStatus: boolean) =>
+      followTurnOnce(
+        followingRef,
+        {
+          readTranscript: () => queryClient.refetchQueries({ queryKey: detailKey, exact: true }),
+          adoptTranscript: () => {
+            const fresh = queryClient.getQueryData(detailKey);
+            if (fresh) adoptConversationHistory(fresh);
+          },
+          attach: (id) => connectToStream(id),
+          readStatus: () => void queryClient.fetchQuery(statusOptions).catch(() => {}),
+          recover: () => recoverPendingState(conversationId).catch(() => {}),
+        },
+        executionId,
+        stillWanted,
+        readStatus,
+      ),
     [queryClient, detailKey, adoptConversationHistory, connectToStream, statusOptions, recoverPendingState, conversationId],
   );
 
@@ -1138,11 +1139,8 @@ export function useConversationController(
       if (changed) void queryClient.refetchQueries({ queryKey: detailKey, exact: true });
       return;
     }
-    // Still wanted while this screen shows this chat and has not started a turn of its own. Not
-    // "until the next poll": the poll reads every 4 s, and a transcript read slower than that
-    // cancelled each follow while the next one found a follow still running and gave up, so a
-    // turn Lawexa started after a helper replied was never followed (recorded e2e run, 4 Dec 2026).
-    void followTurn(statusData.execution_id, () => liveRef.current === conversationId && !streamingNowRef.current, false);
+    // No cleanup: a newer status read never cancels a follow in flight (follow-turn.ts).
+    return followPendingStatus(statusData.execution_id, followTurn, { liveRef, streamingNowRef, conversationId });
   }, [statusData, isStreaming, queryClient, detailKey, followTurn, conversationId, spaceUuid]);
 
   // A refused status read: read the transcript again, whose own refusal
