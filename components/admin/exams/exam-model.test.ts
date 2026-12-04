@@ -18,6 +18,7 @@ import {
   progressPercent,
   removeTurn,
   runIsActive,
+  stopReasonLabel,
   scoreDelta,
   turnInputs,
   updateTurn,
@@ -146,4 +147,10 @@ test('a chat needs a title and at least one turn with text', () => {
   assert.equal(chatProblem('  ', drafts), 'Give the chat a title.');
   assert.equal(chatProblem('TEST chat', []), 'Add at least one user turn.');
   assert.equal(chatProblem('TEST chat', addTurn(drafts, 'n')), 'Turn 2 has no text.');
+});
+
+test('a stop code reads as its label, and an unknown code shows as it came', () => {
+  assert.equal(stopReasonLabel('call_cap'), 'Call cap reached');
+  assert.equal(stopReasonLabel('balance_floor'), 'OpenRouter balance under the floor');
+  assert.equal(stopReasonLabel('something_new'), 'something_new');
 });

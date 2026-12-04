@@ -154,12 +154,22 @@ export interface ExamTurnInput {
 export interface ExamChatInput {
   title: string;
   position?: number;
+  reference: string | null;
   turns: ExamTurnInput[];
 }
 
 // ============================================
 // Runs
 // ============================================
+
+export type ExamStopReason = 'call_cap' | 'cost_cap' | 'balance_floor' | 'balance_unreadable' | 'grader_not_byok';
+
+/** A tool call that would have changed data; in an exam it answers "done" and does nothing. */
+export interface ExamStubbedToolCall {
+  tool: string;
+  arguments: Record<string, unknown>;
+  at: string;
+}
 
 export interface ExamRunCost {
   calls: number;
@@ -187,9 +197,9 @@ export interface AdminExamRun {
   /** The model that graded the answers. */
   grader_model: AdminExamRef | null;
   abilities: ExamAbilities;
-  /** Why a run stopped early (e.g. "call cap reached"). */
-  stop_reason: string | null;
-  /** The error that ended a failed run. */
+  /** Why a run stopped early, as a fixed code; null for a cancelled run. */
+  stop_reason: ExamStopReason | null;
+  /** The plain sentence for a person, under the stop reason. */
   error: string | null;
   /** Hash of the agent's prompt when the run started. */
   prompt_hash: string | null;
@@ -212,6 +222,7 @@ export interface ExamRunTurn {
   answer_ms: number | null;
   tokens: number | null;
   cost_usd: number | null;
+  stubbed_tool_calls: ExamStubbedToolCall[];
   /** Why this turn failed, when it did. */
   error: string | null;
   grades: ExamTurnGrades | null;
@@ -227,6 +238,8 @@ export interface ExamRunChat {
 }
 
 export interface AdminExamRunDetail extends AdminExamRun {
+  /** The full prompt the run sent (detail only; the list has prompt_hash). */
+  prompt_text: string | null;
   chats: ExamRunChat[];
 }
 

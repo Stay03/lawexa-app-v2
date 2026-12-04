@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { ExamRunChat } from '@/types/admin-exams';
 import { ExamAnswer, ExamUserTurn } from './ExamAnswer';
 import { ExamGradeChips } from './ExamScore';
+import { ExamStubbedCalls } from './ExamStubbedCalls';
 import { ExamNeedsReview, ExamReviewedNote } from './ExamTurnReview';
 
 /** One chat of a run: each user turn, the answer under it, and the answer's grades. */
@@ -60,6 +61,7 @@ export function ExamRunTranscript({
                   {turn.tokens !== null && `${turn.tokens.toLocaleString()} tokens`}
                 </p>
               )}
+              <ExamStubbedCalls calls={turn.stubbed_tool_calls} />
               {turn.answer_content && <ExamGradeChips grades={turn.grades} />}
               {turn.grades && canReview && <ExamNeedsReview runId={runId} turnId={turn.id} grades={turn.grades} />}
               {turn.grades && <ExamReviewedNote grades={turn.grades} />}

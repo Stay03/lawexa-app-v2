@@ -9,6 +9,7 @@ import {
   type ExamGrade,
   type ExamGradeKey,
   type ExamRunStatus,
+  type ExamStopReason,
   type ExamTurnGrades,
   type ExamTurnInput,
 } from '@/types/admin-exams';
@@ -41,6 +42,20 @@ export const EXAM_RUN_STATUS_LABELS: Record<ExamRunStatus, string> = {
   failed: 'Failed',
   cancelled: 'Cancelled',
 };
+
+/** What each stop code means, for the run header. */
+export const EXAM_STOP_REASON_LABELS: Record<ExamStopReason, string> = {
+  call_cap: 'Call cap reached',
+  cost_cap: 'Cost cap reached',
+  balance_floor: 'OpenRouter balance under the floor',
+  balance_unreadable: 'OpenRouter balance could not be read',
+  grader_not_byok: 'Grader model is not on our own key',
+};
+
+/** A stop code's label; an unknown code shows as it came. */
+export function stopReasonLabel(code: string): string {
+  return code in EXAM_STOP_REASON_LABELS ? EXAM_STOP_REASON_LABELS[code as ExamStopReason] : code;
+}
 
 /** A score as the pages show it: two decimals, or a dash when nothing was graded. */
 export function formatScore(score: number | null | undefined): string {

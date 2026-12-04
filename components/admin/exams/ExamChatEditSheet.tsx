@@ -70,6 +70,7 @@ function ChatForm({
   onDone: () => void;
 }) {
   const [title, setTitle] = useState(chat?.title ?? '');
+  const [reference, setReference] = useState(chat?.reference ?? '');
   const [drafts, setDrafts] = useState<TurnDraft[]>(() =>
     chat ? draftsFromTurns(chat.turns) : [{ key: 'new-first', content: '', note: '' }],
   );
@@ -84,7 +85,12 @@ function ChatForm({
     saveMutation.mutate(
       {
         chatId: chat?.id ?? null,
-        data: { title: title.trim(), position: chat?.position ?? nextPosition, turns: turnInputs(drafts) },
+        data: {
+          title: title.trim(),
+          position: chat?.position ?? nextPosition,
+          reference: reference.trim() === '' ? null : reference.trim(),
+          turns: turnInputs(drafts),
+        },
       },
       {
         onSuccess: (response) => {
@@ -111,6 +117,18 @@ function ChatForm({
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Pushback without a new fact"
           />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="exam-chat-reference">Checked against (optional)</Label>
+          <Textarea
+            id="exam-chat-reference"
+            value={reference}
+            onChange={(event) => setReference(event.target.value)}
+            maxLength={20000}
+            rows={2}
+            placeholder="e.g. Tenancy Law of Lagos State 2011, s 13"
+          />
+          <p className="text-xs text-muted-foreground">The source the right answer was checked against.</p>
         </div>
 
         <ol className="space-y-3">

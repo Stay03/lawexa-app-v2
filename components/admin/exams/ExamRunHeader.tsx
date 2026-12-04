@@ -6,8 +6,9 @@ import { format } from 'date-fns';
 import { AlertTriangle } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { AdminExamRun } from '@/types/admin-exams';
-import { formatCost } from './exam-model';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import type { AdminExamRun, AdminExamRunDetail } from '@/types/admin-exams';
+import { formatCost, stopReasonLabel } from './exam-model';
 import { ExamRunStatusBadge } from './ExamScore';
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -20,8 +21,17 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Which exam, agent and model a run used, who started it, its state and cost. */
-export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun; actions?: ReactNode; title?: string }) {
-  const stopped = [run.stop_reason, run.error].filter(Boolean).join(': ');
+export function ExamRunHeader({
+  run,
+  actions,
+  title,
+}: {
+  run: AdminExamRun | AdminExamRunDetail;
+  actions?: ReactNode;
+  title?: string;
+}) {
+  const promptText = 'prompt_text' in run ? run.prompt_text : null;
+  const showStop = run.status === 'failed' && (run.stop_reason !== null || run.error !== null);
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
@@ -66,11 +76,28 @@ export function ExamRunHeader({ run, actions, title }: { run: AdminExamRun; acti
             <span className="font-mono text-xs">{run.prompt_hash ? run.prompt_hash.slice(0, 8) : '-'}</span>
           </Fact>
         </dl>
-        {(run.status === 'failed' || run.status === 'cancelled') && stopped && (
+        {showStop && (
           <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>Stopped: {stopped}</span>
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">
+                Stopped{run.stop_reason ? `: ${stopReasonLabel(run.stop_reason)}` : ''}
+              </p>
+              {run.error && <p className="break-words">{run.error}</p>}
+            </div>
           </div>
+        )}
+        {promptText && (
+          <Collapsible>
+            <CollapsibleTrigger className="text-sm text-primary hover:underline">
+              Prompt the run sent{run.prompt_hash ? ` (${run.prompt_hash.slice(0, 8)})` : ''}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/30 p-3 text-xs">
+                {promptText}
+              </pre>
+            </CollapsibleContent>
+          </Collapsible>
         )}
       </CardContent>
     </Card>
