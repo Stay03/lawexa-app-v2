@@ -26,6 +26,8 @@ import type { ChannelPort } from './reverb-source';
 
 /** The part of pusher-js's connection this reads: its state changes. */
 interface ConnectionLike {
+  /** pusher-js's connection state: initialized, connecting, connected, unavailable, failed or disconnected. */
+  state?: string;
   bind(event: 'state_change', callback: (states: { previous: string; current: string }) => void): void;
   unbind(event: 'state_change', callback: (states: { previous: string; current: string }) => void): void;
 }
@@ -53,11 +55,31 @@ interface PusherLike {
 
 const pusherOf = (echo: EchoLike) => (echo.connector as { pusher?: PusherLike } | null)?.pusher;
 
+/**
+ * One port per Echo connection. Each answer source asks for the port when it
+ * opens, and the count of readers per channel lives in the port: if every
+ * source had its own port, the first to leave would unsubscribe the channel
+ * the others still read (independent review, 4 December 2026).
+ */
+const ports = new WeakMap<EchoLike, ChannelPort>();
+
+/** States in which pusher-js has given up connecting for now: an answer opened then goes to SSE at once. */
+const DOWN_STATES: ReadonlySet<string> = new Set(['unavailable', 'failed']);
+
 export function echoChannelPort(echo: EchoLike | null = getV2Echo() as unknown as EchoLike | null): ChannelPort | null {
   if (!echo) return null;
+  let port = ports.get(echo);
+  if (!port) ports.set(echo, (port = portFor(echo)));
+  return port;
+}
+
+function portFor(echo: EchoLike): ChannelPort {
   /** How many sources read each channel now: the channel is left when the last one leaves. */
   const readers = new Map<string, number>();
   return {
+    connectionDown() {
+      return DOWN_STATES.has(pusherOf(echo)?.connection?.state ?? '');
+    },
     join(channel, { onJoined, onRefused, onEvent }) {
       // `answers.{executionId}` from the server; Echo adds the `private-` prefix itself.
       const name = channel.replace(/^private-/, '');

@@ -158,3 +158,26 @@ test('(h) a connected connection dropping is reported; reconnecting is reported 
   change('connecting', 'connected');
   assert.equal(backs, 1, 'and one return');
 });
+
+test('(i) every answer of the tab gets the same port, so the first to leave keeps the channel for the others', async () => {
+  const { echo, channels, succeed, left } = fakeEcho();
+  const log: string[] = [];
+  // As openAnswerSource does: each source asks for the port when it opens.
+  const first = echoChannelPort(echo)!.join('answers.TEST-5', handlers(log, 'first'));
+  succeed('answers.TEST-5');
+  echoChannelPort(echo)!.join('answers.TEST-5', handlers(log, 'second'));
+  await settle();
+  first.leave();
+  assert.deepEqual(left, [], 'the second source still reads the channel');
+  channels.get('answers.TEST-5')!.send('.answer.frame', { v: 1 });
+  assert.deepEqual(log.filter((line) => line.endsWith('answer.frame')), ['second:answer.frame']);
+});
+
+test('(j) the connection reads as down only once pusher-js has given up for now', () => {
+  for (const [state, down] of [['unavailable', true], ['failed', true], ['connecting', false], ['connected', false], ['initialized', false]] as const) {
+    const { echo } = fakeEcho();
+    (echo as { connector: unknown }).connector = { pusher: { connection: { state, bind() {}, unbind() {} } } };
+    assert.equal(echoChannelPort(echo)!.connectionDown!(), down, state);
+  }
+});
+

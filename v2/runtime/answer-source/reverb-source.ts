@@ -36,8 +36,17 @@ import {
  * refused, this answer moves to SSE and the listeners already registered move
  * with it. Once joined, a connection that drops and is not back within 3
  * seconds moves the answer to SSE too, resuming after the last event passed on.
- * Only a refusal keeps the tab on SSE; a slow join or a drop moves this answer
- * alone (Techlead, 3 December 2026).
+ * Only a refusal before any join keeps the tab on SSE; a slow join, a drop, or
+ * a refusal when pusher-js re-authorises a channel it had joined moves this
+ * answer alone (Techlead, 3 December 2026; review, 4 December). Whatever the
+ * reason, an answer that has already passed events on resumes SSE after the
+ * last of them, so no text shows twice.
+ *
+ * If pusher-js has already given up connecting when the answer opens
+ * (`unavailable` or `failed`), the answer goes to SSE at once instead of
+ * waiting the 2 s: on a network that blocks WebSockets, every answer after
+ * the first (Techlead, 4 December 2026). While it is still `connecting`, the
+ * 2 s timer decides as before.
  */
 
 type Listener = (event: MessageEvent<string>) => void;
@@ -61,6 +70,8 @@ export interface ChannelPort {
   onReconnect(callback: () => void): () => void;
   /** Calls back each time a connected connection drops; returns the unsubscribe. */
   onDropped?(callback: () => void): () => void;
+  /** True while the connection has given up for now (pusher-js `unavailable` or `failed`). */
+  connectionDown?(): boolean;
 }
 
 export interface ReverbSourcePorts {
@@ -128,6 +139,10 @@ export class ReverbAnswerSource implements SseLike {
   private ended = false;
   /** A turn's last event was passed on: the catch-up is asked until it says the stream has ended. */
   private terminalSeen = false;
+  /** The channel was joined once: a later refusal (a re-auth on reconnect) is not a blocked network. */
+  private everJoined = false;
+  /** Frames moved past the catch-up's "after" while it was out: its answer may repeat text, so it was dropped. */
+  private catchUpStale = false;
   private readonly setTimer: (callback: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
   private readonly executionId: string;
@@ -138,6 +153,10 @@ export class ReverbAnswerSource implements SseLike {
     this.ports = ports;
     this.setTimer = ports.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
     this.clearTimer = ports.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+    if (ports.channel.connectionDown?.()) {
+      this.fallBack('down');
+      return;
+    }
     this.joinTimer = this.setTimer(() => this.fallBack('timeout'), JOIN_TIMEOUT_MS);
     this.subscription = ports.channel.join(channel, {
       onJoined: () => this.joined(),
@@ -180,6 +199,7 @@ export class ReverbAnswerSource implements SseLike {
     if (this.state === CLOSED || this.sse) return;
     this.clearTimer(this.joinTimer);
     this.joinTimer = null;
+    this.everJoined = true;
     this.state = OPEN;
     this.onopen?.(new Event('open'));
     this.heardFromServer();
@@ -287,10 +307,19 @@ export class ReverbAnswerSource implements SseLike {
     this.catchingUp = true;
     this.catchUpAgain = false;
     this.reconnectedMeanwhile = false;
+    this.catchUpStale = false;
+    const askedAfter = this.lastId;
+    const askedAtSeq = this.lastSeq;
     this.ports
-      .fetchAfter(this.executionId, this.lastId)
+      .fetchAfter(this.executionId, askedAfter)
       .then((caught) => {
         if (this.state === CLOSED || this.sse) return;
+        // Frames were passed on while this was out. Its first event may be merged text that
+        // began before them, so taking it would show their text twice: drop it, ask again if needed.
+        if (this.lastSeq !== askedAtSeq) {
+          this.catchUpStale = true;
+          return;
+        }
         // Taken as it comes: merged text skips numbers, and every event is full.
         for (const event of caught.events) {
           if (event.seq <= this.lastSeq) continue;
@@ -310,9 +339,11 @@ export class ReverbAnswerSource implements SseLike {
       })
       .finally(() => {
         this.catchingUp = false;
-        // Asked again while this one ran: worth another request if a gap is
-        // still open, or the connection dropped and came back meanwhile.
-        const again = this.reconnectedMeanwhile || (this.catchUpAgain && this.held.size > 0);
+        // Asked again while this one ran, or its answer was dropped: worth another
+        // request if a gap is still open, the turn is not yet confirmed ended, or
+        // the connection dropped and came back meanwhile.
+        const stillOwed = this.held.size > 0 || (this.terminalSeen && !this.ended);
+        const again = this.reconnectedMeanwhile || (this.catchUpStale && stillOwed) || (this.catchUpAgain && this.held.size > 0);
         if (again && this.state !== CLOSED && !this.sse) this.catchUp();
       });
   }
@@ -335,15 +366,16 @@ export class ReverbAnswerSource implements SseLike {
    * slow (a slow first auth, a busy server) moves this answer alone, so one slow
    * moment never puts the whole session on SSE (Techlead's review, 3 Dec 2026).
    */
-  private fallBack(reason: 'timeout' | 'refused' | 'dropped') {
+  private fallBack(reason: 'timeout' | 'refused' | 'dropped' | 'down') {
     if (this.state === CLOSED || this.sse) return;
     this.clearTimer(this.joinTimer);
     this.joinTimer = null;
     this.leaveChannel();
     this.held.clear();
-    if (reason === 'refused') this.ports.onBlocked?.();
-    // A drop mid-answer resumes after the last event passed on; a join that never happened starts from the top.
-    const sse = this.ports.openSse(reason === 'dropped' && this.lastId !== '0' ? this.lastId : undefined);
+    if (reason === 'refused' && !this.everJoined) this.ports.onBlocked?.();
+    // Resume after the last event passed on (a drop, a re-auth refused, a catch-up before a slow join);
+    // with none passed on yet, from the top.
+    const sse = this.ports.openSse(this.lastId !== '0' ? this.lastId : undefined);
     this.sse = sse;
     for (const [type, set] of this.listeners) for (const listener of set) sse.addEventListener(type, listener);
     sse.onerror = (event) => this.onerror?.(event);

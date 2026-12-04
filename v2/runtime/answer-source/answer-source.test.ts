@@ -24,6 +24,11 @@ class FakeChannel implements ChannelPort {
     this.reconnect = callback;
     return () => { this.reconnect = null; };
   }
+  /** pusher-js has given up connecting for now (unavailable or failed). */
+  down = false;
+  connectionDown() {
+    return this.down;
+  }
   dropped: (() => void) | null = null;
   onDropped(callback: () => void) {
     this.dropped = callback;
@@ -58,8 +63,9 @@ const ev = (seq: number, type = 'text_delta', extra: Partial<AnswerEvent> = {}):
   ...extra,
 });
 
-function setup(afters: CatchUp[] = []) {
+function setup(afters: CatchUp[] = [], options: { down?: boolean } = {}) {
   const channel = new FakeChannel();
+  channel.down = options.down ?? false;
   const asked: string[] = [];
   const timers: { callback: () => void; ms: number; live: boolean }[] = [];
   let sse: FakeSse | null = null;
@@ -425,4 +431,82 @@ test('(g) a drop before the join, or after the answer ended, does not start SSE'
   assert.equal(after.ends(), 1);
   after.channel.dropped?.();
   assert.equal(after.pending(3_000), false, 'nothing left to carry');
+});
+
+/* The independent review, 4 December 2026, and Techlead's "no 2 s wait when the
+ * connection is already down". TEST DATA. */
+
+test('(h) frames move on while a catch-up is out: its merged text is dropped, so nothing shows twice', async () => {
+  // The catch-up after 0 comes back as one merged event for 1 to 5, but frames 1 to 3 were passed on meanwhile.
+  const s = setup([{ events: [{ id: '5-0', seq: 5, type: 'text_delta', data: { delta: 'one to five' } }], running: true }]);
+  s.channel.joined!.onJoined();
+  s.channel.frame(ev(1), ev(2), ev(3));
+  await settle();
+  s.channel.frame(ev(4), ev(5));
+  assert.deepEqual(s.seen, ['text_delta:1-0:t1', 'text_delta:2-0:t2', 'text_delta:3-0:t3', 'text_delta:4-0:t4', 'text_delta:5-0:t5']);
+  assert.deepEqual(s.asked, ['0'], 'no gap is open, so it is not asked again');
+});
+
+test('(h2) a dropped catch-up is asked again when a gap is still open', async () => {
+  const s = setup([
+    { events: [{ id: '3-0', seq: 3, type: 'text_delta', data: { delta: 'one to three' } }], running: true },
+    { events: [ev(2)], running: true },
+  ]);
+  s.channel.joined!.onJoined();
+  s.channel.frame(ev(1));
+  s.channel.frame(ev(3)); // 2 went missing
+  await settle();
+  assert.deepEqual(s.asked, ['0', '1-0'], 'asked again after the last event passed on');
+  assert.deepEqual(seqs(s.seen), ['1-0', '2-0', '3-0']);
+  assert.ok(!s.seen.some((line) => line.includes('one to three')));
+});
+
+test('(h3) a dropped catch-up after the turn’s last event still confirms the end', async () => {
+  const s = setup([
+    { events: [{ id: '2-0', seq: 2, type: 'completed', data: { content: 'merged' } }], running: true },
+    { events: [], running: false },
+  ]);
+  s.channel.joined!.onJoined();
+  s.channel.frame(ev(1), ev(2, 'completed', { data: { content: 'TEST done' } }));
+  await settle();
+  assert.deepEqual(s.asked, ['0', '2-0']);
+  assert.equal(s.ends(), 1);
+  assert.deepEqual(seqs(s.seen), ['1-0', '2-0']);
+});
+
+test('(i) a refusal after the join (a re-auth on reconnect) resumes SSE after the last event and does not block the tab', async () => {
+  const s = setup([{ events: [ev(1), ev(2)], running: true }]);
+  s.channel.joined!.onJoined();
+  await settle();
+  s.channel.joined!.onRefused();
+  assert.ok(s.sse(), 'SSE carries the rest');
+  assert.equal(s.sseAfter(), '2-0', 'after the last event passed on, so nothing repeats');
+  assert.equal(s.blocked(), 0, 'one failed re-auth is not a blocked network');
+});
+
+test('(j) a slow join after an early catch-up resumes SSE after what that catch-up passed on', async () => {
+  const s = setup([{ events: [ev(1)], running: true }]);
+  s.channel.reconnect!(); // the connection came up before the join: a catch-up runs
+  await settle();
+  s.fire(2_000);
+  assert.equal(s.sseAfter(), '1-0');
+  assert.deepEqual(seqs(s.seen), ['1-0']);
+});
+
+test('(k) the connection already down when the answer opens: SSE at once, no join, no 2 s wait', () => {
+  const s = setup([], { down: true });
+  assert.ok(s.sse(), 'SSE opened in the constructor');
+  assert.equal(s.channel.joined, null, 'the channel is not joined');
+  assert.equal(s.pending(2_000), false, 'no join timer');
+  assert.equal(s.sseAfter(), null, 'from the top');
+  assert.equal(s.blocked(), 0, 'down for now is not blocked for the session');
+  assert.equal(s.sse()!.listeners.get('text_delta')?.length, 1, 'listeners added afterwards reach SSE');
+});
+
+test('(k2) still connecting when the answer opens: the 2 s join timer decides, as before', () => {
+  const s = setup();
+  assert.equal(s.sse(), null);
+  assert.ok(s.pending(2_000));
+  s.fire(2_000);
+  assert.ok(s.sse());
 });
