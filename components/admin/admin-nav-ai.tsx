@@ -19,6 +19,8 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { aiNavItemsFor } from '@/components/auth/admin-access';
+import { useAuth } from '@/lib/hooks/useAuth';
 
 const aiNavItems = [
   { title: 'Providers', url: '/admin/ai/providers', icon: Server },
@@ -33,6 +35,8 @@ const aiNavItems = [
 export function AdminNavAiSection() {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  const { user } = useAuth();
+  const items = aiNavItemsFor(user?.role, aiNavItems);
 
   const isAiSectionActive = pathname.startsWith('/admin/ai');
 
@@ -51,7 +55,7 @@ export function AdminNavAiSection() {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <SidebarMenuSub>
-                {aiNavItems.map((item) => {
+                {items.map((item) => {
                   const isActive = pathname.startsWith(item.url);
                   return (
                     <SidebarMenuSubItem key={item.title}>

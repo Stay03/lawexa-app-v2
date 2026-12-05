@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
+import { canOpenAdminPath, RESEARCHER_ADMIN_HOME } from './admin-access';
 
 interface AdminGuardProps {
   children: React.ReactNode;
@@ -11,15 +12,22 @@ interface AdminGuardProps {
 
 export function AdminGuard({ children }: AdminGuardProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isAuthenticated, isGuest, isLoading } = useAuth();
 
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  // Admin and superadmin open everything; a researcher opens only the AI Exams pages.
+  const allowed = canOpenAdminPath(user?.role, pathname);
+  // A researcher who opens the admin area itself lands on the page they can use.
+  const researcherAtAdminRoot = user?.role === 'researcher' && pathname === '/admin';
 
   useEffect(() => {
-    if (!isLoading && (!isAuthenticated || isGuest || !isAdmin)) {
+    if (isLoading) return;
+    if (researcherAtAdminRoot && isAuthenticated && !isGuest) {
+      router.replace(RESEARCHER_ADMIN_HOME);
+    } else if (!isAuthenticated || isGuest || !allowed) {
       router.replace('/');
     }
-  }, [isLoading, isAuthenticated, isGuest, isAdmin, router]);
+  }, [isLoading, isAuthenticated, isGuest, allowed, researcherAtAdminRoot, router]);
 
   if (isLoading) {
     return (
@@ -34,7 +42,7 @@ export function AdminGuard({ children }: AdminGuardProps) {
     );
   }
 
-  if (!isAuthenticated || isGuest || !isAdmin) {
+  if (!isAuthenticated || isGuest || !allowed) {
     return null;
   }
 

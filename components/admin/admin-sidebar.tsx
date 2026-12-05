@@ -17,6 +17,8 @@ import { AdminNavAiSection } from '@/components/admin/admin-nav-ai';
 import { AdminNavFilesSection } from '@/components/admin/admin-nav-files';
 import { AdminNavOperationsSection } from '@/components/admin/admin-nav-operations';
 import { NavUser } from '@/components/layout/nav-user';
+import { adminSidebarSections, type AdminSidebarSection } from '@/components/auth/admin-access';
+import { useAuth } from '@/lib/hooks/useAuth';
 import {
   Sidebar,
   SidebarContent,
@@ -31,9 +33,24 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
+const SECTION_COMPONENTS: Record<AdminSidebarSection, React.ComponentType> = {
+  conversations: AdminNavConversationsSection,
+  users: AdminNavUsersSection,
+  content: AdminNavContentSection,
+  quiz: AdminNavQuizSection,
+  files: AdminNavFilesSection,
+  billing: AdminNavBillingSection,
+  ai: AdminNavAiSection,
+  operations: AdminNavOperationsSection,
+  system: AdminNavSystemSection,
+};
+
 export function AdminSidebar({
   ...props
 }: React.ComponentProps<typeof Sidebar>) {
+  const { user } = useAuth();
+  // A researcher sees only the AI section, and in it only Exams (admin-access.ts).
+  const sections = adminSidebarSections(user?.role);
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -71,15 +88,10 @@ export function AdminSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent className="flex flex-col gap-0">
-        <AdminNavConversationsSection />
-        <AdminNavUsersSection />
-        <AdminNavContentSection />
-        <AdminNavQuizSection />
-        <AdminNavFilesSection />
-        <AdminNavBillingSection />
-        <AdminNavAiSection />
-        <AdminNavOperationsSection />
-        <AdminNavSystemSection />
+        {sections.map((section) => {
+          const Section = SECTION_COMPONENTS[section];
+          return <Section key={section} />;
+        })}
       </SidebarContent>
       <SidebarFooter>
         <NavUser />
