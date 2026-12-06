@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
-import { casesApi } from '@/lib/api/cases';
+import { caseListOrder, casesApi } from '@/lib/api/cases';
 import { noteCountedRead, noteReadAhead } from './case-view';
 import { trendingApi } from '@/lib/api/trending';
 import type { CaseListParams } from '@/types/case';
@@ -121,12 +121,19 @@ export const casesQueries = {
    * The `/cases` browse list. A SEPARATE key from `list()` — TanStack forbids
    * sharing a key between `useQuery` and `useInfiniteQuery` (standards §2), and
    * the shapes genuinely differ (`{ pages }` vs one envelope).
+   *
+   * The order is part of the key's params (`caseListOrder`: newest judgment
+   * first without a search term), so the RSC prefetch, which reads its request
+   * back off this key, asks for the same order as the client. A device's kept
+   * copy under the old key is not read again: the key's shape is unchanged, so
+   * `PERSIST_SCHEMA_VERSION` stays.
    */
   infiniteList: ({
     viewerId,
-    ...params
-  }: Omit<CaseListParams, 'page'> & ViewerScoped) =>
-    infiniteQueryOptions({
+    ...rest
+  }: Omit<CaseListParams, 'page' | 'sort' | 'order'> & ViewerScoped) => {
+    const params: Omit<CaseListParams, 'page'> = { ...rest, ...caseListOrder(rest.search) };
+    return infiniteQueryOptions({
       meta: { persist: 'list' },
       queryKey: [
         ...casesQueries.lists(),
@@ -143,7 +150,8 @@ export const casesQueries = {
       },
       staleTime: STALE_TIMES.reference,
       gcTime: GC_TIMES.list,
-    }),
+    });
+  },
 
   /**
    * The Trending view of the same surface. Its own feature endpoint

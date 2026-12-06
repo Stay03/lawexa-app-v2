@@ -15,6 +15,7 @@ import {
 import { TrendingCaseCard, TrendingListSkeleton } from '@/components/trending';
 import { PageContainer, PageHeader } from '@/components/layout';
 import { Skeleton } from '@/components/ui/skeleton';
+import { caseListOrder } from '@/lib/api/cases';
 import { useInfiniteCases } from '@/lib/hooks/useCases';
 import { useInfiniteTrendingCases } from '@/lib/hooks/useTrending';
 import { useIntersectionObserver } from '@/lib/hooks/useIntersectionObserver';
@@ -45,6 +46,7 @@ function CasesPageContent() {
     search: search || undefined,
     tags: tags || undefined,
     per_page: 15,
+    ...caseListOrder(search),
   });
 
   // Fetch trending cases with infinite scroll

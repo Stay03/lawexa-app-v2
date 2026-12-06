@@ -635,4 +635,8 @@ export interface CaseListParams {
   country_id?: number;
   year?: number;
   tags?: string; // Filter by tags (comma-separated or single tag)
+  /** The list's order. Without it the API keeps its own (relevance for a
+   *  search, most recently added otherwise). See `caseListOrder`. */
+  sort?: 'judgment_date';
+  order?: 'asc' | 'desc';
 }

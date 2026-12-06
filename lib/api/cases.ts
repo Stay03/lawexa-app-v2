@@ -11,6 +11,17 @@ import type {
 export const CASE_PREFETCH_HEADER = 'X-Lawexa-Prefetch';
 
 /**
+ * The order of a case list (Stay, 6 December 2026, thread 935ae1a9): with no
+ * search term the most recent judgment comes first, so a reader browsing the
+ * library sees the newest law, not the newest upload. A search keeps the API's
+ * relevance order. Undated cases come last; the API puts them there, and breaks
+ * ties on equal dates by id so pages do not shuffle.
+ */
+export function caseListOrder(search: string | undefined): Pick<CaseListParams, 'sort' | 'order'> {
+  return search?.trim() ? {} : { sort: 'judgment_date', order: 'desc' };
+}
+
+/**
  * Case API service for Phase 5 endpoints
  */
 export const casesApi = {
@@ -27,6 +38,8 @@ export const casesApi = {
         country_id: params.country_id || undefined,
         year: params.year || undefined,
         tags: params.tags || undefined,
+        sort: params.sort || undefined,
+        order: params.order || undefined,
       },
     });
     return response.data;
