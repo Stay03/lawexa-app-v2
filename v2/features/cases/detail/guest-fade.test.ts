@@ -12,6 +12,7 @@ import {
   lockedReportPrinciple,
   principlesFadeIntoOffer,
 } from './guest-fade';
+import { principleBadge } from './principle-badge';
 
 /* v2 Stage 1, item 1, A2 (Stay, 19 October 2026: 13:06 UTC picked A2; 14:07
  * "1. Remove the chat text area 2. Make sure full report button is there
@@ -111,6 +112,18 @@ test('the server’s first report entry draws as a principle with its caption an
   assert.equal(drawn.type, 'ratio');
   assert.deepEqual(drawn.judge, { id: 0, slug: '', name: 'FIXTURE JSC', role: 'lead' });
   assert.equal(lockedReportPrinciple({ text: 'FIXTURE.' }).reviewed, true);
+});
+
+/* Case 3814, 6 December 2026: the server's locked first entry was matched but
+ * not reviewed, and the page drew "Unreviewed" on it because the match was
+ * dropped on the way to the caption. */
+test('a matched, unreviewed locked entry keeps its match and draws no badge for a reader', () => {
+  const drawn = lockedReportPrinciple({ text: 'FIXTURE.', reviewed: false, verified_by_match: true });
+  assert.equal(drawn.verified_by_match, true);
+  for (const role of ['guest', 'user', null]) assert.equal(principleBadge(drawn, role), null, String(role));
+  assert.equal(principleBadge(drawn, 'researcher'), 'matches_judgment');
+  // An entry from a server without the field reads as not matched.
+  assert.equal(lockedReportPrinciple({ text: 'FIXTURE.', reviewed: false }).verified_by_match, false);
 });
 
 test('one block of principles: the server’s pick, else editorial first', () => {

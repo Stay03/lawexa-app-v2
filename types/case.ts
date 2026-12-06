@@ -578,6 +578,8 @@ export interface CaseLockedEntry {
   tag?: string | null;
   judge?: { name: string; role: CoramRole | null } | null;
   reviewed?: boolean;
+  /** As on {@link ReportPrinciple}: the entry matches the judgment at 80% or more. */
+  verified_by_match?: boolean;
 }
 
 // Pagination metadata from API

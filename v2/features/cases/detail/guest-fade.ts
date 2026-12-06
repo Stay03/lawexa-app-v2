@@ -92,6 +92,10 @@ export function lockedReportPrinciple(entry: NonNullable<CaseLockedPreview['firs
     tag: entry.tag ?? null,
     judge: entry.judge ? { id: 0, slug: '', name: entry.judge.name, role: entry.judge.role } : null,
     reviewed: entry.reviewed ?? true,
+    // A matched entry nobody reviewed shows to every reader with no badge
+    // (principle-badge.ts); without this it read as plain unreviewed and
+    // drew "Unreviewed" on the locked page (case 3814, 6 December 2026).
+    verified_by_match: entry.verified_by_match ?? false,
   };
 }
 
