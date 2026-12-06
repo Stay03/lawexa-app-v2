@@ -46,6 +46,7 @@ import {
   lockedReportPrinciple,
   principlesFadeIntoOffer,
 } from './guest-fade';
+import { PRINCIPLE_BADGE_LABELS, principleBadge } from './principle-badge';
 import { GuestOffer, ViewLimitNotice } from './states';
 import './case-masthead.css';
 import './case-document.css';
@@ -930,6 +931,7 @@ function PrincipleCaption({
   principle: ReportPrinciple;
   showLawType: boolean;
 }) {
+  const role = useV2Session().role;
   const parts: React.ReactNode[] = [];
 
   if (principle.type) {
@@ -961,7 +963,8 @@ function PrincipleCaption({
     );
   }
 
-  if (parts.length === 0 && principle.reviewed) return null;
+  const badge = principleBadge(principle, role);
+  if (parts.length === 0 && badge === null) return null;
 
   return (
     <p className="col-start-2 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -975,9 +978,16 @@ function PrincipleCaption({
               part,
             ],
       )}
-      {!principle.reviewed ? (
-        <span className="inline-flex min-h-5 items-center rounded-full bg-amber-500/15 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-          Unreviewed
+      {badge ? (
+        <span
+          className={cn(
+            'inline-flex min-h-5 items-center rounded-full px-2 text-[11px] font-medium',
+            badge === 'unreviewed'
+              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+          )}
+        >
+          {PRINCIPLE_BADGE_LABELS[badge]}
         </span>
       ) : null}
     </p>

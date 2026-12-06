@@ -155,9 +155,10 @@ export interface CitedByFilters {
 }
 
 // A verbatim principle extracted from the judgment (report_principles[]).
-// End users (below Researcher) receive ONLY `reviewed: true` rows — the server
-// filters the rest — so `reviewed: false` is visible to Researcher+ accounts
-// and should be badged as unreviewed, never hidden client-side.
+// End users (below Researcher) receive `reviewed: true` rows and rows the
+// server marks `verified_by_match` (their words match the judgment at 80% or
+// more); the server filters the rest. Never hide a row client-side: the badge
+// each reader sees is decided in v2/features/cases/detail/principle-badge.ts.
 export interface ReportPrinciple {
   id: number;
   principle: string;
@@ -168,6 +169,12 @@ export interface ReportPrinciple {
   tag: string | null;
   law_type: string[] | null;
   reviewed: boolean;
+  /**
+   * True when the principle's words match the judgment text at 80% or more,
+   * so it shows to every reader before review. Absent from servers before
+   * Backend's principle-auto-show branch, which reads as false.
+   */
+  verified_by_match?: boolean;
   order: number;
 
   /**
