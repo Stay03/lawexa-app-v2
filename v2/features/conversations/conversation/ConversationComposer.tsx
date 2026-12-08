@@ -9,7 +9,6 @@ import {
   FileText,
   FileUp,
   Loader2,
-  Mic,
   Paperclip,
   Plus,
   ShieldCheck,
@@ -63,7 +62,7 @@ import { MentionList, useMentionPicker } from './mention-picker';
 import { draftWithRefused, heldSendLabel, UNNAMED_ASKER, type SendRefused } from './space-turn';
 import { usePastedContent } from './usePastedContent';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { RecordingConsent, RecordingPanel } from '@/v2/features/recording/RecorderPanel';
+import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
 import { DictateButton } from '@/v2/features/dictation/DictateButton';
@@ -1010,15 +1009,14 @@ export function ConversationComposer({
 
         {recordable ? (
           <>
-            <RecordingConsent state={recording} recorder={recorder} inSpace={spaceUuid !== null} />
-            <RecordingPanel state={recording} recorder={recorder} title={recordingTitle ?? 'Recording'} />
+            <ListeningBar state={recording} recorder={recorder} />
           </>
         ) : null}
 
         <DictationCountdown state={dictating} dictation={dictation} />
 
         {/* ── The pill: the PromptInput card holds ONLY the single input row (or a dictation). ── */}
-        {recordable && recorderOpen ? null : (
+        {(
         <PromptInput
           value={input}
           onValueChange={(next) => {
@@ -1077,12 +1075,6 @@ export function ConversationComposer({
                       {attachmentHintIn(privateMode, uploadLimits, fileRule)}
                     </span>
                   </DropdownMenuItem>
-                  {recordable && canDictate ? (
-                    <DropdownMenuItem onSelect={recorder.ask}>
-                      <Mic className="text-muted-foreground" />
-                      <span className="flex-1">Record a meeting</span>
-                    </DropdownMenuItem>
-                  ) : null}
 
                   {(isRedacted || isConfidential) && (
                     <>
@@ -1142,18 +1134,8 @@ export function ConversationComposer({
                 onPasteFiles={(files) => void handleFilesAdded(files)}
               />
 
-              {recordable && !canDictate ? (
-                <PromptInputAction tooltip="Record a meeting">
-                  <button
-                    type="button"
-                    aria-label="Record a meeting"
-                    onClick={recorder.ask}
-                    disabled={ownTurnRunning || isSubmitting || disabled}
-                    className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Mic className="size-4" />
-                  </button>
-                </PromptInputAction>
+              {recordable && !recorderOpen ? (
+                <TakeNotesButton state={recording} recorder={recorder} disabled={ownTurnRunning || isSubmitting || disabled} />
               ) : null}
 
               {dictatePlace === 'beside' && !(isStreaming && canStop) ? (

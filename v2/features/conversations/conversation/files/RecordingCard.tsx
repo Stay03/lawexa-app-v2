@@ -11,6 +11,7 @@ import { useToolResult } from '../tools/use-tool-result';
 import { FileMark } from './FileMark';
 import { chatRecording } from './chat-recording';
 import { useDrawnForSomeoneElse } from '../read-only';
+import { AddToFolderButton } from '@/v2/features/folders/picker/AddToFolderButton';
 
 /**
  * RecordingCard — a call Lawexa recorded on its machine, after the step chain
@@ -54,6 +55,8 @@ export function RecordingCard({ message }: { message: ToolMessage }) {
             {['Recording', recording.length, forSomeoneElse ? 'in the owner’s Files' : 'in your Files'].filter(Boolean).join(' · ')}
           </span>
         </span>
+        {/* Organise the session: the recording (and, from the note, its notes) into an existing or new Folder. */}
+        {forSomeoneElse ? null : <AddToFolderButton target={{ type: 'file', contentId: recording.fileId }} />}
       </div>
       <MediaPlayer
         file={{ id: recording.fileId, original_name: recording.name }}
