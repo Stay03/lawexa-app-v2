@@ -13,14 +13,13 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AtSign,
   CornerUpLeft,
-  AudioLines,
-  Mic,
   Paperclip,
   SendHorizontal,
   Smile,
   X,
 } from 'lucide-react';
-import { RecordingConsent, RecordingPanel } from '@/v2/features/recording/RecorderPanel';
+import { RecordingConsent } from '@/v2/features/recording/RecorderPanel';
+import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { channelRecordingTarget } from '@/v2/features/recording/recording-model';
 
@@ -1513,18 +1512,14 @@ function ChannelComposerBody({
 
   return (
     <>
-      {recordable ? (
-        <>
-          <RecordingConsent state={recording} recorder={recorder} inSpace />
-          {/* The composer's own column (ChatComposerShell), so the recorder sits where the message box was. */}
-          {recorderOpen ? (
-            <div className="mx-auto w-full max-w-3xl md:px-4 md:pb-3">
-              <RecordingPanel state={recording} recorder={recorder} title={channel.title ?? channel.name} inSpace />
-            </div>
-          ) : null}
-        </>
+      {/* Take Notes records the people here, so it asks first (the existing consent step), then starts. */}
+      {recordable ? <RecordingConsent state={recording} recorder={recorder} inSpace /> : null}
+      {/* Take Notes listening: a compact bar in the composer's own column (ChatComposerShell); the box stays open below it. */}
+      {recordable && recorderOpen ? (
+        <div className="mx-auto w-full max-w-3xl md:px-4">
+          <ListeningBar state={recording} recorder={recorder} />
+        </div>
       ) : null}
-      {recordable && recorderOpen ? null : (
     <ChatComposerShell
       typing={{ label: typingShown ?? '', visible: typing }}
       tray={
@@ -1867,12 +1862,8 @@ function ChannelComposerBody({
               <AtSign aria-hidden className="size-4" />
             </ComposerAction>
 
-            {recordable ? (
-              <ComposerAction label="Record a meeting" onClick={recorder.ask}>
-                {/* Beside Dictate's microphone, the recorder takes the sound-wave mark. */}
-                {dictable ? <AudioLines aria-hidden className="size-4" /> : <Mic aria-hidden className="size-4" />}
-              </ComposerAction>
-            ) : null}
+            {/* Take Notes (Arthur, 8 December 2026): the sound-wave mark that recorded meetings here opens it now. */}
+            {recordable && !recorderOpen ? <TakeNotesButton state={recording} recorder={recorder} place="channel" /> : null}
 
             <EmojiInsert onPick={(emoji) => insertAtCaret(emoji)} />
           </>
@@ -1983,7 +1974,6 @@ function ChannelComposerBody({
         />
       )}
     </ChatComposerShell>
-      )}
       {dictationOpen ? <DictationHint state={dictating} /> : null}
     </>
   );

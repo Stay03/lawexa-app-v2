@@ -62,6 +62,7 @@ import { MentionList, useMentionPicker } from './mention-picker';
 import { draftWithRefused, heldSendLabel, UNNAMED_ASKER, type SendRefused } from './space-turn';
 import { usePastedContent } from './usePastedContent';
 import { useV2Session } from '@/v2/runtime/session-context';
+import { RecordingConsent } from '@/v2/features/recording/RecorderPanel';
 import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
@@ -294,14 +295,12 @@ export interface ConversationComposerProps {
    *  space (POST /spaces/{space}/files), so they are the space's files. */
   spaceUuid?: string | null;
   /**
-   * The chat a meeting recording belongs to (thread ac47b1df): the microphone
-   * beside Send records into it. Only the chat screen passes it; staff only
+   * The chat a meeting recording belongs to (thread ac47b1df): Take Notes
+   * (the audio icon beside Send) records into it. Only the chat screen passes it; staff only
    * (`user.can_record`), and never in a confidential chat, whose words the
    * server does not keep, nor in a redacted one.
    */
   recordInto?: string | null;
-  /** The chat's title, at the top of the phone's recording screen. */
-  recordingTitle?: string | null;
   /**
    * Whether a dictated message here keeps its voice. False where the send
    * cannot carry one (a document's first question, which starts a new chat):
@@ -339,7 +338,6 @@ export function ConversationComposer({
   quoteToneOf = null,
   spaceUuid = null,
   recordInto = null,
-  recordingTitle = null,
   dictationKeepsVoice = true,
 }: ConversationComposerProps) {
   // A card joined on top takes the jurisdiction row's place: nothing sits between the two.
@@ -1009,6 +1007,7 @@ export function ConversationComposer({
 
         {recordable ? (
           <>
+            <RecordingConsent state={recording} recorder={recorder} inSpace={spaceUuid !== null} />
             <ListeningBar state={recording} recorder={recorder} />
           </>
         ) : null}
@@ -1016,7 +1015,6 @@ export function ConversationComposer({
         <DictationCountdown state={dictating} dictation={dictation} />
 
         {/* ── The pill: the PromptInput card holds ONLY the single input row (or a dictation). ── */}
-        {(
         <PromptInput
           value={input}
           onValueChange={(next) => {
@@ -1190,7 +1188,6 @@ export function ConversationComposer({
             </div>
           )}
         </PromptInput>
-        )}
 
         {dictationOpen ? <DictationHint state={dictating} /> : null}
 

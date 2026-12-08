@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Check, Loader2, Mic, MonitorSpeaker, Square } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, Loader2, Mic, MonitorSpeaker, Square } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,71 +9,109 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import { PromptInputAction } from '@/components/ui/prompt-input';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
+import { COMPOSER_ACTION } from '@/v2/features/channels/composer/ChatComposerShell';
 import { LevelMeter } from './RecorderPanel';
 import type { RecorderController, RecorderState } from './recorder-controller';
 import { clock, startProblemLine } from './recording-model';
 
 /**
- * Take Notes (Arthur's spec, thread e425b882, 8 December 2026): the audio
- * icon keeps its place in the composer. Its menu has one action, Start
- * Listening, and one choice: "From a virtual meeting" shares a browser tab's
- * audio; without it Lawexa listens through the microphone.
+ * Take Notes (Arthur's spec, thread e425b882, 8 December 2026; entry point
+ * changed in message 88c1f9ec): it opens from the audio icon (the sound-wave
+ * mark staff record meetings with in channels). The microphone stays with
+ * dictation. Its menu has one action, Start Listening, and one choice:
+ * "Connect to a virtual meeting" shares a browser tab's audio; without it
+ * Lawexa listens through the microphone.
+ *
+ * `place` picks the trigger: in a chat it sits in the PromptInput row with
+ * that row's tooltip; in a channel or thread it is one of the box's own
+ * actions (the button that said "Record a meeting"), and the notes post there.
+ * Start Listening opens the existing consent step (`RecordingConsent`, which
+ * the chat and channel boxes render, as on live), and its Start recording
+ * button starts the recording.
  */
 export function TakeNotesButton({
   state,
   recorder,
-  disabled,
+  disabled = false,
+  place = 'chat',
   defaultOpen = false,
 }: {
   state: RecorderState;
   recorder: RecorderController;
-  disabled: boolean;
+  disabled?: boolean;
+  place?: 'chat' | 'channel';
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [virtual, setVirtual] = useState(false);
   const starting = state.phase === 'starting';
 
+  const inChannel = place === 'channel';
+
   const startListening = () => {
     recorder.ask();
     recorder.chooseSource(virtual ? 'call' : 'room');
-    void recorder.start();
     setOpen(false);
   };
 
+  const icon = starting ? (
+    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+  ) : (
+    <AudioLines className="size-4" />
+  );
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PromptInputAction tooltip="Take Notes">
+      {inChannel ? (
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label="Take Notes"
+            title="Take Notes"
             disabled={disabled || starting}
-            className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-primary/10 aria-expanded:text-primary"
+            className={cn(COMPOSER_ACTION, 'aria-expanded:bg-primary/10 aria-expanded:text-primary disabled:opacity-50')}
           >
-            {starting ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : <Mic className="size-4" />}
+            {icon}
           </button>
         </PopoverTrigger>
-      </PromptInputAction>
+      ) : (
+        <PromptInputAction tooltip="Take Notes">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Take Notes"
+              disabled={disabled || starting}
+              className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-primary/10 aria-expanded:text-primary"
+            >
+              {icon}
+            </button>
+          </PopoverTrigger>
+        </PromptInputAction>
+      )}
       {/* A click inside must not reach the message box (a portal still bubbles to it), as the + menu stops it. */}
-      <PopoverContent align="end" side="top" sideOffset={52} className="w-80 gap-4" onClick={(event) => event.stopPropagation()}>
+      <PopoverContent
+        align={inChannel ? 'start' : 'end'}
+        side="top"
+        sideOffset={inChannel ? 12 : 52}
+        className="w-80 gap-4"
+        onClick={(event) => event.stopPropagation()}
+      >
         <PopoverHeader>
           <PopoverTitle className="text-[15px] font-semibold">Take Notes</PopoverTitle>
           <PopoverDescription className="text-[13px] leading-relaxed">
-            Lawexa listens and keeps chatting with you. When you stop, the transcript, a summary and the action items
-            appear in this chat.
+            {inChannel
+              ? 'Lawexa listens while everyone keeps talking here. When you stop, the transcript, a summary and the action items are posted in this channel.'
+              : 'Lawexa listens and keeps chatting with you. When you stop, the transcript, a summary and the action items appear in this chat.'}
           </PopoverDescription>
         </PopoverHeader>
 
         <label className="v2-interactive hover:bg-secondary/60 flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5">
           <Checkbox checked={virtual} onCheckedChange={(next) => setVirtual(next === true)} className="mt-0.5" />
           <span className="flex flex-col gap-0.5">
-            <span className="text-foreground text-[14px] font-medium">From a virtual meeting</span>
-            <span className="text-muted-foreground text-[12.5px] leading-snug">
-              {virtual
-                ? 'Next, pick the browser tab with the meeting and share its audio.'
-                : 'Off: Lawexa listens through your microphone.'}
-            </span>
+            <span className="text-foreground text-[14px] font-medium">Connect to a virtual meeting</span>
+            {virtual ? (
+              <span className="text-muted-foreground text-[12.5px] leading-snug">Choose your meeting tab to share its audio</span>
+            ) : null}
           </span>
         </label>
 
