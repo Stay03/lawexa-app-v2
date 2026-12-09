@@ -30,6 +30,10 @@ export interface RecordingLiveConfig {
 export interface RecordingStart {
   uuid: string;
   live: RecordingLiveConfig;
+  /** The recording's message, posted at Start (f1204b64): a Space channel's message uuid. */
+  message_uuid?: string;
+  /** The same for a chat: the chat message's id. */
+  message_id?: number;
 }
 
 /** After Stop: what the server is doing with the recording. */
@@ -100,11 +104,60 @@ export interface RecordingUpdatedEvent {
   error: string | null;
 }
 
-/** On the message the server posts for a finished recording (`metadata.type` "recording"). */
+/**
+ * What Lawexa has noted while it listens (Arthur's spec f1204b64, 9 December
+ * 2026): a running summary and lists, with no speaker names while live.
+ * Each update is the whole set, numbered by `version`.
+ */
+export interface RecordingLiveNotes {
+  version: number;
+  summary: string | null;
+  key_points: string[];
+  decisions: string[];
+  action_items: string[];
+  updated_at: string | null;
+}
+
+/** One action item in the finished notes; `owner` is who it falls to, when the notes name one. */
+export interface RecordingActionItem {
+  owner: string | null;
+  text: string;
+}
+
+/** The finished notes after Stop: shown as "Notes: {topic}". */
+export interface RecordingNotes {
+  topic: string;
+  summary: string;
+  key_points: string[];
+  decisions: string[];
+  action_items: RecordingActionItem[];
+}
+
+/** `.recording.notes.updated` (RecordingNotesUpdated): the live notes moved, on the chat's or channel's realtime channel. */
+export interface RecordingNotesUpdatedEvent {
+  recording_uuid: string;
+  target: { type: 'conversation' | 'space'; uuid: string; channel_uuid?: string };
+  /** The message's uuid in a Space channel, its id in a chat. */
+  message_ref: string | number;
+  version: number;
+  live_notes: RecordingLiveNotes;
+  /** After Stop, on a chat's last update: the finished notes. */
+  notes?: RecordingNotes | null;
+}
+
+/**
+ * On the message the server posts for a recording (`metadata.type`
+ * "recording"). Since f1204b64 it is posted at Start and fills in: live notes
+ * while listening, the finished notes and files after Stop.
+ */
 export interface RecordingMessageMeta {
   recording_uuid: string;
   duration_seconds: number | null;
   speaker_count: number | null;
   audio_file: RecordingFileRef | null;
   transcript_file: RecordingFileRef | null;
+  /** Absent on messages from before f1204b64, which were posted only when done. */
+  stage?: RecordingStage;
+  live_notes?: RecordingLiveNotes | null;
+  notes?: RecordingNotes | null;
 }

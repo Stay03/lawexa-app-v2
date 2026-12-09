@@ -1,7 +1,55 @@
-import type { RecordingFileRef, RecordingMessageMeta } from '@/types/recording';
+import type {
+  RecordingActionItem,
+  RecordingFileRef,
+  RecordingLiveNotes,
+  RecordingMessageMeta,
+  RecordingNotes,
+  RecordingStage,
+} from '@/types/recording';
+
+const STAGES: readonly RecordingStage[] = ['recording', 'uploading', 'transcribing', 'summarising', 'done', 'failed'];
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const lines = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '') : [];
+
+/** The live notes as the server or the broadcast sends them; null when absent or unreadable. */
+export function readLiveNotes(value: unknown): RecordingLiveNotes | null {
+  const notes = record(value);
+  if (!notes || typeof notes.version !== 'number' || !Number.isFinite(notes.version)) return null;
+  return {
+    version: notes.version,
+    summary: text(notes.summary),
+    key_points: lines(notes.key_points),
+    decisions: lines(notes.decisions),
+    action_items: lines(notes.action_items),
+    updated_at: text(notes.updated_at),
+  };
+}
+
+/** The finished notes after Stop; null until the server has written them. */
+export function readFinishedNotes(value: unknown): RecordingNotes | null {
+  const notes = record(value);
+  if (!notes) return null;
+  const topic = text(notes.topic);
+  const summary = text(notes.summary);
+  if (!topic || !summary) return null;
+  const actions: RecordingActionItem[] = Array.isArray(notes.action_items)
+    ? notes.action_items.flatMap((entry) => {
+        // A plain line is an item with no owner.
+        if (typeof entry === 'string') return entry.trim() ? [{ owner: null, text: entry }] : [];
+        const item = record(entry);
+        const line = item ? text(item.text) : null;
+        return item && line ? [{ owner: text(item.owner), text: line }] : [];
+      })
+    : [];
+  return { topic, summary, key_points: lines(notes.key_points), decisions: lines(notes.decisions), action_items: actions };
+}
 
 /**
- * A finished recording's card, from the message the server posts for it
+ * A recording's message, from the message the server posts for it
  * (`metadata.type` "recording", role user, the person who recorded as author;
  * Backend, 21 November 2026). Null for any other message, or one without its
  * recording's id.
@@ -22,11 +70,18 @@ export function readRecordingMeta(metadata: unknown): RecordingMessageMeta | nul
       ...(typeof entry.mime_type === 'string' && { mime_type: entry.mime_type }),
     };
   };
+  const stage = STAGES.find((entry) => entry === meta.stage);
+  const live = readLiveNotes(meta.live_notes);
+  const notes = readFinishedNotes(meta.notes);
   return {
     recording_uuid: meta.recording_uuid,
     duration_seconds: number(meta.duration_seconds),
     speaker_count: number(meta.speaker_count),
     audio_file: file(meta.audio_file),
     transcript_file: file(meta.transcript_file),
+    // Copied only when sent, so a message from before live notes keeps its exact shape.
+    ...(stage && { stage }),
+    ...(live && { live_notes: live }),
+    ...(notes && { notes }),
   };
 }

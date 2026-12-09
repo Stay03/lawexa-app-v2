@@ -32,8 +32,9 @@ import {
 import { SPACES_BASELINE_PARAMS, spacesQueries } from '@/v2/features/spaces/queries';
 import { landUserBoxControl } from '@/v2/features/userbox/queries';
 import type { UserBoxControlEvent } from '@/types/user-box';
-import type { RecordingUpdatedEvent } from '@/types/recording';
-import { emitRecordingUpdated } from '@/v2/features/recording/recording-events';
+import type { RecordingNotesUpdatedEvent, RecordingUpdatedEvent } from '@/types/recording';
+import { emitRecordingUpdated, onRecordingMessagePosted } from '@/v2/features/recording/recording-events';
+import { putLiveNotes } from '@/v2/features/recording/live-notes-store';
 import { useV2Session } from '@/v2/runtime/session-context';
 import { resetAppBadge, setAppMentionBadge } from './app-badge';
 import { dispatchChannelUnread, type ResolvedChannelContext } from './dispatcher';
@@ -52,6 +53,7 @@ import {
   EVT_PRIVATE_ITEM_REQUESTED,
   EVT_USERBOX_CONTROL,
   EVT_RECORDING_UPDATED,
+  EVT_RECORDING_NOTES_UPDATED,
   userChannelName,
   type ChannelUnreadEvent,
   type CollabBroadcastNotification,
@@ -300,6 +302,9 @@ export function RealtimeSpine() {
   // Restore title/favicon/OS badge completely when the v2 shell unmounts.
   useEffect(() => () => resetAppBadge(), []);
 
+  // Take Notes posted its message in a chat at Start: the chat reads it in.
+  useEffect(() => onRecordingMessagePosted((conversationUuid) => refreshNotifiedChat(queryClient, conversationUuid)), [queryClient]);
+
   const signedIn = session.signedIn;
 
   /* When the app last went out of sight, or `null` when it is here or the
@@ -361,6 +366,13 @@ export function RealtimeSpine() {
     channel.listen(EVT_RECORDING_UPDATED, (payload: RecordingUpdatedEvent) => {
       emitRecordingUpdated(payload);
       void queryClient.invalidateQueries({ queryKey: ['recordings'] });
+    });
+
+    // A chat's recording noted more while it listens: its message shows the newer notes at once.
+    channel.listen(EVT_RECORDING_NOTES_UPDATED, (payload: RecordingNotesUpdatedEvent) => {
+      putLiveNotes(payload);
+      // The finished notes: the chat reads its message again for the audio and transcript files.
+      if (payload?.notes && payload.target?.type === 'conversation') refreshNotifiedChat(queryClient, payload.target.uuid);
     });
 
     // Own templates and skills (thread 9ae498ae): a request to use one in a

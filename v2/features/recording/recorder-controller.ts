@@ -1,9 +1,10 @@
 import { recordingsApi } from '@/lib/api/recordings';
 import { extractApiError } from '@/lib/utils/api-error';
 import type { RecordingLiveConfig, RecordingSource, RecordingStage, RecordingTargetInput } from '@/types/recording';
+import { LiveSegmentSender, SEGMENT_FLUSH_MS } from './live-segments';
 import { ElevenLabsLiveSession } from './elevenlabs-live';
 import { heldRecording } from './held-recording';
-import { onRecordingUpdated } from './recording-events';
+import { onRecordingUpdated, emitRecordingMessagePosted } from './recording-events';
 import { PieceQueue } from './piece-queue';
 import {
   applyLiveEvent,
@@ -146,6 +147,9 @@ export class RecorderController {
   private wakeLock: { release: () => Promise<void> } | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private keepalive: ReturnType<typeof setInterval> | null = null;
+  /** The live transcript's settled lines, sent on for the live notes. */
+  private segments: LiveSegmentSender | null = null;
+  private segmentTimer: ReturnType<typeof setInterval> | null = null;
   private poller: ReturnType<typeof setInterval> | null = null;
   private stopListening: (() => void) | null = null;
 
@@ -206,6 +210,19 @@ export class RecorderController {
     if (this.state.phase === 'consent' || this.state.phase === 'problem') this.set(IDLE);
   };
 
+  /**
+   * Take Notes' Start Listening (Arthur's spec f1204b64, 9 December 2026): no
+   * consent screen, the menu itself says Lawexa will take notes. Runs ask,
+   * the source and start in the same click, so the browser still treats the
+   * tab picker (a call) or the microphone prompt as the person's own action.
+   */
+  begin = (source: RecordingSource) => {
+    this.ask();
+    if (this.state.phase !== 'consent') return;
+    this.set({ source });
+    void this.start();
+  };
+
   /** Start recording: the microphone, the recording on the server, the saved audio and the live text. */
   start = async () => {
     if (this.state.phase !== 'consent') return;
@@ -236,6 +253,8 @@ export class RecorderController {
       if (!answer.data) throw new Error(answer.message);
       this.set({ recordingUuid: answer.data.uuid });
       live = answer.data.live;
+      // The recording's message is in the chat from now on: the chat reads it in.
+      if ('conversation_uuid' in this.target) emitRecordingMessagePosted(this.target.conversation_uuid);
     } catch (error) {
       const { status, message, errors } = extractApiError(error);
       // 403 no_access: this account may not record (can_record off); anything else says the server's sentence.
@@ -256,6 +275,8 @@ export class RecorderController {
     this.startedAt = performance.now();
     this.pausedTotal = 0;
 
+    this.segments = new LiveSegmentSender((batch) => recordingsApi.liveSegments(uuid, batch), isRecordingStopped);
+    this.segmentTimer = setInterval(() => void this.segments?.flush(), SEGMENT_FLUSH_MS);
     await this.startLiveAudio(live);
     this.ticker = setInterval(() => this.set({ elapsed: this.recordedSeconds() }), 500);
     this.keepalive = setInterval(() => void this.sendKeepalive(), KEEPALIVE_MS);
@@ -298,6 +319,9 @@ export class RecorderController {
     this.live?.finish();
     await this.stopRecorder();
     this.releaseMedia();
+    // The last settled lines go before Stop: after it the server answers 409.
+    await within(this.segments?.flush() ?? Promise.resolve(), 3000);
+    this.segments?.close();
     const uuid = this.state.recordingUuid;
     const queue = this.queue;
     if (!uuid || !queue) return;
@@ -514,7 +538,10 @@ export class RecorderController {
     this.live = new ElevenLabsLiveSession(
       {
         onMessage: (message) => {
-          if (message.kind === 'event') this.set({ transcript: applyLiveEvent(this.state.transcript, message.event), liveDown: false });
+          if (message.kind === 'event') {
+            if (message.event.kind === 'committed') this.segments?.push(message.event.text, message.event.at);
+            this.set({ transcript: applyLiveEvent(this.state.transcript, message.event), liveDown: false });
+          }
           else if (message.kind === 'expired') void this.reconnectLive();
           else if (message.kind === 'error') this.set({ liveDown: true });
         },
@@ -597,6 +624,8 @@ export class RecorderController {
     this.ticker = null;
     if (this.keepalive) clearInterval(this.keepalive);
     this.keepalive = null;
+    if (this.segmentTimer) clearInterval(this.segmentTimer);
+    this.segmentTimer = null;
     this.worklet?.disconnect();
     this.worklet = null;
     void this.audio?.close().catch(() => {});

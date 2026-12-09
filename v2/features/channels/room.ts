@@ -47,6 +47,8 @@ import { noteChannelFileRemoved } from './removed-files';
 import { relayQuizGameEvents } from './quiz/game-bus';
 import { channelQuizQueries } from './quiz/queries';
 import { channelRoom } from './quiz/quiz-room';
+import { putLiveNotes } from '@/v2/features/recording/live-notes-store';
+import { EVT_RECORDING_NOTES_UPDATED } from '@/v2/runtime/realtime/protocol';
 
 /**
  * useChannelRoom — the ONE presence-room subscription for an open channel
@@ -357,6 +359,10 @@ export function useChannelRoom(
     });
     room.listen('.message.deleted', (payload: { uuid: string; channel_uuid: string }) => {
       applyMessageDeleted(queryClient, channelUuid, payload.uuid);
+    });
+    // Lawexa taking notes here noted more: every member's copy of its message shows them.
+    room.listen(EVT_RECORDING_NOTES_UPDATED, (payload: unknown) => {
+      putLiveNotes(payload);
     });
 
     room.listen('.member.joined', () => {

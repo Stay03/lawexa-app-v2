@@ -62,7 +62,6 @@ import { MentionList, useMentionPicker } from './mention-picker';
 import { draftWithRefused, heldSendLabel, UNNAMED_ASKER, type SendRefused } from './space-turn';
 import { usePastedContent } from './usePastedContent';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { RecordingConsent } from '@/v2/features/recording/RecorderPanel';
 import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
@@ -1005,12 +1004,7 @@ export function ConversationComposer({
           </div>
         </div>
 
-        {recordable ? (
-          <>
-            <RecordingConsent state={recording} recorder={recorder} inSpace={spaceUuid !== null} />
-            <ListeningBar state={recording} recorder={recorder} />
-          </>
-        ) : null}
+        {recordable ? <ListeningBar state={recording} recorder={recorder} /> : null}
 
         <DictationCountdown state={dictating} dictation={dictation} />
 

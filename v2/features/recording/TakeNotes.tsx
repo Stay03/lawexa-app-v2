@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, AudioLines, Check, Loader2, Mic, MonitorSpeaker, Square } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, NotebookPen, Square } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -10,24 +10,25 @@ import { PromptInputAction } from '@/components/ui/prompt-input';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { COMPOSER_ACTION } from '@/v2/features/channels/composer/ChatComposerShell';
-import { LevelMeter } from './RecorderPanel';
 import type { RecorderController, RecorderState } from './recorder-controller';
 import { clock, startProblemLine } from './recording-model';
 
 /**
- * Take Notes (Arthur's spec, thread e425b882, 8 December 2026; entry point
- * changed in message 88c1f9ec): it opens from the audio icon (the sound-wave
- * mark staff record meetings with in channels). The microphone stays with
- * dictation. Its menu has one action, Start Listening, and one choice:
- * "Connect to a virtual meeting" shares a browser tab's audio; without it
- * Lawexa listens through the microphone.
+ * Take Notes (Arthur's spec, thread e425b882; settled in f1204b64, 9 December
+ * 2026). One icon everywhere, the notebook with a pen: the chat and channel
+ * boxes' button, Start Listening and the listening bar. The microphone stays
+ * with dictation.
+ *
+ * There is no consent screen. The menu says Lawexa will take notes and asks
+ * the person to tell everyone, and Start Listening starts in the same click:
+ * the microphone, or with "I'm in a virtual meeting" the browser's tab window,
+ * where the person picks the meeting tab and turns on its audio. If they
+ * cancel that window or share without sound, the menu opens again with what
+ * went wrong and Try again.
  *
  * `place` picks the trigger: in a chat it sits in the PromptInput row with
  * that row's tooltip; in a channel or thread it is one of the box's own
- * actions (the button that said "Record a meeting"), and the notes post there.
- * Start Listening opens the existing consent step (`RecordingConsent`, which
- * the chat and channel boxes render, as on live), and its Start recording
- * button starts the recording.
+ * actions, and the notes post there.
  */
 export function TakeNotesButton({
   state,
@@ -45,23 +46,31 @@ export function TakeNotesButton({
   const [open, setOpen] = useState(defaultOpen);
   const [virtual, setVirtual] = useState(false);
   const starting = state.phase === 'starting';
+  // A start that failed (tab window cancelled, no sound, no microphone) opens the menu again with the reason.
+  const failed = state.phase === 'problem';
+  const shown = open || failed;
 
   const inChannel = place === 'channel';
 
   const startListening = () => {
-    recorder.ask();
-    recorder.chooseSource(virtual ? 'call' : 'room');
     setOpen(false);
+    recorder.begin(virtual ? 'call' : 'room');
+  };
+
+  const onOpenChange = (next: boolean) => {
+    // Closing the menu after a failed start lets the problem go.
+    if (!next && failed) recorder.cancel();
+    setOpen(next);
   };
 
   const icon = starting ? (
     <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
   ) : (
-    <AudioLines className="size-4" />
+    <NotebookPen className="size-4" />
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={shown} onOpenChange={onOpenChange}>
       {inChannel ? (
         <PopoverTrigger asChild>
           <button
@@ -99,18 +108,19 @@ export function TakeNotesButton({
         <PopoverHeader>
           <PopoverTitle className="text-[15px] font-semibold">Take Notes</PopoverTitle>
           <PopoverDescription className="text-[13px] leading-relaxed">
-            {inChannel
-              ? 'Lawexa listens while everyone keeps talking here. When you stop, the transcript, a summary and the action items are posted in this channel.'
-              : 'Lawexa listens and keeps chatting with you. When you stop, the transcript, a summary and the action items appear in this chat.'}
+            Lawexa captures your discussion and prepares a transcript, summary and action items when you stop.
           </PopoverDescription>
         </PopoverHeader>
 
         <label className="v2-interactive hover:bg-secondary/60 flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5">
           <Checkbox checked={virtual} onCheckedChange={(next) => setVirtual(next === true)} className="mt-0.5" />
           <span className="flex flex-col gap-0.5">
-            <span className="text-foreground text-[14px] font-medium">Connect to a virtual meeting</span>
+            <span className="text-foreground text-[14px] font-medium">I&rsquo;m in a virtual meeting</span>
             {virtual ? (
-              <span className="text-muted-foreground text-[12.5px] leading-snug">Choose your meeting tab to share its audio</span>
+              <span className="text-muted-foreground text-[12.5px] leading-snug">
+                When you click Start Listening, your browser asks which tab to share. Pick your meeting tab and turn on
+                &ldquo;Also share tab audio&rdquo;.
+              </span>
             ) : null}
           </span>
         </label>
@@ -122,21 +132,26 @@ export function TakeNotesButton({
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-2">
-          <Button type="button" className="w-full gap-2" onClick={startListening} disabled={starting}>
-            {virtual ? <MonitorSpeaker className="size-4" /> : <Mic className="size-4" />}
-            Start Listening
-          </Button>
-          <p className="text-muted-foreground text-center text-xs">Tell everyone that Lawexa is taking notes.</p>
-        </div>
+        {failed ? null : (
+          <p className="text-muted-foreground text-[12.5px] leading-snug">
+            Lawexa will take notes on this meeting. Let everyone know you&rsquo;re recording.
+          </p>
+        )}
+
+        <Button type="button" className="w-full gap-2" onClick={startListening} disabled={starting}>
+          <NotebookPen className="size-4" />
+          {failed ? 'Try again' : 'Start Listening'}
+        </Button>
       </PopoverContent>
     </Popover>
   );
 }
 
 /**
- * The listening state: one compact bar above the message box, which stays
- * open so the person keeps chatting with Lawexa while it listens.
+ * The listening state: one bar above the message box, which stays open so the
+ * person keeps chatting while Lawexa listens. Arthur cut it to what the person
+ * needs (f1204b64): the red recording-now dot, the notebook, "Lawexa is taking
+ * notes", how long, and Stop. No source, no sound level.
  */
 export function ListeningBar({ state, recorder }: { state: RecorderState; recorder: RecorderController }) {
   const { phase } = state;
@@ -147,7 +162,7 @@ export function ListeningBar({ state, recorder }: { state: RecorderState; record
   return (
     <section
       aria-label="Taking notes"
-      className="bg-background mb-2 flex items-center gap-3 rounded-2xl border py-1.5 pr-1.5 pl-3.5 text-[13px]"
+      className="bg-background mb-2 flex items-center gap-2.5 rounded-2xl border py-1.5 pr-1.5 pl-3.5 text-[13px]"
     >
       {finishing ? (
         done ? (
@@ -161,20 +176,12 @@ export function ListeningBar({ state, recorder }: { state: RecorderState; record
           <span className="relative inline-flex size-2 rounded-full bg-red-500" />
         </span>
       )}
-      <span className="text-foreground shrink-0 font-medium whitespace-nowrap">
-        {done ? 'Notes ready' : finishing ? 'Writing your notes' : 'Taking notes'}
+      <NotebookPen aria-hidden className="text-primary size-4 shrink-0" />
+      <span className="text-foreground min-w-0 flex-1 truncate font-medium">
+        {done ? 'Notes ready' : finishing ? 'Lawexa is writing your notes' : 'Lawexa is taking notes'}
       </span>
       <span className="text-muted-foreground shrink-0 tabular-nums">{clock(state.elapsed)}</span>
       {finishing ? null : (
-        <span className="text-muted-foreground hidden items-center gap-1.5 text-xs sm:flex">
-          {state.source === 'call' ? <MonitorSpeaker aria-hidden className="size-3.5" /> : <Mic aria-hidden className="size-3.5" />}
-          {state.source === 'call' ? 'Meeting tab' : 'Microphone'}
-        </span>
-      )}
-      {finishing ? null : <LevelMeter levels={state.levels} bars={16} className="ml-auto" />}
-      {finishing ? (
-        <span className="ml-auto" />
-      ) : (
         <button
           type="button"
           onClick={() => void recorder.stop()}

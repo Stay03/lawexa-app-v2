@@ -56,6 +56,20 @@ export const recordingsApi = {
     return response.data;
   },
 
+  /**
+   * The live transcript's settled lines, for the live notes (Backend, 9 December
+   * 2026, Arthur's spec f1204b64): at most 50 a call, no speaker labels, every
+   * 10 to 20 seconds. A `seq` sent again is ignored, so a retry is safe; 409
+   * once the recording has stopped.
+   */
+  liveSegments: async (
+    uuid: string,
+    segments: { seq: number; text: string; start_ms?: number; end_ms?: number }[],
+  ): Promise<ApiResponse<{ received: number }>> => {
+    const response = await apiClient.post<ApiResponse<{ received: number }>>(`/recordings/${uuid}/live-segments`, { segments });
+    return response.data;
+  },
+
   /** Stop: the server joins the pieces, saves the audio and writes the final transcript. 409 names missing pieces. */
   stop: async (
     uuid: string,

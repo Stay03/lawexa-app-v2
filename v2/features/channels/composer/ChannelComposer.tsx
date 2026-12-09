@@ -18,7 +18,6 @@ import {
   Smile,
   X,
 } from 'lucide-react';
-import { RecordingConsent } from '@/v2/features/recording/RecorderPanel';
 import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { channelRecordingTarget } from '@/v2/features/recording/recording-model';
@@ -1513,7 +1512,6 @@ function ChannelComposerBody({
   return (
     <>
       {/* Take Notes records the people here, so it asks first (the existing consent step), then starts. */}
-      {recordable ? <RecordingConsent state={recording} recorder={recorder} inSpace /> : null}
       {/* Take Notes listening: a compact bar in the composer's own column (ChatComposerShell); the box stays open below it. */}
       {recordable && recorderOpen ? (
         <div className="mx-auto w-full max-w-3xl md:px-4">

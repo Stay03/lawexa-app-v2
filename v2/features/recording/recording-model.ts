@@ -106,9 +106,9 @@ export function startProblemLine(problem: StartProblem, serverMessage?: string |
     case 'recording_elsewhere':
       return 'A recording is already running. Stop it from the bar at the top first.';
     case 'no_tab_audio':
-      return 'The tab you picked isn’t sharing its sound. Try again, pick the call’s tab and tick “Also share tab audio” before you press Share.';
+      return 'Your meeting tab was shared without its sound, so Lawexa can’t hear the meeting. Click Try again and turn on “Also share tab audio” before you click Share.';
     case 'share_cancelled':
-      return 'No tab was shared. Try again and pick the call’s tab.';
+      return 'No tab was shared, so Lawexa isn’t listening. Click Try again and pick your meeting tab.';
   }
 }
 

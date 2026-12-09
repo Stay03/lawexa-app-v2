@@ -25,8 +25,8 @@ test('the choice reads "This room" then "A call in another tab"; the problems sa
   assert.deepEqual(SOURCE_CHOICES.map((choice) => [choice.source, choice.label]), [['room', 'This room'], ['call', 'A call in another tab']]);
   assert.equal(shareProblem({ name: 'NotAllowedError' }), 'share_cancelled');
   assert.equal(shareProblem({ name: 'TypeError' }), 'unsupported');
-  assert.match(startProblemLine('no_tab_audio'), /tick “Also share tab audio”/);
-  assert.match(startProblemLine('share_cancelled'), /pick the call’s tab/);
+  assert.match(startProblemLine('no_tab_audio'), /turn on “Also share tab audio”/);
+  assert.match(startProblemLine('share_cancelled'), /pick your meeting tab/);
 });
 
 // ── The controller, with the browser faked ──────────────────────────────────
@@ -181,6 +181,22 @@ test('a cancelled tab picker says so and starts nothing', async () => {
     const recorder = callRecorder();
     await recorder.start();
     assert.equal(recorder.getSnapshot().problem?.kind, 'share_cancelled');
+    assert.equal(browser.created.length, 0);
+  });
+});
+
+test('Take Notes starts in one click: begin opens the tab window with no consent step, and a cancel lands on Try again', async () => {
+  const cancelled = Object.assign(new Error('cancelled'), { name: 'NotAllowedError' });
+  const browser: Browser = { shared: cancelled, mic: new FakeStream(), micAsked: 0, played: 0, created: [] };
+  await withBrowser(browser, async () => {
+    const recorder = new RecorderController({ conversation_uuid: 'TEST-chat' });
+    recorder.begin('call');
+    // The tab window was asked for inside the click: no consent phase to wait in.
+    assert.notEqual(recorder.getSnapshot().phase, 'consent');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(recorder.getSnapshot().phase, 'problem');
+    assert.equal(recorder.getSnapshot().problem?.kind, 'share_cancelled');
+    assert.equal(recorder.getSnapshot().source, 'call');
     assert.equal(browser.created.length, 0);
   });
 });
