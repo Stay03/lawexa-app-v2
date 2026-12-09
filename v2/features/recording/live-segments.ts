@@ -5,7 +5,8 @@
  * labels. Lines are numbered from 0 and sent in batches of at most 50 every
  * 15 seconds; a failed batch stays queued and goes again with the next one
  * (the server ignores a number it already has). A 409 means the recording has
- * stopped, so the sender goes quiet.
+ * stopped, so the sender goes quiet. A 429 (too much text) keeps the lines
+ * for the next send.
  */
 export const SEGMENT_FLUSH_MS = 15_000;
 export const SEGMENT_BATCH_MAX = 50;
@@ -20,6 +21,37 @@ export interface LiveSegment {
 
 export type SendSegments = (segments: LiveSegment[]) => Promise<unknown>;
 
+/**
+ * Where the next number is kept, so a reload mid-recording carries on counting
+ * (Backend: a number that restarts at 0 is ignored, and the notes stop moving).
+ */
+export interface SeqStore {
+  read(): number;
+  write(next: number): void;
+}
+
+/** The next number in sessionStorage, per recording; nothing kept where storage is refused. */
+export function sessionSeqStore(recordingUuid: string): SeqStore {
+  const key = `lawexa-live-seq:${recordingUuid}`;
+  return {
+    read() {
+      try {
+        const value = Number(window.sessionStorage.getItem(key));
+        return Number.isInteger(value) && value > 0 ? value : 0;
+      } catch {
+        return 0;
+      }
+    },
+    write(next) {
+      try {
+        window.sessionStorage.setItem(key, String(next));
+      } catch {
+        // Private mode or storage off: the count still runs for this page.
+      }
+    },
+  };
+}
+
 export class LiveSegmentSender {
   private queue: LiveSegment[] = [];
   private next = 0;
@@ -29,10 +61,13 @@ export class LiveSegmentSender {
 
   private readonly send: SendSegments;
   private readonly isStopped: (error: unknown) => boolean;
+  private readonly seqStore: SeqStore | null;
 
-  constructor(send: SendSegments, isStopped: (error: unknown) => boolean) {
+  constructor(send: SendSegments, isStopped: (error: unknown) => boolean, seqStore: SeqStore | null = null) {
     this.send = send;
     this.isStopped = isStopped;
+    this.seqStore = seqStore;
+    this.next = seqStore?.read() ?? 0;
   }
 
   /** A settled line, `atSeconds` into the recording. Empty lines are skipped. */
@@ -41,6 +76,7 @@ export class LiveSegmentSender {
     if (this.closed || line === '') return;
     const endMs = Math.max(this.lastEndMs, Math.round(atSeconds * 1000));
     this.queue.push({ seq: this.next++, text: line, start_ms: this.lastEndMs, end_ms: endMs });
+    this.seqStore?.write(this.next);
     this.lastEndMs = endMs;
   }
 

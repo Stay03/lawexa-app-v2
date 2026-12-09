@@ -1,7 +1,7 @@
 import { recordingsApi } from '@/lib/api/recordings';
 import { extractApiError } from '@/lib/utils/api-error';
 import type { RecordingLiveConfig, RecordingSource, RecordingStage, RecordingTargetInput } from '@/types/recording';
-import { LiveSegmentSender, SEGMENT_FLUSH_MS } from './live-segments';
+import { LiveSegmentSender, SEGMENT_FLUSH_MS, sessionSeqStore } from './live-segments';
 import { ElevenLabsLiveSession } from './elevenlabs-live';
 import { heldRecording } from './held-recording';
 import { onRecordingUpdated, emitRecordingMessagePosted } from './recording-events';
@@ -275,7 +275,7 @@ export class RecorderController {
     this.startedAt = performance.now();
     this.pausedTotal = 0;
 
-    this.segments = new LiveSegmentSender((batch) => recordingsApi.liveSegments(uuid, batch), isRecordingStopped);
+    this.segments = new LiveSegmentSender((batch) => recordingsApi.liveSegments(uuid, batch), isRecordingStopped, sessionSeqStore(uuid));
     this.segmentTimer = setInterval(() => void this.segments?.flush(), SEGMENT_FLUSH_MS);
     await this.startLiveAudio(live);
     this.ticker = setInterval(() => this.set({ elapsed: this.recordedSeconds() }), 500);

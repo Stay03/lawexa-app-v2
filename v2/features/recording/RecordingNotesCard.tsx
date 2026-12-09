@@ -93,7 +93,7 @@ function LiveNotes({ live, listening }: { live: RecordingLiveNotes | null; liste
 function FinalNotes({ notes }: { notes: RecordingNotes }) {
   return (
     <>
-      <Section title="Summary"><p className="text-foreground">{notes.summary}</p></Section>
+      {notes.summary ? <Section title="Summary"><p className="text-foreground">{notes.summary}</p></Section> : null}
       {notes.action_items.length > 0 ? (
         <Section title="Action items">
           <Lines

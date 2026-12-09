@@ -29,13 +29,14 @@ export function readLiveNotes(value: unknown): RecordingLiveNotes | null {
   };
 }
 
-/** The finished notes after Stop; null until the server has written them. */
+/** The finished notes after Stop; null until the server has written them (a topic at least). */
 export function readFinishedNotes(value: unknown): RecordingNotes | null {
   const notes = record(value);
   if (!notes) return null;
   const topic = text(notes.topic);
-  const summary = text(notes.summary);
-  if (!topic || !summary) return null;
+  // "No speech recorded" comes with a topic and no summary (Backend, 9 December 2026).
+  const summary = text(notes.summary) ?? '';
+  if (!topic) return null;
   const actions: RecordingActionItem[] = Array.isArray(notes.action_items)
     ? notes.action_items.flatMap((entry) => {
         // A plain line is an item with no owner.

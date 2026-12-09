@@ -130,3 +130,21 @@ test('settled lines go in numbered batches of at most 50; a failed batch goes ag
   sender.push('ignored', 71);
   assert.equal(sender.pending().length, 0);
 });
+
+test('the numbering carries on from the stored count after a reload; it never restarts at 0', async () => {
+  let stored = 7;
+  const store = { read: () => stored, write: (next: number) => { stored = next; } };
+  const sent: number[] = [];
+  const sender = new LiveSegmentSender(async (batch) => { sent.push(...batch.map((segment) => segment.seq)); }, () => false, store);
+  sender.push('after the reload', 1);
+  sender.push('and on', 2);
+  await sender.flush();
+  assert.deepEqual(sent, [7, 8]);
+  assert.equal(stored, 9);
+});
+
+test('"No speech recorded" has a topic and no summary: still the finished notes', () => {
+  const notes = readFinishedNotes({ topic: 'No speech recorded', summary: '', key_points: [], decisions: [], action_items: [] });
+  assert.equal(notes?.topic, 'No speech recorded');
+  assert.equal(recordingNotesView({ stage: 'done', duration_seconds: 30, speaker_count: null }, null, notes).kind, 'final');
+});
