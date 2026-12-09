@@ -14,8 +14,8 @@ import { fileKind, playableKind } from './files/file-model';
 
 /* Video and audio in channels and threads (Stay, 20 October 2026; backend's
  * rule): mp4, mov, webm, mp3, m4a, wav and ogg up to 100 MB, everything else
- * still 15 MB. The client matches the server so a file it would refuse is
- * never uploaded. */
+ * up to 50 MB (raised from 15 MB, Arthur, 9 December 2026). The client
+ * matches the server so a file it would refuse is never uploaded. */
 
 const MB = 1024 * 1024;
 const fileOf = (name: string, size: number, type = '') => new File([new ArrayBuffer(size)], name, { type });
@@ -31,14 +31,14 @@ test('the picker and the check take the seven media types', () => {
   }
 });
 
-test('video and audio may be up to 100 MB; documents, pictures and zips stay at 15 MB', () => {
+test('video and audio may be up to 100 MB; documents, pictures and zips may be up to 50 MB', () => {
   assert.equal(MEDIA_MAX_SIZE_BYTES, 100 * MB);
-  assert.equal(FILE_MAX_SIZE_BYTES, 15 * MB);
+  assert.equal(FILE_MAX_SIZE_BYTES, 50 * MB);
   assert.equal(validateChannelFile(fileOf('hearing.mp4', 100 * MB)), null);
   assert.equal(validateChannelFile(fileOf('memo.m4a', 40 * MB)), null);
   assert.equal(validateChannelFile(fileOf('hearing.mp4', 100 * MB + 1)), '"hearing.mp4" is larger than 100 MB.');
-  assert.equal(validateChannelFile(fileOf('bundle.pdf', 15 * MB + 1)), '"bundle.pdf" is larger than 15 MB.');
-  assert.equal(validateChannelFile(fileOf('bundle.zip', 15 * MB)), null);
+  assert.equal(validateChannelFile(fileOf('bundle.pdf', 50 * MB + 1)), '"bundle.pdf" is larger than 50 MB.');
+  assert.equal(validateChannelFile(fileOf('bundle.zip', 50 * MB)), null);
 });
 
 test('a video or audio file plays in the message; its kind reads from the mime, the name as fallback', () => {

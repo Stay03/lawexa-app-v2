@@ -26,7 +26,7 @@ import type { UploadEntry, UploadQueue } from './use-upload-queue';
  *    An indeterminate shimmer, because there is genuinely nothing left to
  *    measure, and a bar parked at 100 % reads as a hang;
  *  - `failed`    — the server's own sentence, with Retry and Dismiss;
- *  - `rejected`  — refused before it was sent (wrong type, over 15 MB), or by
+ *  - `rejected`  — refused before it was sent (wrong type, over 50 MB), or by
  *    a server rule that will answer the same again (a space's 422 or 403), so
  *    it gets the reason and Dismiss but NO Retry: retrying an unsupported file
  *    spends a round trip to be told exactly the same thing.

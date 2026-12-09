@@ -15,7 +15,7 @@ import { validateChannelFile } from '../model';
  * A spinner and the word "Uploading…" — no percentage, no cancel — beside an
  * UNBOUNDED red strip of rejection sentences that only a Dismiss-all could
  * clear. The research is unambiguous on both halves: a determinate indicator
- * is the right form once a wait passes ~10s (and a 15 MB cap over a phone
+ * is the right form once a wait passes ~10s (and a 50 MB cap over a phone
  * connection is well past it), and a queue that shows progress without
  * offering cancel gives information but no agency. Rejections belong in the
  * same place as the uploads they were meant to join, addressable one at a
@@ -37,7 +37,7 @@ import { validateChannelFile } from '../model';
  * writer still runs for all three (it lives on the mutation, not the observer),
  * which is what makes the bug so quiet: the files really do land in the
  * library while their tray rows sit at "Finishing…" forever, a 422 never
- * reaches `failed`, and each stranded row pins a `File` of up to 15 MB plus an
+ * reaches `failed`, and each stranded row pins a `File` of up to 50 MB plus an
  * `AbortController` for the life of the tab.
  *
  * `mutateAsync` returns a PROMISE PER CALL, which is not shared state, so each
@@ -61,7 +61,7 @@ import { validateChannelFile } from '../model';
  * honest, and the tray renders it only then.
  *
  * ── ONLY A REAL ATTEMPT MAY BE RETRIED ─────────────────────────────────────
- * A client-side rejection ("isn't a supported file type", "larger than 15 MB")
+ * A client-side rejection ("isn't a supported file type", "larger than 50 MB")
  * is not going to succeed the second time, so those entries carry the reason
  * and a Dismiss, never a Retry that would spend a round trip to be told the
  * same thing. Entries that reached the server keep the file and offer Retry —
@@ -126,7 +126,7 @@ function serverSentence(error: unknown): UploadFailureNote {
   return { message: extractApiError(error).message, retryable: true };
 }
 
-/** A channel's Files panel: its upload mutation and its 15 MB / type rule. */
+/** A channel's Files panel: its upload mutation and its 50 MB / type rule. */
 export function useUploadQueue(channelUuid: string): UploadQueue {
   const uploadFile = useUploadChannelFile(channelUuid);
   // `mutateAsync`, never `mutate` — one observer cannot hold per-call callbacks

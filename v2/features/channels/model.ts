@@ -390,8 +390,8 @@ export const FILE_ALLOWED_EXTENSIONS = [
 /** The video and audio extensions, which take the larger cap. */
 export const MEDIA_EXTENSIONS: ReadonlySet<string> = new Set(['mp4', 'mov', 'webm', 'mp3', 'm4a', 'wav', 'ogg']);
 
-/** 15 MB server cap for documents, pictures and zips. */
-export const FILE_MAX_SIZE_BYTES = 15 * 1024 * 1024;
+/** 50 MB server cap for documents, pictures and zips (Arthur, 9 December 2026). */
+export const FILE_MAX_SIZE_BYTES = 50 * 1024 * 1024;
 
 /** 100 MB server cap for video and audio (Laravel's 102400 KiB). */
 export const MEDIA_MAX_SIZE_BYTES = 100 * 1024 * 1024;
@@ -481,7 +481,7 @@ export function validateChannelFile(file: File): string | null {
     return file.size > MEDIA_MAX_SIZE_BYTES ? `"${file.name}" is larger than 100 MB.` : null;
   }
   if (file.size > FILE_MAX_SIZE_BYTES) {
-    return `"${file.name}" is larger than 15 MB.`;
+    return `"${file.name}" is larger than 50 MB.`;
   }
   return null;
 }

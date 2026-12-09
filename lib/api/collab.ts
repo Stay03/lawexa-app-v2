@@ -1530,7 +1530,7 @@ export const channelFilesApi = {
   },
 
   /**
-   * Upload a single file (multipart, field `file`, max 15 MB).
+   * Upload a single file (multipart, field `file`, max 50 MB).
    *
    * `options` is OPTIONAL and additive — existing callers are unchanged:
    *  - `onProgress(sent, total)` reports BYTES PUT ON THE WIRE, which is not

@@ -107,7 +107,7 @@ export function FilesEmptyState({
             Upload a file
           </Button>
         }
-        footnote="PDFs, documents, sheets, slides, images and zips, up to 15 MB each."
+        footnote="PDFs, documents, sheets, slides, images and zips, up to 50 MB each."
         className="pb-10 pt-8"
       />
     </div>

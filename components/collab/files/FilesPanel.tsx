@@ -39,8 +39,8 @@ const ALLOWED_EXTENSIONS = [
   'webp',
 ] as const;
 
-/** 15 MB, matching the server's max upload size. */
-const MAX_FILE_SIZE = 15 * 1024 * 1024;
+/** 50 MB, matching the server's max upload size. */
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 /** `accept` attribute value for the file input (leading-dot extensions). */
 const ACCEPT_ATTR = ALLOWED_EXTENSIONS.map((ext) => `.${ext}`).join(',');
@@ -56,7 +56,7 @@ function validateFile(file: File): string | null {
     return `"${file.name}" isn't a supported file type.`;
   }
   if (file.size > MAX_FILE_SIZE) {
-    return `"${file.name}" is larger than 15 MB.`;
+    return `"${file.name}" is larger than 50 MB.`;
   }
   return null;
 }

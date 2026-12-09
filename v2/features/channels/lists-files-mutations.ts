@@ -381,7 +381,7 @@ function uploadVariables(input: UploadChannelFileInput): UploadChannelFileVariab
 }
 
 /**
- * Upload (multipart, 15 MB, content-sniffed). Success prepends the file into
+ * Upload (multipart, 50 MB, content-sniffed). Success prepends the file into
  * the library caches; any in-flight row is the caller's own local state.
  *
  * ── DETERMINATE PROGRESS AND CANCEL ARE AVAILABLE HERE ────────────────────

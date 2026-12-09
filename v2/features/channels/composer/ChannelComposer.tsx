@@ -112,7 +112,7 @@ import {
  *
  * IT IS STILL THE SAME UPLOAD THE FILES SECTION MAKES — ALL THE WAY DOWN. One
  * `POST /channels/{uuid}/files` through the existing `useUploadChannelFile`:
- * same allow-list, same 15MB cap, same cache writer. There is no separate
+ * same allow-list, same 50 MB cap, same cache writer. There is no separate
  * "attachment" storage anywhere in this system; a file is a file, and the one
  * upload puts it in two places at once.
  *
@@ -168,7 +168,7 @@ import {
  * observer and still ran for all three, which is what made the loss so quiet —
  * every file really did land in the channel's Files library, while only the
  * last one was ever staged and the other two chips sat at "100%" forever with
- * nothing but a Cancel, pinning a `File` of up to 15MB and an `AbortController`
+ * nothing but a Cancel, pinning a `File` of up to 50 MB and an `AbortController`
  * for the life of the tab. A promise per call is not shared state, so each
  * upload settles on its own. The Files tray met this first and
  * `../files/use-upload-queue.ts` is the worked example.
