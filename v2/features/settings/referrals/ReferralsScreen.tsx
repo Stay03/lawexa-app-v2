@@ -30,9 +30,10 @@ import { referralsQueries, useClaimCode } from './queries';
 import { ReferralsFallback } from './states';
 import { shareData } from '@/lib/utils/share-data';
 
-/** @arthur's wording, 2026-08-11, verbatim (as on the shared screen). */
+/** Arthur's wording (2026-08-11, as on the shared screen), without the free-message
+ *  promise since the ambassador programme stopped (10 December 2026). */
 const SHARE_TEXT =
-  'I use Lawexa to research cases and laws, draft, study, and get legal work done faster.\n\nTry it with my link and get 10 FREE AI messages:';
+  'I use Lawexa to research cases and laws, draft, study, and get legal work done faster.\n\nTry it with my link:';
 
 function referralUrl(code: string): string {
   const origin = typeof window === 'undefined' ? 'https://lawexa.com' : window.location.origin;
@@ -91,7 +92,7 @@ export function ReferralsScreen() {
         <SettingsState
           icon={Ticket}
           title="You're not an ambassador yet"
-          description="Ambassadors get a link that credits them for everyone who joins through it. Applications are open."
+          description="Ambassadors get a link that credits them for everyone who joins through it. Applications are closed for now."
           action={
             <Button asChild size="sm">
               <Link href="/ambassadors">Read about it</Link>
@@ -145,8 +146,7 @@ export function ReferralsScreen() {
   return (
     <Column>
       <p className="mb-5 px-1 text-[13px] leading-snug text-muted-foreground">
-        Anyone who joins Lawexa through your link is credited to you, and gets 10 free messages once
-        their email is confirmed.
+        Anyone who joins Lawexa through your link is credited to you.
       </p>
       <div className="flex flex-col gap-5">
         {current ? (

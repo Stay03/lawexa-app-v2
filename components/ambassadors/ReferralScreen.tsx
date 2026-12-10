@@ -47,9 +47,10 @@ import { shareData } from '@/lib/utils/share-data';
 
 /* ── Small parts ─────────────────────────────────────────────────────────── */
 
-/** @arthur's wording, 2026-08-11, verbatim. */
+/** Arthur's wording (2026-08-11), without the free-message promise since the
+ *  ambassador programme stopped (10 December 2026). */
 const SHARE_TEXT =
-  'I use Lawexa to research cases and laws, draft, study, and get legal work done faster.\n\nTry it with my link and get 10 FREE AI messages:';
+  'I use Lawexa to research cases and laws, draft, study, and get legal work done faster.\n\nTry it with my link:';
 
 function referralUrl(code: string): string {
   const origin =
@@ -339,7 +340,7 @@ export function ReferralScreen({
         }
       >
         Ambassadors get a link that credits them for everyone who joins through
-        it. Applications are open.
+        it. Applications are closed for now.
       </Panel>
     );
   }
@@ -420,8 +421,7 @@ export function ReferralScreen({
           <h1 className="text-xl font-semibold">Your referral link</h1>
         )}
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Anyone who joins Lawexa through your link is credited to you, and gets
-          10 free messages once their email is confirmed.
+          Anyone who joins Lawexa through your link is credited to you.
         </p>
       </header>
 

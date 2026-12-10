@@ -27,6 +27,18 @@
   var RETURN_TO = '/ambassadors';
   var cachedUser = null; // populated from /auth/me, used to fill the submit body
 
+  // APPLICATIONS ARE CLOSED (Arthur, 10 December 2026, thread 1371a0a6). The
+  // API refuses POST /ambassadors/apply with a 403 while its
+  // lawexa.ambassador.applications_open setting is off, and this page says the
+  // same sentence to anybody who has no application. An approved or pending
+  // applicant still sees their status card, so an approved ambassador keeps
+  // the door to their referral link. Set to true when a new cohort opens.
+  var APPLICATIONS_OPEN = false;
+  var CLOSED_MESSAGE = 'Ambassador applications are closed for now. We will open them again for a new cohort.';
+  function showClosed() {
+    showGate('Applications are closed', CLOSED_MESSAGE, null, null);
+  }
+
   // The app persists auth via zustand under localStorage["lawexa-auth"]:
   //   { state: { user, token, isAuthenticated, isGuest, ... }, version }
   function getSession() {
@@ -40,8 +52,8 @@
     }
   }
 
-  // Forward any incoming referral/utm params into the signup flow so the
-  // 10-free-messages reward can be attributed when a friend signs up.
+  // Forward any incoming referral/utm params into the signup flow so a
+  // referral is attributed when a friend signs up.
   function forwardedParams() {
     var inc = new URLSearchParams(location.search);
     var keep = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'referral_code'];
@@ -246,6 +258,9 @@
         (err.errors[k] || []).forEach(function (m) { msgs.push(m); });
       });
       alert(msgs.join('\n') || 'Please check your answers and try again.');
+    } else if (err.status === 403 && !APPLICATIONS_OPEN) {
+      alert(CLOSED_MESSAGE);
+      init();
     } else if (err.status === 403) {
       alert('Your email needs to be verified before you can apply. Please verify it, then try again.');
     } else if (err.status === 409) {
@@ -276,6 +291,12 @@
   // ---- Init: gate -> account card -> slim form ----
   function init() {
     var s = getSession();
+    // Closed: a visitor who is signed out, a guest, or whose session expired
+    // cannot have an application to show, so they get the closed notice.
+    if (!APPLICATIONS_OPEN && (!s || s.isGuest)) {
+      showClosed();
+      return;
+    }
     if (!s) {
       showGate(
         'Sign in to apply',
@@ -298,7 +319,8 @@
     authedFetch('/auth/me')
       .then(function (res) {
         if (res.status === 401) {
-          showGate('Sign in to apply', 'Your session has expired. Please sign in again to continue.', { href: loginUrl(), label: 'Sign in' }, null);
+          if (!APPLICATIONS_OPEN) showClosed();
+          else showGate('Sign in to apply', 'Your session has expired. Please sign in again to continue.', { href: loginUrl(), label: 'Sign in' }, null);
           return null;
         }
         return res.json().catch(function () { return null; });
@@ -311,11 +333,19 @@
           .then(function (body) {
             var app = body && body.data;
             if (app && showStatus(app)) return;
+            if (!APPLICATIONS_OPEN) {
+              showClosed();
+              return;
+            }
             trimForm(cachedUser);
             renderAccountCard(cachedUser);
           });
       })
       .catch(function () {
+        if (!APPLICATIONS_OPEN) {
+          showClosed();
+          return;
+        }
         // Network hiccup: fall back to the stored user so the page still works.
         cachedUser = s.user || {};
         trimForm(cachedUser);

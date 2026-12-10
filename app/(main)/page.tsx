@@ -30,7 +30,6 @@ import {
 import { chatApi } from '@/lib/api/chat';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { AuthModal } from '@/components/auth/AuthModal';
-import { AmbassadorProgramPopup } from '@/components/ambassador/AmbassadorProgramPopup';
 import { useQuery } from '@tanstack/react-query';
 import { adminAiApi } from '@/lib/api/admin-ai';
 import { adminAiKeys } from '@/lib/hooks/useAdminAi';
@@ -857,8 +856,9 @@ export default function HomePage() {
       {/* Auth modal for guests */}
       {isGuest && <AuthModal open={authModalOpen} onOpenChange={setAuthModalOpen} />}
 
-      {/* Ambassador program popup — self-gates to students who haven't applied */}
-      <AmbassadorProgramPopup />
+      {/* The ambassador programme pop-up is not mounted while applications are
+          closed (10 December 2026): it asked students to apply. Mount
+          `AmbassadorProgramPopup` here again when a new cohort opens. */}
     </div>
   );
 }
