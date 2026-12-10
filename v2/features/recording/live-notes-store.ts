@@ -81,7 +81,7 @@ export function useRecordingNotes(
  */
 export function drawsAsNotes(recording: RecordingMessageMeta | null | undefined): boolean {
   if (!recording) return false;
-  return isNotesMessage(recording) || held.has(recording.recording_uuid);
+  return held.has(recording.recording_uuid) || isNotesMessage(recording);
 }
 
 /** `drawsAsNotes` for a row: it moves when live notes for the recording arrive. */
