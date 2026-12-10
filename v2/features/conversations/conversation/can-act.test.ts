@@ -23,7 +23,7 @@ import { join, relative, sep } from 'node:path';
 const ROOT = process.cwd();
 const CONVERSATION = join(ROOT, 'v2', 'features', 'conversations', 'conversation');
 // The transcript's rows and cards, and the panels they open beside the chat.
-const ROW_DIRS = ['rows', 'cards', 'skill-draft', 'agents', 'background-jobs', 'question-card', 'tools', 'markdown', 'draft', 'files', 'reasoning', 'side-panel'];
+const ROW_DIRS = ['rows', 'cards', 'skill-draft', 'agents', 'background-jobs', 'question-card', 'tools', 'markdown', 'draft', 'files', 'reasoning', 'side-panel', 'template-save'];
 const EXTRA = [join(ROOT, 'v2', 'features', 'userbox', 'MachineChatNotes.tsx')];
 const READ_METHOD = /^(get|list|preview|search|show|fetch|download|messageBlockDocx|chain$)/;
 const NOT_AN_API = new Set(['emblaApi']);
@@ -126,7 +126,7 @@ test('the rule: false in the admin view, outside a chat, and for a reader who ma
 
 test('only own-account controls ask the narrower question: Save as my template', () => {
   const askers = files.filter((file) => /\buseCanActForSelf\(\)/.test(readFileSync(file, 'utf8'))).map(key);
-  assert.deepEqual(askers, ['rows/SentAttachments.tsx']);
+  assert.deepEqual(askers, ['rows/SentAttachments.tsx', 'template-save/TemplateSaveCard.tsx']);
   const attachments = readFileSync(join(CONVERSATION, 'rows', 'SentAttachments.tsx'), 'utf8');
   assert.match(attachments, /const canActForSelf = useCanActForSelf\(\);[\s\S]{0,120}if \(!canActForSelf \|\| !chat\?\.conversationId\) return null;/);
   assert.match(attachments, /myTemplatesApi\.fromFile\(document\.file_id, conversationId\)/);

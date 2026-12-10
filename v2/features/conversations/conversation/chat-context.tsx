@@ -55,6 +55,17 @@ interface V2ChatContextValue {
   followResumedTurn: (executionId: string) => void;
   /** A Space chat: Lawexa may ask the reader before using their own template or skill. */
   inSpace: boolean;
+  /**
+   * The reader saved an uploaded sample as a template (thread b2cb6b2a): every
+   * row offering that file shows it saved. A no-op outside a chat screen.
+   */
+  settleTemplateSave: (fileId: number, template: string) => void;
+  /**
+   * The reader owns this chat, it is known, and it is not confidential: the
+   * only reader a "Save as my template" card is for, since the server saves
+   * only the reader's own upload. False outside a chat screen.
+   */
+  ownsChat: boolean;
 }
 
 export interface CardQuestions {
@@ -81,6 +92,8 @@ export function V2ChatProvider({
   settleTemplateDraft = settleNothing,
   followResumedTurn = settleNothing,
   inSpace = false,
+  settleTemplateSave = settleNothing,
+  ownsChat = false,
 }: {
   children: React.ReactNode;
   sendMessage: (message: string) => void;
@@ -93,6 +106,8 @@ export function V2ChatProvider({
   settleTemplateDraft?: (draft: string, status: TemplateDraftStatus, template?: string | null) => void;
   followResumedTurn?: (executionId: string) => void;
   inSpace?: boolean;
+  settleTemplateSave?: (fileId: number, template: string) => void;
+  ownsChat?: boolean;
 }) {
   // Stable value — only changes when the streaming flag (or `canSend`) flips, never per token
   // (tokens flow through the per-message streaming store, not this context), so
@@ -109,8 +124,23 @@ export function V2ChatProvider({
       settleTemplateDraft,
       followResumedTurn,
       inSpace,
+      settleTemplateSave,
+      ownsChat,
     }),
-    [sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, settleTemplateDraft, followResumedTurn, inSpace],
+    [
+      sendMessage,
+      isStreaming,
+      canSend,
+      conversationId,
+      applyDraftEditLine,
+      cardQuestions,
+      settleSkillDraft,
+      settleTemplateDraft,
+      followResumedTurn,
+      inSpace,
+      settleTemplateSave,
+      ownsChat,
+    ],
   );
   return <V2ChatContext.Provider value={value}>{children}</V2ChatContext.Provider>;
 }

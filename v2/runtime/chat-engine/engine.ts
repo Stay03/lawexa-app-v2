@@ -100,6 +100,7 @@ import { adoptDraftEditResults, adoptServerFields } from './server-fields';
 import { answersPayload, cardRefusalSentence, withCardFromCompleted, withOpenCardClosed } from './question-card-rows';
 import { withSkillDraftFromCompleted, withSkillDraftStatus } from './skill-draft-rows';
 import { withTemplateDraftFromCompleted, withTemplateDraftStatus } from './template-draft-rows';
+import { withTemplateSaved, withTemplateSavesFromCompleted } from './template-save-rows';
 import type { SkillDraftStatus } from '@/types/skill-draft';
 import type { TemplateDraftStatus } from '@/types/template-draft';
 import { applySnapshotEvents, placeEvent, removeEvent as withoutEvent } from './event-rows';
@@ -1961,6 +1962,11 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
       if (event.template_draft) {
         setMessages((msgs) => withTemplateDraftFromCompleted(msgs, savedAnswerId, event.template_draft));
       }
+      // The turn used samples the reader uploaded, beside any other card: the
+      // "Save as my template" card goes under the answer now.
+      if (event.template_saves) {
+        setMessages((msgs) => withTemplateSavesFromCompleted(msgs, savedAnswerId, event.template_saves));
+      }
       handlers.onCompleted?.(event);
     });
 
@@ -3046,6 +3052,13 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     return true;
   }
 
+  function setTemplateSaved(fileId: number, template: string): boolean {
+    if (disposed) return false;
+    if (withTemplateSaved(state.messages, fileId, template) === state.messages) return false;
+    setState((prev) => ({ ...prev, messages: [...withTemplateSaved(prev.messages, fileId, template)] }));
+    return true;
+  }
+
   /**
    * The turn answering these held messages started (chain view,
    * `held_messages.answered`): their rows lose the "Waiting for …" mark at
@@ -3154,6 +3167,7 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
     removeEvent,
     setSkillDraftStatus,
     setTemplateDraftStatus,
+    setTemplateSaved,
     releaseHeld,
     updateHandlers(next) {
       handlers = next;

@@ -126,6 +126,7 @@ export function ConversationScreen({
     removeEvent,
     setSkillDraftStatus,
     setTemplateDraftStatus,
+    setTemplateSaved,
   } = stream;
   // A draft save's "edited" line, drawn at once for the reader who saved
   // (draft/draft-edit-line.ts). The engine's own functions, so this never changes.
@@ -586,6 +587,8 @@ export function ConversationScreen({
             settleTemplateDraft={setTemplateDraftStatus}
             followResumedTurn={followResumedTurn}
             inSpace={controller.space !== null}
+            settleTemplateSave={setTemplateSaved}
+            ownsChat={controller.isOwnerResolved && controller.isOwner && !controller.isConfidential}
           >
             {/* THE SIDE PANEL (the draft editor; the file list in chat): on a chat's
                 own route, a draft or a file opens beside the transcript on a

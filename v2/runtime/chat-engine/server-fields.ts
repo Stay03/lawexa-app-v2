@@ -2,6 +2,7 @@ import type { ChatMessage, ConversationMessage } from '@/types/chat';
 import { hasUnresolvedDraftEdits } from '@/lib/utils/draft-edits';
 import { laterSkillDraftCard } from '@/lib/utils/skill-draft';
 import { laterTemplateDraftCard } from '@/lib/utils/template-draft';
+import { laterTemplateSaves } from '@/lib/utils/template-save';
 import type { EngineMessage } from './types';
 
 /** The server's prefix on a row id read from history (`msg_{id}`). */
@@ -42,6 +43,7 @@ export function adoptServerFields(
       ((row as ChatMessage).questionCard ||
         (row as ChatMessage).skillDraft ||
         (row as ChatMessage).templateDraft ||
+        (row as ChatMessage).templateSaves ||
         (row as ChatMessage).machineInUse)
     ) {
       cards.set(id, row as ChatMessage);
@@ -179,6 +181,15 @@ function cardFields(row: EngineMessage, cards: ReadonlyMap<number, ChatMessage>)
     ) {
       fields.templateDraft = next;
     }
+  }
+  // Samples to keep as templates (thread b2cb6b2a): they reach a streamed
+  // answer the same way when the turn's `completed` did not carry them, and
+  // a file saved on another screen shows saved here.
+  const savesCopy = server.templateSaves;
+  const savesLocal = (row as ChatMessage).templateSaves;
+  if (savesCopy) {
+    const next = laterTemplateSaves(savesLocal, savesCopy);
+    if (next !== savesLocal) fields.templateSaves = next;
   }
   // Lawexa's machine held by another chat (thread 38ad195b): the turn's answer
   // carries the holder only in the saved copy, so a streamed answer takes it.
