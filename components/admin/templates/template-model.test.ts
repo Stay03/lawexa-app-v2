@@ -14,6 +14,10 @@ import {
   blanksLabel,
   changedFields,
   fieldsOf,
+  OTHER_NAMES,
+  otherNamesErrors,
+  otherNamesOf,
+  otherNamesProblems,
   folderAreas,
   foldersLabel,
   folderPathOf,
@@ -85,7 +89,53 @@ test('only the changed fields are saved, and an emptied label is none', () => {
     document_type: '',
     country_id: null,
     text: '',
+    // A server from before other names (no field) reads as none.
+    other_names: '',
   });
+});
+
+/* Other names (Arthur yes, thread aebb0df8, 10 December 2026): one a line in
+ * the review screen, sent as a list; Backend's limits checked before a save,
+ * in Backend's words. TEST DATA throughout. */
+test('other names are one a line, saved as a list only when the list changed, and an emptied list clears them', () => {
+  const saved = fieldsOf({
+    name: 'Fixed Term Service Agreement',
+    practice_area: null,
+    document_type: null,
+    country: null,
+    text: 'TEST DATA',
+    other_names: ['FTSA', 'Fixed term agreement'],
+  });
+  assert.equal(saved.other_names, 'FTSA\nFixed term agreement');
+  assert.deepEqual(otherNamesOf('  FTSA \r\n\n Fixed term agreement\n  '), ['FTSA', 'Fixed term agreement']);
+  // A blank line or a space is no change.
+  assert.deepEqual(changedFields(saved, { ...saved, other_names: 'FTSA\n\n  Fixed term agreement  \n' }), {});
+  assert.deepEqual(changedFields(saved, { ...saved, other_names: 'FTSA\nTerm contract' }), { other_names: ['FTSA', 'Term contract'] });
+  // Order counts: the admin's order is kept.
+  assert.deepEqual(changedFields(saved, { ...saved, other_names: 'Fixed term agreement\nFTSA' }), { other_names: ['Fixed term agreement', 'FTSA'] });
+  assert.deepEqual(changedFields(saved, { ...saved, other_names: '  \n' }), { other_names: null });
+});
+
+test("other names past Backend's limits are named before a save, in Backend's words", () => {
+  assert.deepEqual(otherNamesProblems(['FTSA', 'Fixed term agreement']), []);
+  assert.deepEqual(otherNamesProblems([]), []);
+  const many = Array.from({ length: OTHER_NAMES.max + 1 }, (_, i) => `TEST name ${i}`);
+  assert.deepEqual(otherNamesProblems(many), ['A template can have at most 20 other names.']);
+  assert.deepEqual(otherNamesProblems(many.slice(0, 20)), []);
+  assert.deepEqual(otherNamesProblems(['x'.repeat(101)]), ['Each other name can be at most 100 characters.']);
+  assert.deepEqual(otherNamesProblems(['x'.repeat(100)]), []);
+  assert.deepEqual(otherNamesProblems(['FTSA', 'Lease', 'ftsa']), ['Each other name can appear only once ("ftsa" is there twice).']);
+  // A refused save's messages, each once, and nothing for other fields.
+  assert.deepEqual(
+    otherNamesErrors({
+      'other_names.2': ['Each other name can appear only once.'],
+      'other_names.4': ['Each other name can appear only once.'],
+      other_names: ['A template can have at most 20 other names.'],
+      name: ['The name field is required.'],
+    }),
+    ['Each other name can appear only once.', 'A template can have at most 20 other names.'],
+  );
+  assert.deepEqual(otherNamesErrors(null), []);
 });
 
 test('a draft goes live with a name and a text; reading or failed ones say why not', () => {

@@ -288,26 +288,85 @@ export interface TemplateFields {
   document_type: string;
   country_id: number | null;
   text: string;
+  /** The other names, one a line, as the admin types them. */
+  other_names: string;
 }
 
-export function fieldsOf(detail: Pick<AdminTemplateDetail, 'name' | 'practice_area' | 'document_type' | 'country' | 'text'>): TemplateFields {
+export function fieldsOf(
+  detail: Pick<AdminTemplateDetail, 'name' | 'practice_area' | 'document_type' | 'country' | 'text' | 'other_names'>,
+): TemplateFields {
   return {
     name: detail.name ?? '',
     practice_area: detail.practice_area ?? '',
     document_type: detail.document_type ?? '',
     country_id: detail.country?.id ?? null,
     text: detail.text ?? '',
+    other_names: (detail.other_names ?? []).join('\n'),
   };
+}
+
+/**
+ * Other names (Arthur, thread aebb0df8, 10 December 2026): the short forms
+ * and other titles a template goes by, so search finds it by them ("FTSA" for
+ * a Fixed Term Service Agreement). Backend's limits on
+ * `PATCH /api/admin/templates/{uuid}`: at most 20, each up to 100 characters,
+ * none twice in any case; `null` clears them.
+ */
+export const OTHER_NAMES = { max: 20, maxLength: 100 } as const;
+
+/** The names in the field: one a line, trimmed, blank lines left out. */
+export function otherNamesOf(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+/** What is wrong with the names, in Backend's own words; empty when they may be saved. */
+export function otherNamesProblems(names: readonly string[]): string[] {
+  const problems: string[] = [];
+  if (names.length > OTHER_NAMES.max) problems.push(`A template can have at most ${OTHER_NAMES.max} other names.`);
+  if (names.some((name) => name.length > OTHER_NAMES.maxLength)) {
+    problems.push(`Each other name can be at most ${OTHER_NAMES.maxLength} characters.`);
+  }
+  const seen = new Set<string>();
+  const twice = names.find((name) => {
+    const key = name.toLocaleLowerCase();
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+  if (twice !== undefined) problems.push(`Each other name can appear only once ("${twice}" is there twice).`);
+  return problems;
+}
+
+/** A refused save's messages for the other names (`other_names` and `other_names.3`), each once. */
+export function otherNamesErrors(errors: Record<string, string[]> | null | undefined): string[] {
+  if (!errors) return [];
+  const messages = Object.entries(errors)
+    .filter(([field]) => field === 'other_names' || field.startsWith('other_names.'))
+    .flatMap(([, list]) => list);
+  return [...new Set(messages)];
 }
 
 /** Only the fields that changed, as the server takes them (an empty label is none). */
 export function changedFields(saved: TemplateFields, edited: TemplateFields) {
-  const payload: { name?: string; practice_area?: string | null; document_type?: string | null; country_id?: number | null; text?: string } = {};
+  const payload: {
+    name?: string;
+    practice_area?: string | null;
+    document_type?: string | null;
+    country_id?: number | null;
+    text?: string;
+    other_names?: string[] | null;
+  } = {};
   if (edited.name !== saved.name) payload.name = edited.name.trim();
   if (edited.practice_area !== saved.practice_area) payload.practice_area = edited.practice_area.trim() || null;
   if (edited.document_type !== saved.document_type) payload.document_type = edited.document_type.trim() || null;
   if (edited.country_id !== saved.country_id) payload.country_id = edited.country_id;
   if (edited.text !== saved.text) payload.text = edited.text;
+  // Compared as lists, so a blank line or a space typed and taken out is no change.
+  const names = otherNamesOf(edited.other_names);
+  if (names.join('\n') !== otherNamesOf(saved.other_names).join('\n')) payload.other_names = names.length > 0 ? names : null;
   return payload;
 }
 

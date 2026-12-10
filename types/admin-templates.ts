@@ -45,6 +45,11 @@ export interface AdminTemplateDetail extends AdminTemplateRow {
   text: string;
   /** The distinct blanks in `text`, e.g. ["[PARTY A]", "[DATE]"]. */
   blanks: string[];
+  /**
+   * Other names the template goes by, for search ("FTSA"); `[]` when none.
+   * Absent from servers before it (thread aebb0df8).
+   */
+  other_names?: string[];
 }
 
 export interface AdminTemplateListParams {
@@ -84,6 +89,8 @@ export interface AdminTemplateUpdatePayload {
   document_type?: string | null;
   country_id?: number | null;
   text?: string;
+  /** Up to 20, each up to 100 characters, none twice in any case; `null` clears them. */
+  other_names?: string[] | null;
 }
 
 /**

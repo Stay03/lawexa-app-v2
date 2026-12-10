@@ -20,11 +20,16 @@ import {
   blanksLabel,
   changedFields,
   fieldsOf,
+  OTHER_NAMES,
+  otherNamesErrors,
+  otherNamesOf,
+  otherNamesProblems,
   previewSegments,
   templateTitle,
   type TemplateFields,
 } from '@/components/admin/templates/template-model';
 import { useCountries } from '@/lib/hooks/useAdminCases';
+import { extractApiError } from '@/lib/utils/api-error';
 import {
   useAdminTemplate,
   useAdminTemplateFacets,
@@ -98,6 +103,11 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
   const blocker = approveBlocker(detail.status, fields);
   const blanks = blanksIn(fields.text);
   const busy = update.isPending || approve.isPending || unpublish.isPending || retry.isPending;
+  // The other names' problems stop every save, so the server is never sent a list it refuses.
+  const otherNames = otherNamesOf(fields.other_names);
+  const namesProblems = otherNamesProblems(otherNames);
+  const namesRefused = update.error ? otherNamesErrors(extractApiError(update.error).errors) : [];
+  const namesInvalid = namesProblems.length > 0;
   const set = <K extends keyof TemplateFields>(key: K, value: TemplateFields[K]) => setFields((current) => ({ ...current, [key]: value }));
 
   // Approve saves the edits first, so what goes live is what the admin sees.
@@ -208,6 +218,32 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
               <Input id="template-name" value={fields.name} onChange={(event) => set('name', event.target.value)} disabled={processing} />
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="template-other-names">Other names</Label>
+              <Textarea
+                id="template-other-names"
+                value={fields.other_names}
+                onChange={(event) => {
+                  set('other_names', event.target.value);
+                  // A refusal was for the names as they were; editing them clears it.
+                  if (namesRefused.length > 0) update.reset();
+                }}
+                disabled={processing}
+                rows={3}
+                placeholder={'FTSA\nFixed term agreement'}
+                aria-describedby="template-other-names-help"
+                aria-invalid={namesInvalid || namesRefused.length > 0}
+                className="min-h-20 text-sm"
+              />
+              <p id="template-other-names-help" className="text-xs text-muted-foreground">
+                One a line: short forms and other titles people search for. {otherNames.length} of {OTHER_NAMES.max}.
+              </p>
+              {[...new Set([...namesProblems, ...namesRefused])].map((problem) => (
+                <p key={problem} role="alert" className="text-xs text-destructive">
+                  {problem}
+                </p>
+              ))}
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="template-area">Practice area</Label>
               <Input
                 id="template-area"
@@ -281,7 +317,7 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
           <div className="space-y-2">
             {live ? (
               <>
-                <Button className="w-full" disabled={!dirty || busy} onClick={() => update.mutate(changes)}>
+                <Button className="w-full" disabled={!dirty || busy || namesInvalid} onClick={() => update.mutate(changes)}>
                   {update.isPending ? <Loader2 aria-hidden className="mr-2 size-4 animate-spin motion-reduce:animate-none" /> : null}
                   Save changes
                 </Button>
@@ -293,11 +329,11 @@ function TemplateReview({ detail }: { detail: AdminTemplateDetail }) {
               </>
             ) : (
               <>
-                <Button className="w-full gap-1.5" disabled={blocker !== null || busy} onClick={() => void makeLive()}>
+                <Button className="w-full gap-1.5" disabled={blocker !== null || busy || namesInvalid} onClick={() => void makeLive()}>
                   {approve.isPending ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 aria-hidden className="size-4" />}
                   Approve, make live
                 </Button>
-                <Button variant="outline" className="w-full" disabled={!dirty || busy || processing} onClick={() => update.mutate(changes)}>
+                <Button variant="outline" className="w-full" disabled={!dirty || busy || processing || namesInvalid} onClick={() => update.mutate(changes)}>
                   Save as draft
                 </Button>
                 {blocker ? <p className="text-xs text-muted-foreground">{blocker}</p> : null}
