@@ -113,9 +113,17 @@ export default function MainLayout({
     setMounted(true)
   }, [])
 
-  // Show skeleton during SSR and initial hydration to avoid Radix ID mismatch
+  // Show skeleton during SSR and initial hydration to avoid Radix ID mismatch.
+  // The page still renders inside it, and pages read the sidebar (the chat's
+  // useSidebar), so the provider wraps the skeleton too: without it the
+  // server render of /c/[id] threw "useSidebar must be used within a
+  // SidebarProvider" on every request.
   if (!mounted) {
-    return <LayoutSkeleton>{children}</LayoutSkeleton>
+    return (
+      <SidebarProvider>
+        <LayoutSkeleton>{children}</LayoutSkeleton>
+      </SidebarProvider>
+    )
   }
 
   return (
