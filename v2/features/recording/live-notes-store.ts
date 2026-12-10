@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
 import { readFinishedNotes, readLiveNotes } from '@/lib/utils/recording-meta';
-import type { RecordingLiveNotes, RecordingNotes } from '@/types/recording';
+import type { RecordingLiveNotes, RecordingMessageMeta, RecordingNotes } from '@/types/recording';
+import { isNotesMessage } from './recording-notes-model';
 
 /**
  * The newest notes per recording (Arthur's spec f1204b64; Backend's contract,
@@ -70,6 +71,26 @@ export function useRecordingNotes(
     live: pickNewer(fromMessage.live_notes, broadcast?.live),
     notes: fromMessage.notes ?? broadcast?.notes ?? null,
   };
+}
+
+/**
+ * Whether a recording's message is drawn as notes: its own metadata says so,
+ * or live notes for its recording have arrived. A chat's message posted at
+ * Start can carry no stage and no notes yet (Backend, 10 December 2026), so
+ * the first live update is what turns its card into the notes.
+ */
+export function drawsAsNotes(recording: RecordingMessageMeta | null | undefined): boolean {
+  if (!recording) return false;
+  return isNotesMessage(recording) || held.has(recording.recording_uuid);
+}
+
+/** `drawsAsNotes` for a row: it moves when live notes for the recording arrive. */
+export function useDrawsAsNotes(recording: RecordingMessageMeta | null | undefined): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => drawsAsNotes(recording),
+    () => isNotesMessage(recording),
+  );
 }
 
 /** Tests only: start from nothing. */

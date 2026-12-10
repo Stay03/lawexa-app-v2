@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readFinishedNotes, readLiveNotes, readRecordingMeta } from '@/lib/utils/recording-meta';
-import { clearLiveNotes, heldNotesFor, pickNewer, putLiveNotes } from './live-notes-store';
+import { clearLiveNotes, drawsAsNotes, heldNotesFor, pickNewer, putLiveNotes } from './live-notes-store';
 import { LiveSegmentSender, SEGMENT_BATCH_MAX } from './live-segments';
 import { isNotesMessage, recordingNotesView } from './recording-notes-model';
 
@@ -147,4 +147,39 @@ test('"No speech recorded" has a topic and no summary: still the finished notes'
   const notes = readFinishedNotes({ topic: 'No speech recorded', summary: '', key_points: [], decisions: [], action_items: [] });
   assert.equal(notes?.topic, 'No speech recorded');
   assert.equal(recordingNotesView({ stage: 'done', duration_seconds: 30, speaker_count: null }, null, notes).kind, 'final');
+});
+
+test('a chat message posted at Start with no stage turns into the notes when its first live update arrives', () => {
+  clearLiveNotes();
+  // As Backend posts it at Start (10 December 2026): no stage, live_notes and notes null.
+  const atStart = readRecordingMeta({
+    type: 'recording',
+    recording_uuid: 'TEST-rec-start',
+    source: 'mic',
+    duration_seconds: null,
+    speaker_count: null,
+    audio_file: null,
+    transcript_file: null,
+    live_notes: null,
+    notes: null,
+  });
+  assert.equal(drawsAsNotes(atStart), false);
+
+  // Another recording's update leaves it alone.
+  putLiveNotes({ recording_uuid: 'TEST-rec-other', target: { type: 'conversation', uuid: 'TEST-chat' }, version: 1, live_notes: live(1) });
+  assert.equal(drawsAsNotes(atStart), false);
+
+  putLiveNotes({ recording_uuid: 'TEST-rec-start', target: { type: 'conversation', uuid: 'TEST-chat' }, version: 1, live_notes: live(1) });
+  assert.equal(drawsAsNotes(atStart), true);
+  // The card then shows the live notes, not the plain recording card.
+  const held = heldNotesFor('TEST-rec-start');
+  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, held?.live ?? null, null).kind, 'live');
+});
+
+test('an older recording message with nothing held keeps its card; one whose metadata says notes is notes', () => {
+  clearLiveNotes();
+  assert.equal(drawsAsNotes(readRecordingMeta({ type: 'recording', recording_uuid: 'TEST-old', duration_seconds: 60 })), false);
+  assert.equal(drawsAsNotes(readRecordingMeta({ type: 'recording', recording_uuid: 'TEST-new', stage: 'recording' })), true);
+  assert.equal(drawsAsNotes(null), false);
+  assert.equal(drawsAsNotes(undefined), false);
 });

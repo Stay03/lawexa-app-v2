@@ -37,7 +37,7 @@ import { FOCUS_RING, UnreadDot } from '@/v2/shell/designs/modules';
 import { readRecordingMeta } from '@/lib/utils/recording-meta';
 import { RecordingCard } from '@/v2/features/recording/RecordingCard';
 import { RecordingNotesCard } from '@/v2/features/recording/RecordingNotesCard';
-import { isNotesMessage } from '@/v2/features/recording/recording-notes-model';
+import { useDrawsAsNotes } from '@/v2/features/recording/live-notes-store';
 import { useEngagementThrottled } from '../engagement-throttle';
 import {
   MESSAGE_MAX_LENGTH,
@@ -246,7 +246,7 @@ export const MessageRow = memo(function MessageRow({
   // same as in a chat, in place of its two attached files. Since live notes
   // (f1204b64) the message is the notes, and its placeholder text is not shown.
   const recording = readRecordingMeta(message.metadata);
-  const notesMessage = isNotesMessage(recording);
+  const notesMessage = useDrawsAsNotes(recording);
   const hasText = message.content !== '' && !notesMessage;
   const mentioned = mentionsViewer(message.metadata.mentions, viewerUuid);
   const failed = sendState?.status === 'failed';

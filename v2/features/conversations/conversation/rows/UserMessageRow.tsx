@@ -21,7 +21,7 @@ import { withoutAttachmentMarks } from './attachment-markers';
 import { SentAttachments } from './SentAttachments';
 import { RecordingCard } from '@/v2/features/recording/RecordingCard';
 import { RecordingNotesCard } from '@/v2/features/recording/RecordingNotesCard';
-import { isNotesMessage } from '@/v2/features/recording/recording-notes-model';
+import { useDrawsAsNotes } from '@/v2/features/recording/live-notes-store';
 import { VoiceClipLine } from '@/v2/features/dictation/VoiceClipLine';
 import { RedactionNote } from './RedactionNote';
 import { SpaceTurn } from './SpaceTurn';
@@ -183,7 +183,7 @@ export function UserMessageRow({
   // list as the model reads it. In a space chat it is the member's turn as any
   // other, with their name and colour.
   // Take Notes' message (Arthur's spec f1204b64): the notes in place of its placeholder text.
-  const notesMessage = isNotesMessage(message.recording);
+  const notesMessage = useDrawsAsNotes(message.recording);
   const cardBubble = message.cardAnswers ? (
     <CardAnswersBubble answers={message.cardAnswers} content={displayContent} ground={BUBBLE_GROUND[tint]} />
   ) : notesMessage && message.recording ? (
