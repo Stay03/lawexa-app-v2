@@ -86,20 +86,25 @@ function JudgmentText({ slug, quote }: { slug: string; quote: string }) {
 
 function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockReader }) {
   return (
-    <div className="v2-case-doc flex min-h-full flex-col px-5 py-5">
+    <div className="v2-case-doc flex min-h-full flex-col px-5 pt-5">
       <Filler paragraphs={JUDGMENT_FILLER_BEFORE} />
-      {/* In the middle of the panel when it opens, as the whole judgment's passage is. */}
+      {/* In the middle of the panel when it opens, as the whole judgment's
+          passage is; the scroll margin keeps it clear of the offer below. */}
       <blockquote
         ref={centre}
-        className="my-5 rounded-xl border-l-2 border-primary bg-primary/5 px-4 py-3"
+        className="my-5 scroll-mb-48 rounded-xl border-l-2 border-primary bg-primary/5 px-4 py-3"
       >
         <div className="doc-prose">
           <CaseText value={passage} />
         </div>
       </blockquote>
       <Filler paragraphs={JUDGMENT_FILLER_AFTER} />
-      <div className="mt-6 flex flex-col items-start gap-3 border-t border-border/60 pt-5">
-        <GuestOfferContent reader={reader} />
+      {/* Pinned to the panel's foot over the blur (Stay: "so there is an
+          upgrade message"), so it shows without a scroll at every size. */}
+      <div className="sticky bottom-0 -mx-5 mt-6 bg-gradient-to-t from-popover from-75% to-transparent px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-col items-start gap-3 border-t border-border/60 pt-4">
+          <GuestOfferContent reader={reader} />
+        </div>
       </div>
     </div>
   );

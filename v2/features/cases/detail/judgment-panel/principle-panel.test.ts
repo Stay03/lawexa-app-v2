@@ -122,6 +122,14 @@ test('the judgment is read ahead only for a reader the case came whole to, with 
   assert.match(queries, /prefetchReport: \(slug: string\) => \(\{[\s\S]*?includeFullReport: true, prefetch: true, signal/);
 });
 
+test("the locked panel's offer is pinned to the panel's foot, over the blur", () => {
+  const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
+  const locked = panel.slice(panel.indexOf('function LockedPassage'), panel.indexOf('function centre'));
+  assert.match(locked, /className="sticky bottom-0 [^"]*from-popover[^"]*"[\s\S]*?<GuestOfferContent reader=\{reader\} \/>/);
+  assert.ok(locked.indexOf('<GuestOfferContent') > locked.indexOf('JUDGMENT_FILLER_AFTER'), 'the offer comes after the blurred text');
+  assert.match(locked, /ref=\{centre\}\s*className="[^"]*scroll-mb-48/);
+});
+
 test('the full-judgment page and the panel find the passage with one hook', () => {
   assert.match(read('report/CaseReportScreen.tsx'), /useJudgmentHighlight\(quote\)/);
   assert.match(read('detail/judgment-panel/PrinciplePanel.tsx'), /useJudgmentHighlight\(text \? quote : null\)/);
