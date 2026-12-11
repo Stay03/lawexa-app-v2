@@ -2,10 +2,18 @@ import type { ChatMessage, ConversationMessage } from '@/types/chat';
 import { hasUnresolvedDraftEdits } from '@/lib/utils/draft-edits';
 import { laterSkillDraftCard } from '@/lib/utils/skill-draft';
 import { laterTemplateDraftCard } from '@/lib/utils/template-draft';
+import { laterRecording } from './recording-rows';
 import type { EngineMessage } from './types';
 
 /** The server's prefix on a row id read from history (`msg_{id}`). */
 const SERVER_ROW_PREFIX = 'msg_';
+
+/** The saved id in a row id read from history, or null for a row this client drew. */
+function serverRowId(rowId: string): number | null {
+  if (!rowId.startsWith(SERVER_ROW_PREFIX)) return null;
+  const id = Number(rowId.slice(SERVER_ROW_PREFIX.length));
+  return Number.isSafeInteger(id) ? id : null;
+}
 
 /**
  * Give the questions this engine drew the fields only the server knows, from
@@ -33,9 +41,8 @@ export function adoptServerFields(
   const copies = new Map<number, ChatMessage>();
   const cards = new Map<number, ChatMessage>();
   for (const row of serverRows) {
-    if (!row.id.startsWith(SERVER_ROW_PREFIX)) continue;
-    const id = Number(row.id.slice(SERVER_ROW_PREFIX.length));
-    if (!Number.isSafeInteger(id)) continue;
+    const id = serverRowId(row.id);
+    if (id === null) continue;
     if (row.role === 'user') copies.set(id, row as ChatMessage);
     else if (
       row.role === 'assistant' &&
@@ -57,11 +64,22 @@ export function adoptServerFields(
       changed = true;
       return { ...row, ...fields } as EngineMessage;
     }
-    if (row.role !== 'user' || row.savedId === undefined) return row;
+    if (row.role !== 'user') return row;
+    // A Take Notes message read from history (its own `msg_` id): only its
+    // recording moves, as the notes come in after Stop.
+    if (row.savedId === undefined) {
+      const readId = serverRowId(row.id);
+      const recording = readId === null ? null : laterRecording((row as ChatMessage).recording, copies.get(readId)?.recording);
+      if (!recording) return row;
+      changed = true;
+      return { ...row, recording } as EngineMessage;
+    }
     const copy = copies.get(row.savedId);
     if (!copy) return row;
     const local = row as EngineMessage & ChatMessage;
     const fields: Partial<ChatMessage> = {};
+    const recording = laterRecording(local.recording, copy.recording);
+    if (recording) fields.recording = recording;
     if (copy.mentions !== undefined && copy.mentions !== local.mentions) fields.mentions = copy.mentions;
     if (copy.author !== undefined && copy.author !== local.author) fields.author = copy.author;
     if (copy.unmatchedHandles !== undefined && copy.unmatchedHandles !== local.unmatchedHandles) {
