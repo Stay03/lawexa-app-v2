@@ -265,6 +265,20 @@ export const casesQueries = {
     staleTime: STALE_TIMES.reference,
   }),
 
+  /**
+   * The judgment read before the reader opens a principle's panel (a resting
+   * mouse or focus on the principle), into `report`'s exact key. Only for a
+   * reader the case came whole to (the panel's own rule): the request carries
+   * the prefetch header, so it is answered from its own rate bucket and counts
+   * no view (Backend, 11 December 2026). In memory only, like `prefetchDetail`.
+   */
+  prefetchReport: (slug: string) => ({
+    queryKey: casesQueries.report(slug).queryKey,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      casesApi.getBySlug(slug, { includeFullReport: true, prefetch: true, signal }),
+    staleTime: STALE_TIMES.reference,
+  }),
+
   /** The FULL-JUDGMENT payload — the case plus `full_report`, nothing else. */
   report: (slug: string) =>
     queryOptions({

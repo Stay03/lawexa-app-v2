@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
 import { extractViewLimitError, isNotFoundError } from '@/lib/utils/api-error';
@@ -28,7 +28,9 @@ import {
 } from './states';
 import { isAccountRole } from '@/v2/runtime/account';
 import {
+  SidePanelValueProvider,
   useSidePanelUrl,
+  type SidePanelKind,
   type SidePanelUrlState,
 } from '@/v2/features/conversations/conversation/side-panel/SidePanelContext';
 import type { SidePanelTarget } from '@/v2/features/conversations/conversation/side-panel/side-panel-value';
@@ -43,6 +45,23 @@ import {
   playMoveToFloat,
   type ChatPlace,
 } from './case-draft-move';
+import { caseLockReader } from './guest-fade';
+import { principleOpening, readsFullJudgment, type PrincipleRef } from './judgment-panel/principle-panel';
+import { PrincipleOpenerProvider, type PrincipleOpener } from './judgment-panel/principle-panel-context';
+import { formatCaseName } from '../case-name';
+
+// The judgment panel and the side panel frame it draws in, loaded on the first
+// click: the case page downloads no panel before one opens
+// (case-draft-editor.test.ts). Drawn in the browser only, like the panel's
+// open state, which a server render of `?side=principle:` would not match.
+const PrinciplePanel = dynamic(
+  () => import('./judgment-panel/PrinciplePanel').then((module) => module.PrinciplePanel),
+  { ssr: false },
+);
+
+/** The judgment panel's frame shows principles alone; its draft lookups are never asked. */
+const PRINCIPLE_KINDS: ReadonlySet<SidePanelKind> = new Set(['principle']);
+const NO_OFFSETS: ReadonlyMap<string, number> = new Map();
 
 // TEMPORARY, with its file: live viewport numbers for an iPhone recording,
 // loaded only with `?kbdebug=1` on the address (see KeyboardDebugReadout).
@@ -222,6 +241,27 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
 
   const query = useQuery(casesQueries.detail(slug, searchQuery));
   const detail = query.data?.data ?? null;
+
+  // A PRINCIPLE'S JUDGMENT (Stay, 11 December 2026, thread 0030534a): a click on
+  // a principle opens the judgment at its passage, `?side=principle:{ref}`, on
+  // the same param as the draft editor, so one closes the other and Back
+  // closes either. The judgment is read ahead on a resting mouse or focus only
+  // for a reader the case came whole to, with the prefetch header (no view,
+  // its own rate bucket; Backend, 11 December 2026).
+  const queryClient = useQueryClient();
+  const locked = detail !== null && caseLockReader(detail, role) !== null;
+  const readsWhole = detail !== null && readsFullJudgment(detail, locked);
+  const opener = useMemo<PrincipleOpener>(
+    () => ({
+      open: (ref: PrincipleRef) => showDraft({ kind: 'principle', ref }),
+      readAhead: readsWhole
+        ? () => void queryClient.prefetchQuery(casesQueries.prefetchReport(slug))
+        : undefined,
+    }),
+    [showDraft, readsWhole, queryClient, slug],
+  );
+  const principleTarget = draftUrl.target?.kind === 'principle' ? draftUrl.target : null;
+  const opening = detail && principleTarget ? principleOpening(detail, principleTarget.ref, locked) : null;
   // ONE VIEW PER OPEN. Drawn from a read made ahead of the open (a hover),
   // which counted none, the open sends its one view; drawn from an ordinary
   // read, it sends nothing (`case-view.ts`).
@@ -332,9 +372,11 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
             )}
           >
             <ReadingProgress />
-            <div className={arrive} inert={pageUnder}>
-              <CaseDocument detail={detail} />
-            </div>
+            <PrincipleOpenerProvider value={opener}>
+              <div className={arrive} inert={pageUnder}>
+                <CaseDocument detail={detail} />
+              </div>
+            </PrincipleOpenerProvider>
             {/* The map, only when the document is long enough to need one (four or
                 more parts), only where the shell has true dead margin beside the
                 column (≥80rem: the shell is a single full-width scroll region, so
@@ -374,6 +416,28 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
               />
             ) : null}
           </div>
+
+          {/* The principle's judgment: a card in its own sticky column beside the
+              reading on a computer (left of a docked chat), the sheet from the
+              bottom on a phone, where this box is no box at all. */}
+          {opening ? (
+            <SidePanelValueProvider url={draftUrl} offsets={NO_OFFSETS} space={null} frame="card" kinds={PRINCIPLE_KINDS}>
+              <div
+                className={cn(
+                  'contents xl:sticky xl:top-3 xl:my-3 xl:mr-3 xl:flex xl:h-[calc(100dvh-4.25rem)] xl:shrink-0 xl:self-start',
+                  showDocked ? 'xl:w-[min(34rem,40%)]' : 'xl:w-[min(44rem,48%)]',
+                )}
+              >
+                <PrinciplePanel
+                  key={principleTarget ? String(principleTarget.ref) : undefined}
+                  slug={slug}
+                  caseName={formatCaseName(detail.display_title || detail.title)}
+                  opening={opening}
+                  reader={caseLockReader(detail, role) ?? 'member'}
+                />
+              </div>
+            </SidePanelValueProvider>
+          ) : null}
 
           {signedIn && showDocked && renderedChat !== null ? (
             <CaseChatDocked

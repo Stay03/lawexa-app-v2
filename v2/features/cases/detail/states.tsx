@@ -230,7 +230,8 @@ export function GuestOffer({ reader }: { reader: CaseLockReader }) {
 export const CASE_LOCK_TITLE = 'Subscribe to read the full case';
 export const CASE_LOCK_BODY = 'The full principles and the summary come with a Lawexa plan.';
 
-function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
+/** The offer alone, for a surface with its own frame (the judgment panel). */
+export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
   return (
     <>
       <span

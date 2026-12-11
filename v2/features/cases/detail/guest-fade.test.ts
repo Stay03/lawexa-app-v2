@@ -81,7 +81,8 @@ test('the locked principles: the first whole, the next fading, then the offer in
   assert.match(doc, /<NumberedPrinciple key=\{faded\.key\} index=\{full \? 1 : 0\} className="doc-guest-fade">/);
   assert.match(doc, /<\/ol>\s*<GuestOffer reader=\{reader\} \/>\s*<\/section>/);
   // The server's entries when it cut the case, and its count in the heading.
-  assert.match(doc, /: detail\.locked_preview\s*\? lockedEntries\(detail\.locked_preview\)/);
+  // The first entry carries what its click opens (the judgment panel, 11 December 2026).
+  assert.match(doc, /: detail\.locked_preview\s*\? lockedEntries\(detail\.locked_preview, opensFor\('first'\)\)/);
   assert.match(doc, /total=\{detail\.locked_preview\?\.total\}/);
   assert.match(doc, /<SectionHeading label="Legal principles" count=\{total \?\? entries\.length\} sub=\{sub\} \/>/);
   // One block only (Stay, 14:57 UTC), the kind the switch picks.
