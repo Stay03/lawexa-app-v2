@@ -6,6 +6,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { NotebookPen } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { extractApiError } from '@/lib/utils/api-error';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useV2Session } from '@/v2/runtime/session-context';
@@ -68,7 +69,11 @@ export function useRecordingNoteOpen(slug: string): { title: string; body: React
       onReload={() => void read.refetch().then(() => setOpened((n) => n + 1))}
     />
   ) : (
-    <p className="text-muted-foreground px-5 py-6 text-sm">These notes couldn’t be opened. Close this and try again.</p>
+    <p className="text-muted-foreground px-5 py-6 text-sm">
+      {[403, 404].includes(extractApiError(read.error).status)
+        ? 'These notes come from a channel you can’t read, so they can’t be opened here.'
+        : 'These notes couldn’t be opened. Close this and try again.'}
+    </p>
   );
   return { title: record?.title ?? 'Notes', body };
 }

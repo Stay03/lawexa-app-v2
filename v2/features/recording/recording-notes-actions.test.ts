@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { RecordingActionItem, RecordingNotes, RecordingSuggestion } from '@/types/recording';
 import {
   SUGGESTION_GUARD_MS,
+  addToBoardFailure,
   boardItemState,
   dueLabel,
   localDay,
@@ -106,4 +107,18 @@ test('a spoken owner starts as the one member it fits, and as nobody when unsure
   assert.equal(matchSpokenOwner(null, members), null);
   // Short names get no slip: "Kim" is not "Kemi".
   assert.equal(matchSpokenOwner('Kim', members), null);
+});
+
+test("Add to board says why the task wasn't made", () => {
+  assert.equal(
+    addToBoardFailure({ message: 'This action item is already on the board', errors: null, status: 422 }),
+    'This action item is already on the board',
+  );
+  assert.equal(
+    addToBoardFailure({ message: 'The given data was invalid.', errors: { owner: ['The owner must be a member who can own tasks.'] }, status: 422 }),
+    'The owner must be a member who can own tasks.',
+  );
+  assert.match(addToBoardFailure({ message: 'Not found', errors: null, status: 404 }), /isn’t open to you/);
+  assert.match(addToBoardFailure({ message: 'Network error. Please try again.', errors: null, status: 0 }), /connection/);
+  assert.equal(addToBoardFailure({ message: 'Server Error', errors: null, status: 500 }), 'The task wasn’t added. Try again.');
 });

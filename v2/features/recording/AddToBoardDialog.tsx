@@ -16,7 +16,8 @@ import { useCreateTask } from '@/v2/features/spaces/detail/tasks/task-mutations'
 import { personOptions } from '@/v2/features/spaces/detail/tasks/task-sheet-model';
 import { useV2Session } from '@/v2/runtime/session-context';
 import type { NotesSpace } from './notes-host';
-import { matchSpokenOwner, taskTitleFor } from './recording-notes-actions';
+import { extractApiError } from '@/lib/utils/api-error';
+import { addToBoardFailure, matchSpokenOwner, taskTitleFor } from './recording-notes-actions';
 
 /**
  * "Add to board" on one action item of notes posted in a Space (Arthur's yes,
@@ -162,7 +163,7 @@ function AddForm({
 
       {create.isError ? (
         <p role="alert" className="text-destructive text-[13px]">
-          The task wasn’t added. Check your connection and try again.
+          {addToBoardFailure(extractApiError(create.error))}
         </p>
       ) : null}
 

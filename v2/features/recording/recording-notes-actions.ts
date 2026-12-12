@@ -1,3 +1,4 @@
+import type { ApiError } from '@/lib/utils/api-error';
 import type { RecordingActionItem, RecordingNotes, RecordingSuggestion } from '@/types/recording';
 
 /**
@@ -125,4 +126,21 @@ export function matchSpokenOwner(spoken: string | null, choices: readonly OwnerC
   if (exact.length > 1) return null;
   const near = fits(true);
   return near.length === 1 ? near[0] : null;
+}
+
+/**
+ * What the Add to board dialog says when the task was not made, from the
+ * server's answer (`extractApiError`). A refusal the server words (422: "This
+ * action item is already on the board", or a field it rejected) is shown as
+ * it is; no access to the recording's channel (403 or 404) says so; no answer
+ * at all asks to check the connection.
+ */
+export function addToBoardFailure(error: ApiError): string {
+  if (error.status === 0) return 'The task wasn’t added. Check your connection and try again.';
+  if (error.status === 403 || error.status === 404) return 'This recording isn’t open to you, so its action items can’t go on the board.';
+  if (error.status === 422) {
+    const field = error.errors ? Object.values(error.errors).flat().find((line) => line.trim() !== '') : undefined;
+    return field ?? error.message;
+  }
+  return 'The task wasn’t added. Try again.';
 }
