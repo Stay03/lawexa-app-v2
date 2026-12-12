@@ -152,11 +152,21 @@ export interface RecordingSuggestion {
   answer_message_ref: string | number | null;
 }
 
+/**
+ * Sent with a suggestion's message (`recording_suggestion` on `POST /chat` and
+ * `POST /channels/{channel}/messages`, Backend 12 December 2026), so the server
+ * can name Lawexa's answer on the suggestion (`answer_message_ref`).
+ */
+export interface RecordingSuggestionLink {
+  recording_uuid: string;
+  suggestion_id: string;
+}
+
 /** The note the finished notes are saved as: tapping the notes opens it in the note editor. */
 export interface RecordingNotesNote {
   uuid: string;
   slug: string;
-  /** The recorder, and in a Space its owners and editors. */
+  /** The recorder, and in a Space its Owner and Contributors (the Space's note rule). */
   can_edit: boolean;
   /** When someone last changed Lawexa's notes; `null` while they are Lawexa's own. */
   edited_at: string | null;

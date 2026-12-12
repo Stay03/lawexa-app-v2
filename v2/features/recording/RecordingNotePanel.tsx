@@ -31,7 +31,7 @@ import { pickRestoreCandidate, useDraftMirrorWriter } from '@/v2/features/notes/
  * transcript and recording never change.
  *
  * Who may edit is the note's `can_edit` (the recorder, and in a Space its
- * owners and editors); anyone else reads it here.
+ * Owner and Contributors); anyone else reads it here.
  */
 export function RecordingNotePanel({ slug }: { slug: string }) {
   const note = useRecordingNoteOpen(slug);
@@ -146,7 +146,7 @@ function NoteBody({ record, onReload }: { record: NoteRecord; onReload: () => vo
           />
         </div>
       ) : (
-        <p className="text-muted-foreground text-xs">Only the person who recorded this, and the Space’s owners and editors, can change these notes.</p>
+        <p className="text-muted-foreground text-xs">Only the person who recorded this, or in a Space its Owner and Contributors, can change these notes.</p>
       )}
       {typingOffer && editor ? (
         <RestoreDraftBar

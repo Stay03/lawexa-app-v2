@@ -18,6 +18,7 @@ import type { ConversationListItem, ListConversationsParams } from '@/types/chat
 import type { FileCategory, UserFile } from '@/types/file';
 import type { IBlockedReason } from '@/types/message-pack';
 import type { Radar, RadarStatus, ScanWorkflowStatus } from '@/types/radar';
+import type { RecordingSuggestionLink } from '@/types/recording';
 
 /******************************************************************************
                               Shared primitives
@@ -1398,6 +1399,8 @@ export interface SendMessagePayload {
    */
   content?: string;
   parent_message_uuid?: string;
+  /** A recording's suggested action this message runs (`@lawexa …`): the server links Lawexa's answer to it. */
+  recording_suggestion?: RecordingSuggestionLink;
   /** Reply target (3b): must be a live message in the SAME channel (else 422).
    *  The current wire name — `parent_message_uuid` above predates it. */
   reply_to_uuid?: string;

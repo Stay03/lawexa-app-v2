@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo } from 'react';
 
 import type { QuestionCardAnswer } from '@/types/chat';
+import type { RecordingSuggestionLink } from '@/types/recording';
 import type { SkillDraftStatus } from '@/types/skill-draft';
 import type { TemplateDraftStatus } from '@/types/template-draft';
 import type { DraftEditLineFields } from '@/v2/features/notes/types';
@@ -23,6 +24,12 @@ import type { OpenCard } from './question-card/open-card';
  */
 interface V2ChatContextValue {
   sendMessage: (message: string) => void;
+  /**
+   * Run a suggested action under a recording's notes: `sendMessage` with the
+   * suggestion named, so the server links the answer to it. `null` outside a
+   * chat screen, where the notes card offers no suggestions.
+   */
+  sendSuggestion: ((message: string, link: RecordingSuggestionLink) => void) | null;
   isStreaming: boolean;
   /** Whether the reader may send in this chat (the controller's `canSend`). */
   canSend: boolean;
@@ -72,6 +79,7 @@ const V2ChatContext = createContext<V2ChatContextValue | null>(null);
 export function V2ChatProvider({
   children,
   sendMessage,
+  sendSuggestion = null,
   isStreaming,
   canSend,
   conversationId,
@@ -84,6 +92,7 @@ export function V2ChatProvider({
 }: {
   children: React.ReactNode;
   sendMessage: (message: string) => void;
+  sendSuggestion?: ((message: string, link: RecordingSuggestionLink) => void) | null;
   isStreaming: boolean;
   canSend: boolean;
   conversationId: string;
@@ -100,6 +109,7 @@ export function V2ChatProvider({
   const value = useMemo<V2ChatContextValue>(
     () => ({
       sendMessage,
+      sendSuggestion,
       isStreaming,
       canSend,
       conversationId,
@@ -110,7 +120,7 @@ export function V2ChatProvider({
       followResumedTurn,
       inSpace,
     }),
-    [sendMessage, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, settleTemplateDraft, followResumedTurn, inSpace],
+    [sendMessage, sendSuggestion, isStreaming, canSend, conversationId, applyDraftEditLine, cardQuestions, settleSkillDraft, settleTemplateDraft, followResumedTurn, inSpace],
   );
   return <V2ChatContext.Provider value={value}>{children}</V2ChatContext.Provider>;
 }

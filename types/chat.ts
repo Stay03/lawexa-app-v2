@@ -1,4 +1,4 @@
-import type { RecordingMessageMeta } from './recording';
+import type { RecordingMessageMeta, RecordingSuggestionLink } from './recording';
 import type { UsedPrivateItem } from './private-items';
 import type { JurisdictionChoice } from './jurisdiction';
 import type { IBlockedReason } from './message-pack';
@@ -867,6 +867,9 @@ export interface ChatStartRequest {
   // Answers to the chat's open question card, one per question in order. A
   // card that is not open, not this chat's, or a wrong count is a 422.
   question_answers?: { card_message_id: number; answers: QuestionCardAnswer[] };
+  // A suggested action under a recording's notes this turn runs: the server
+  // names this turn's answer on the suggestion. The recording must be this chat's.
+  recording_suggestion?: RecordingSuggestionLink;
   // The saved message this turn replies to (space chat replies). Needs
   // conversation_id; a target outside the chat, a step, an error or a deleted
   // row is one 422 on this field.
@@ -987,6 +990,8 @@ export interface SendMessageOptions {
   questionAnswers?: QuestionCardAnswers;
   /** The voice of a dictated message: sent as voice_clip_id, and drawn under the question. */
   voiceClip?: VoiceClip;
+  /** A recording's suggested action this turn runs: sent as recording_suggestion. */
+  recordingSuggestion?: RecordingSuggestionLink;
 }
 
 // Chat state for hook

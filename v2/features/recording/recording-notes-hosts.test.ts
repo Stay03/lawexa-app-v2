@@ -26,7 +26,8 @@ test('the chat host opens the note in the side panel and is read only where the 
   const hook = read('v2/features/recording/use-chat-notes-host.ts');
   assert.match(hook, /openPanel\(\{ kind: 'note', slug: note\.slug \}\)/);
   assert.match(hook, /panel\?\.shows\('note'\)/);
-  assert.match(hook, /chat\?\.canSend \? chat\.sendMessage : null/);
+  assert.match(hook, /chat\?\.canSend \? chat\.sendSuggestion : null/);
+  assert.match(hook, /\{ recording_uuid: recordingUuid, suggestion_id: suggestion\.id \}/);
   assert.match(hook, /space: null/);
 });
 

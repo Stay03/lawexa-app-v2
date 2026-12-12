@@ -19,15 +19,15 @@ export function useChatNotesHost(jumpToMessage: (messageId: number) => boolean):
   const panel = useSidePanel();
   const openPanel = panel?.open;
   const showsNotes = panel?.shows('note') ?? false;
-  const sendMessage = chat?.canSend ? chat.sendMessage : null;
+  const sendSuggestion = chat?.canSend ? chat.sendSuggestion : null;
 
   return useMemo(() => {
-    if (!sendMessage || !openPanel || !showsNotes) return null;
+    if (!sendSuggestion || !openPanel || !showsNotes) return null;
     return {
       openNote: (note) => openPanel({ kind: 'note', slug: note.slug }),
       // The chat's own send: a refusal (out of messages) shows where every send's does.
-      sendSuggestion: async (suggestion) => {
-        sendMessage(suggestion.prompt);
+      sendSuggestion: async (suggestion, recordingUuid) => {
+        sendSuggestion(suggestion.prompt, { recording_uuid: recordingUuid, suggestion_id: suggestion.id });
         return null;
       },
       showAnswer: (answerRef) => {
@@ -36,5 +36,5 @@ export function useChatNotesHost(jumpToMessage: (messageId: number) => boolean):
       },
       space: null,
     };
-  }, [sendMessage, openPanel, showsNotes, jumpToMessage]);
+  }, [sendSuggestion, openPanel, showsNotes, jumpToMessage]);
 }

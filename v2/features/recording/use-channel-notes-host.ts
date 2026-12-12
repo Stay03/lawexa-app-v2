@@ -36,9 +36,12 @@ export function useChannelNotesHost({
     if (!channelUuid || !canParticipate) return null;
     return {
       openNote: (note) => openNote(note.slug),
-      sendSuggestion: async (suggestion) => {
+      sendSuggestion: async (suggestion, recordingUuid) => {
         try {
-          const response = await mutateAsync({ content: `@lawexa ${suggestion.prompt}` });
+          const response = await mutateAsync({
+            content: `@lawexa ${suggestion.prompt}`,
+            recordingSuggestion: { recording_uuid: recordingUuid, suggestion_id: suggestion.id },
+          });
           const ai = response.data.ai;
           if (ai && ai.status !== 'dispatched') {
             return ai.status === 'blocked' ? (ai.reason?.message ?? 'You have reached your AI usage limit.') : 'Lawexa didn’t start on this. Tap it again to retry.';
