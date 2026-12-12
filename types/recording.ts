@@ -199,16 +199,26 @@ export interface RecordingNotes {
   version?: number;
 }
 
-/** `.recording.notes.updated` (RecordingNotesUpdated): the live notes moved, on the chat's or channel's realtime channel. */
+/** What moved, in `.recording.notes.updated`'s `changed` (Backend cb99dea6). */
+export type RecordingNotesChange = 'live_notes' | 'notes' | 'items' | 'task_link' | 'suggestions';
+
+/**
+ * `.recording.notes.updated` (RecordingNotesUpdated), on the chat owner's or
+ * the Space channel's realtime channel: a recording's notes moved. It carries
+ * no notes (Reverb's 10,000-byte cap, Backend cb99dea6); the app reads the
+ * message again.
+ */
 export interface RecordingNotesUpdatedEvent {
   recording_uuid: string;
   target: { type: 'conversation' | 'space'; uuid: string; channel_uuid?: string };
   /** The message's uuid in a Space channel, its id in a chat. */
   message_ref: string | number;
-  version: number;
-  live_notes: RecordingLiveNotes;
-  /** After Stop, on a chat's last update: the finished notes. */
-  notes?: RecordingNotes | null;
+  version: number | null;
+  /** The notes note; null before Stop. */
+  note_id: number | null;
+  edited_at: string | null;
+  /** Null for a change this app does not know yet; it is still read as a move. */
+  changed: RecordingNotesChange | null;
 }
 
 /**

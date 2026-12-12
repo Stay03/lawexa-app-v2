@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils';
 import type { RecordingActionItem, RecordingLiveNotes, RecordingMessageMeta, RecordingNotes, RecordingSuggestion } from '@/types/recording';
 import { useOpenFileInNewTab } from '@/v2/features/channels/feed/use-file-url';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
-import { useRecordingNotes } from './live-notes-store';
 import { RecordingCard } from './RecordingCard';
 import { recordingNotesView } from './recording-notes-model';
 import { AddToBoardDialog } from './AddToBoardDialog';
@@ -29,10 +28,12 @@ import {
  * the recording folded into two rows below. In a Space every member of the
  * channel sees the same message move. A message from before live notes has
  * no stage and keeps the recording's card as it was.
+ *
+ * The notes come from the message only: each move is a broadcast that says
+ * they moved, and the page reads the message again (Backend cb99dea6).
  */
 export function RecordingNotesCard({ recording }: { recording: RecordingMessageMeta }) {
-  const { live, notes } = useRecordingNotes(recording.recording_uuid, recording);
-  const view = recordingNotesView(recording, live, notes);
+  const view = recordingNotesView(recording, recording.live_notes ?? null, recording.notes ?? null);
 
   const host = useRecordingNotesHost();
   if (view.kind === 'card') return <RecordingCard recording={recording} />;

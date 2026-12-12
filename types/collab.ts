@@ -798,6 +798,16 @@ export interface MessageMetadata {
   /** The AI session behind an AI bubble (same 2026-08-03 null rules) — feed it
    *  to `GET /channels/{uuid}/ai/sessions/{session}` for the full transcript. */
   session_uuid?: string | null;
+  /**
+   * A recording's message (`type` "recording"): its notes while listening and
+   * after Stop, as the list and `GET /channels/{c}/messages/{m}` return them.
+   * Read through `readRecordingMeta`. Broadcasts leave both out and carry
+   * `notes_version` instead (Backend cb99dea6), so a broadcast row keeps the
+   * notes the cache holds and the app reads the message again when it is newer.
+   */
+  live_notes?: unknown;
+  notes?: unknown;
+  notes_version?: number;
 }
 
 /**

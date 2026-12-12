@@ -59,3 +59,29 @@ test('live notes stay read only: only the finished notes open the note', () => {
   const card = read('v2/features/recording/RecordingNotesCard.tsx');
   assert.match(card, /const note = view\.kind === 'final' && host \? \(view\.notes\.note \?\? null\) : null;/);
 });
+
+/* The broadcasts carry no notes (Backend cb99dea6): each page reads the
+ * message again, and the card draws from the message. */
+
+test('a Space channel reads a recording message again when its notes move or its notes_version passes the cached one', () => {
+  const room = read('v2/features/channels/room.ts');
+  assert.match(room, /const event = readNotesMoved\(payload\);\s*if \(!event \|\| event\.target\.type !== 'space' \|\| typeof event\.message_ref !== 'string'\) return;\s*markNotesMoved\(event\.recording_uuid\);\s*refreshRecordingMessage\(queryClient, event\.target\.channel_uuid \?\? channelUuid, event\.message_ref\);/);
+  assert.match(room, /const held = findCachedMessage\(queryClient, payload\.channel_uuid, payload\.uuid\);\s*applyMessageUpdated\(queryClient, payload\);\s*if \(notesMovedPast\(held, payload\)\) refreshRecordingMessage\(/);
+  const refresh = read('v2/features/channels/recording-refresh.ts');
+  assert.match(refresh, /messagesApi\s*\.show\(channelUuid, messageUuid\)\s*\.then\(\(response\) => applyMessageUpdated\(queryClient, response\.data\)\)/);
+  assert.match(read('lib/api/collab.ts'), /apiClient\.get<MessageResponse>\(\s*`\/channels\/\$\{channelUuid\}\/messages\/\$\{messageUuid\}`\s*\)/);
+  assert.match(read('v2/features/channels/cache.ts'), /return keepRecordingNotes\(row, mergeViewerFields\(row, message\)\);/);
+});
+
+test("a chat reads its conversation again when its recording's notes move, and the card draws from the message", () => {
+  const spine = read('v2/runtime/realtime/spine.tsx');
+  assert.match(spine, /const event = readNotesMoved\(payload\);\s*if \(!event \|\| event\.target\.type !== 'conversation'\) return;\s*markNotesMoved\(event\.recording_uuid\);\s*void queryClient\.invalidateQueries\(\{ queryKey: \[\.\.\.conversationsQueries\.details\(\), event\.target\.uuid\] \}\);/);
+  const card = read('v2/features/recording/RecordingNotesCard.tsx');
+  assert.match(card, /recordingNotesView\(recording, recording\.live_notes \?\? null, recording\.notes \?\? null\)/);
+});
+
+test('a save too big to update the action items says so under the note', () => {
+  const panel = read('v2/features/recording/RecordingNotePanel.tsx');
+  assert.match(panel, /setItemsNotUpdated\(saved\.items_not_updated === true\);/);
+  assert.match(panel, /Your edit is saved\. The note is too long to update its action items\./);
+});

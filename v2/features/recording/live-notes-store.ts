@@ -1,56 +1,60 @@
 import { useSyncExternalStore } from 'react';
 
-import { readFinishedNotes, readLiveNotes } from '@/lib/utils/recording-meta';
-import type { RecordingLiveNotes, RecordingMessageMeta, RecordingNotes } from '@/types/recording';
+import type { RecordingMessageMeta, RecordingNotesChange, RecordingNotesUpdatedEvent } from '@/types/recording';
 import { isNotesMessage } from './recording-notes-model';
 
 /**
- * The newest notes per recording (Arthur's spec f1204b64; Backend's contract,
- * 9 December 2026). Backend broadcasts `.recording.notes.updated` with the
- * whole set and a version: on the presence channel `channels.{uuid}` in a
- * Space, so every member of the channel sees them, and on the owner's
- * `users.{uuid}` for a chat. About one a minute while people talk. After Stop
- * a chat's last one also carries the finished `notes`; a Space's message is
- * re-sent as `.message.updated` instead.
+ * Which recordings' notes have moved, from `.recording.notes.updated`
+ * (Arthur's spec f1204b64; Backend's contract cb99dea6, 12 December 2026).
+ * Backend broadcasts it on the presence channel `channels.{uuid}` in a Space
+ * and on the owner's `users.{uuid}` for a chat: about one a minute while
+ * people talk, then once for every change after Stop.
  *
- * Updates can arrive out of order, so only a higher version replaces what is
- * held. The message's own metadata is the other source; `useRecordingNotes`
- * takes whichever is newer, so a page opened mid-meeting starts from the
- * message and moves on.
+ * The event says that the notes moved, never what they are: Reverb caps a
+ * message at 10,000 bytes and full notes run far past it. Whoever hears it
+ * reads the message again (a Space's `GET /channels/{c}/messages/{m}`, a
+ * chat's conversation), and the card draws the notes from the message.
+ *
+ * What is kept here is only that a recording has moved, which turns a chat's
+ * message posted at Start (no stage, no notes yet) into the notes card before
+ * the read comes back.
  */
-export interface HeldNotes {
-  live: RecordingLiveNotes;
-  notes: RecordingNotes | null;
-}
+const CHANGES: readonly RecordingNotesChange[] = ['live_notes', 'notes', 'items', 'task_link', 'suggestions'];
 
-const held = new Map<string, HeldNotes>();
+const moved = new Set<string>();
 const listeners = new Set<() => void>();
 
-/** Keep a broadcast's notes if they are newer than what is held. Returns whether they were kept. */
-export function putLiveNotes(payload: unknown): boolean {
-  if (!payload || typeof payload !== 'object') return false;
-  const event = payload as { recording_uuid?: unknown; live_notes?: unknown; notes?: unknown };
-  if (typeof event.recording_uuid !== 'string') return false;
-  const live = readLiveNotes(event.live_notes);
-  if (!live) return false;
-  const current = held.get(event.recording_uuid);
-  const notes = readFinishedNotes(event.notes);
-  // After Stop the live notes stop moving, while the finished notes keep
-  // changing (an edit, a task, an answered suggestion), each raising their own
-  // version: finished notes are kept unless what is held is newer.
-  if (current && current.live.version > live.version) return false;
-  if (current && !notes && current.live.version === live.version) return false;
-  if (current?.notes && notes && (current.notes.version ?? -1) > (notes.version ?? -1)) return false;
-  held.set(event.recording_uuid, { live, notes: notes ?? current?.notes ?? null });
-  for (const listener of listeners) listener();
-  return true;
+/** The event as the server sends it; null when it is not one. A change this app does not know is still a move. */
+export function readNotesMoved(payload: unknown): RecordingNotesUpdatedEvent | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const event = payload as Record<string, unknown>;
+  const target = event.target && typeof event.target === 'object' ? (event.target as Record<string, unknown>) : null;
+  if (typeof event.recording_uuid !== 'string' || !target) return null;
+  if (target.type !== 'conversation' && target.type !== 'space') return null;
+  if (typeof target.uuid !== 'string') return null;
+  const ref = event.message_ref;
+  if (typeof ref !== 'string' && typeof ref !== 'number') return null;
+  const change = CHANGES.find((entry) => entry === event.changed);
+  return {
+    recording_uuid: event.recording_uuid,
+    target: {
+      type: target.type,
+      uuid: target.uuid,
+      ...(typeof target.channel_uuid === 'string' && { channel_uuid: target.channel_uuid }),
+    },
+    message_ref: ref,
+    version: typeof event.version === 'number' ? event.version : null,
+    note_id: typeof event.note_id === 'number' ? event.note_id : null,
+    edited_at: typeof event.edited_at === 'string' ? event.edited_at : null,
+    changed: change ?? null,
+  };
 }
 
-/** The newer of two sets of live notes; either may be missing. */
-export function pickNewer(a: RecordingLiveNotes | null | undefined, b: RecordingLiveNotes | null | undefined): RecordingLiveNotes | null {
-  if (!a) return b ?? null;
-  if (!b) return a;
-  return b.version > a.version ? b : a;
+/** Remember that a recording's notes moved. */
+export function markNotesMoved(recordingUuid: string): void {
+  if (moved.has(recordingUuid)) return;
+  moved.add(recordingUuid);
+  for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
@@ -61,66 +65,17 @@ function subscribe(listener: () => void) {
 }
 
 /**
- * What a recording's message shows: the newer live notes of the message and
- * the broadcast, and the finished notes from whichever has them.
- */
-export function useRecordingNotes(
-  recordingUuid: string,
-  fromMessage: { live_notes?: RecordingLiveNotes | null; notes?: RecordingNotes | null },
-): { live: RecordingLiveNotes | null; notes: RecordingNotes | null } {
-  const broadcast = useSyncExternalStore(
-    subscribe,
-    () => held.get(recordingUuid) ?? null,
-    () => null,
-  );
-  return {
-    live: pickNewer(fromMessage.live_notes, broadcast?.live),
-    notes: newerFinishedNotes(fromMessage.notes ?? null, broadcast?.notes ?? null),
-  };
-}
-
-/**
- * The finished notes to show, from the message and the broadcast.
- *
- * The higher `version` wins: every change after Stop raises it, in both
- * (Backend 6259e844). At the same version the broadcast wins (it arrived after
- * the message was read), unless the message carries a later edit
- * (`edited_at`), which also covers servers from before the version. The
- * broadcast is one payload for every member, so its `can_edit` is always
- * false: the reader's own comes from the message.
- */
-export function newerFinishedNotes(fromMessage: RecordingNotes | null, broadcast: RecordingNotes | null): RecordingNotes | null {
-  if (!broadcast) return fromMessage;
-  if (!fromMessage) return broadcast;
-  const messageVersion = fromMessage.version ?? -1;
-  const broadcastVersion = broadcast.version ?? -1;
-  if (messageVersion > broadcastVersion) return fromMessage;
-  if (messageVersion === broadcastVersion) {
-    const messageEdit = fromMessage.note?.edited_at ?? null;
-    const broadcastEdit = broadcast.note?.edited_at ?? null;
-    if (messageEdit && (!broadcastEdit || messageEdit > broadcastEdit)) return fromMessage;
-  }
-  return withReadersRight(broadcast, fromMessage);
-}
-
-/** The broadcast's notes with the reader's own `can_edit` from the message. */
-function withReadersRight(broadcast: RecordingNotes, fromMessage: RecordingNotes): RecordingNotes {
-  const note = broadcast.note && fromMessage.note ? { ...broadcast.note, can_edit: fromMessage.note.can_edit } : broadcast.note;
-  return note === broadcast.note ? broadcast : { ...broadcast, note };
-}
-
-/**
  * Whether a recording's message is drawn as notes: its own metadata says so,
- * or live notes for its recording have arrived. A chat's message posted at
- * Start can carry no stage and no notes yet (Backend, 10 December 2026), so
- * the first live update is what turns its card into the notes.
+ * or its notes have moved. A chat's message posted at Start can carry no
+ * stage and no notes yet (Backend, 10 December 2026), so the first update is
+ * what turns its card into the notes.
  */
 export function drawsAsNotes(recording: RecordingMessageMeta | null | undefined): boolean {
   if (!recording) return false;
-  return held.has(recording.recording_uuid) || isNotesMessage(recording);
+  return moved.has(recording.recording_uuid) || isNotesMessage(recording);
 }
 
-/** `drawsAsNotes` for a row: it moves when live notes for the recording arrive. */
+/** `drawsAsNotes` for a row: it moves when the recording's first update arrives. */
 export function useDrawsAsNotes(recording: RecordingMessageMeta | null | undefined): boolean {
   return useSyncExternalStore(
     subscribe,
@@ -130,11 +85,6 @@ export function useDrawsAsNotes(recording: RecordingMessageMeta | null | undefin
 }
 
 /** Tests only: start from nothing. */
-export function clearLiveNotes() {
-  held.clear();
-}
-
-/** Tests only: what is held for a recording. */
-export function heldNotesFor(recordingUuid: string): HeldNotes | null {
-  return held.get(recordingUuid) ?? null;
+export function clearNotesMoved() {
+  moved.clear();
 }

@@ -78,3 +78,16 @@ test('the same rows come back when the read changed nothing', () => {
   const other = [notesRow('msg_1', live)];
   assert.equal(adoptServerFields(other, [serverRow(9, done)]), other, 'another message’s copy is not this one');
 });
+
+/* Every move is a broadcast without notes now (Backend cb99dea6), so the chat
+ * reads itself about once a minute while listening and once per change after
+ * Stop, and two reads can come back in either order. */
+
+test('a read that comes back older does not take newer notes back', () => {
+  const v6 = { ...done, notes: { ...done.notes!, version: 6 } };
+  const v7 = { ...done, notes: { ...done.notes!, topic: 'TEST DATA edited', version: 7 } };
+  assert.equal(laterRecording(v6, v7), v7);
+  assert.equal(laterRecording(v7, v6), null);
+  const l4 = { ...live, live_notes: { ...live.live_notes!, version: 4 } };
+  assert.equal(laterRecording(l4, live), null, 'live notes version 3 after 4');
+});

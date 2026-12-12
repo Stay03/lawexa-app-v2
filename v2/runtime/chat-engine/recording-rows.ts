@@ -18,14 +18,15 @@ const rank = (meta: RecordingMessageMeta) => (meta.stage ? STAGE_RANK[meta.stage
  *
  * A chat's Take Notes message is on screen from Start, and the merge after a
  * read only adds rows, so the message kept the meta it was first read with:
- * stage `recording`, no notes, no files. After Stop the server writes the
- * finished notes and the transcript and audio on that message and says so
- * (`.recording.notes.updated` with `notes`), and the chat reads itself again;
- * this takes the newer meta from that read.
+ * stage `recording`, no notes, no files. Every move of its notes is a
+ * `.recording.notes.updated` that carries no notes (Backend cb99dea6): the
+ * live notes about once a minute, then each change after Stop. The chat reads
+ * itself again each time, and this takes the newer meta from that read.
  *
  * Returns null when there is nothing to take: no server copy, the same meta,
- * or a copy from an earlier stage than the screen's (a read that left before
- * the screen moved on).
+ * or a copy older than the screen's (a read that left before the screen moved
+ * on): an earlier stage, lower finished notes' version, or with no finished
+ * notes yet lower live notes' version.
  */
 export function laterRecording(
   local: RecordingMessageMeta | undefined,
@@ -35,5 +36,7 @@ export function laterRecording(
   if (!local) return server;
   if (rank(server) < rank(local)) return null;
   if (local.notes && !server.notes) return null;
+  if (local.notes && server.notes && (server.notes.version ?? -1) < (local.notes.version ?? -1)) return null;
+  if (!local.notes && !server.notes && (server.live_notes?.version ?? -1) < (local.live_notes?.version ?? -1)) return null;
   return JSON.stringify(server) === JSON.stringify(local) ? null : server;
 }

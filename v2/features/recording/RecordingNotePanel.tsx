@@ -97,12 +97,17 @@ function NoteBody({ record, onReload }: { record: NoteRecord; onReload: () => vo
     viewerId: canEdit ? viewerId : null,
   });
 
+  // The edit saved, but the note was too big for the server to read its action
+  // items back, so the card's items stayed as they were (Backend cb99dea6).
+  const [itemsNotUpdated, setItemsNotUpdated] = useState(false);
   const autosave = useNoteAutosave({
     scopeId: String(record.id),
     initial: { id: record.id, draft: { title: record.title, content: record.content ?? '' }, updatedAt: record.updated_at ?? null },
     paused: !canEdit,
-    onSaved: () => {
+    onSaved: (saved) => {
       if (autosave.currentStatus() === 'clean') mirrorForget(mirrorKey);
+      // Each save says it again, so a shorter note clears the line.
+      setItemsNotUpdated(saved.items_not_updated === true);
     },
   });
   const { change: reportDraft } = autosave;
@@ -174,6 +179,11 @@ function NoteBody({ record, onReload }: { record: NoteRecord; onReload: () => vo
             Reload
           </Button>
         </div>
+      ) : null}
+      {itemsNotUpdated ? (
+        <p role="status" className="border-border bg-muted/40 text-muted-foreground rounded-lg border px-3 py-2 text-[13px]">
+          Your edit is saved. The note is too long to update its action items.
+        </p>
       ) : null}
       <EditorContent editor={editor} />
     </div>

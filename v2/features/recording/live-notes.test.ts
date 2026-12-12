@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readFinishedNotes, readLiveNotes, readRecordingMeta } from '@/lib/utils/recording-meta';
-import { clearLiveNotes, drawsAsNotes, heldNotesFor, newerFinishedNotes, pickNewer, putLiveNotes } from './live-notes-store';
+import type { Message } from '@/types/collab';
+import { clearNotesMoved, drawsAsNotes, markNotesMoved, readNotesMoved } from './live-notes-store';
 import { LiveSegmentSender, SEGMENT_BATCH_MAX } from './live-segments';
+import { keepRecordingNotes, notesMovedPast } from './recording-message-merge';
 import { isNotesMessage, recordingNotesView } from './recording-notes-model';
 
 /* Take Notes' live notes (Arthur's spec f1204b64; Backend's contract,
@@ -61,25 +63,39 @@ test('finished notes need a topic and a summary; action items take an owner or a
   ]);
 });
 
-test('a broadcast replaces the held notes only with a higher version, so late arrivals cannot go back', () => {
-  clearLiveNotes();
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec', live_notes: live(2, 'second') }), true);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec', live_notes: live(1, 'first, late') }), false);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec', live_notes: live(2, 'same again') }), false);
-  assert.equal(heldNotesFor('TEST-rec')?.live.summary, 'second');
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec', live_notes: live(3, 'third'), notes: finished }), true);
-  assert.equal(heldNotesFor('TEST-rec')?.notes?.topic, finished.topic);
-  // Unreadable payloads change nothing.
-  assert.equal(putLiveNotes({ live_notes: live(9) }), false);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec', live_notes: { summary: 'x' } }), false);
-  clearLiveNotes();
-});
-
-test('the message and the broadcast: the newer live notes win', () => {
-  assert.equal(pickNewer(live(4), live(2))?.version, 4);
-  assert.equal(pickNewer(live(1), live(5))?.version, 5);
-  assert.equal(pickNewer(null, live(1))?.version, 1);
-  assert.equal(pickNewer(undefined, undefined), null);
+test('the broadcast says only that the notes moved: every known change is read, an unknown one is still a move', () => {
+  // As Backend sends it after cb99dea6: no notes in it.
+  const event = readNotesMoved({
+    recording_uuid: 'TEST-rec',
+    target: { type: 'space', uuid: 'TEST-space', channel_uuid: 'TEST-channel' },
+    message_ref: 'TEST-msg',
+    version: 4,
+    note_id: 812,
+    edited_at: '2026-12-12T03:00:00Z',
+    changed: 'items',
+  });
+  assert.deepEqual(event, {
+    recording_uuid: 'TEST-rec',
+    target: { type: 'space', uuid: 'TEST-space', channel_uuid: 'TEST-channel' },
+    message_ref: 'TEST-msg',
+    version: 4,
+    note_id: 812,
+    edited_at: '2026-12-12T03:00:00Z',
+    changed: 'items',
+  });
+  for (const changed of ['live_notes', 'notes', 'items', 'task_link', 'suggestions']) {
+    assert.equal(readNotesMoved({ ...event, changed })?.changed, changed);
+  }
+  assert.equal(readNotesMoved({ ...event, changed: 'something_new' })?.changed, null);
+  // Before Stop there is no note yet; a chat names its message by id.
+  const chat = readNotesMoved({ recording_uuid: 'TEST-rec', target: { type: 'conversation', uuid: 'TEST-chat' }, message_ref: 51, version: 2, note_id: null, edited_at: null, changed: 'live_notes' });
+  assert.equal(chat?.note_id, null);
+  assert.equal(chat?.message_ref, 51);
+  // Unreadable payloads are not moves.
+  assert.equal(readNotesMoved(null), null);
+  assert.equal(readNotesMoved({ ...event, recording_uuid: undefined }), null);
+  assert.equal(readNotesMoved({ ...event, target: { type: 'folder', uuid: 'x' } }), null);
+  assert.equal(readNotesMoved({ ...event, message_ref: undefined }), null);
 });
 
 test('the card: listening, writing after Stop, failed, then "Notes: {topic}"; an old message keeps the recording card', () => {
@@ -149,8 +165,8 @@ test('"No speech recorded" has a topic and no summary: still the finished notes'
   assert.equal(recordingNotesView({ stage: 'done', duration_seconds: 30, speaker_count: null }, null, notes).kind, 'final');
 });
 
-test('a chat message posted at Start with no stage turns into the notes when its first live update arrives', () => {
-  clearLiveNotes();
+test('a chat message posted at Start with no stage turns into the notes when its first update arrives', () => {
+  clearNotesMoved();
   // As Backend posts it at Start (10 December 2026): no stage, live_notes and notes null.
   const atStart = readRecordingMeta({
     type: 'recording',
@@ -166,18 +182,18 @@ test('a chat message posted at Start with no stage turns into the notes when its
   assert.equal(drawsAsNotes(atStart), false);
 
   // Another recording's update leaves it alone.
-  putLiveNotes({ recording_uuid: 'TEST-rec-other', target: { type: 'conversation', uuid: 'TEST-chat' }, version: 1, live_notes: live(1) });
+  markNotesMoved('TEST-rec-other');
   assert.equal(drawsAsNotes(atStart), false);
 
-  putLiveNotes({ recording_uuid: 'TEST-rec-start', target: { type: 'conversation', uuid: 'TEST-chat' }, version: 1, live_notes: live(1) });
+  markNotesMoved('TEST-rec-start');
   assert.equal(drawsAsNotes(atStart), true);
-  // The card then shows the live notes, not the plain recording card.
-  const held = heldNotesFor('TEST-rec-start');
-  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, held?.live ?? null, null).kind, 'live');
+  // Until the read comes back the card says it is listening, not the plain recording card.
+  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, null, null).kind, 'live');
+  clearNotesMoved();
 });
 
-test('an older recording message with nothing held keeps its card; one whose metadata says notes is notes', () => {
-  clearLiveNotes();
+test('an older recording message that never moved keeps its card; one whose metadata says notes is notes', () => {
+  clearNotesMoved();
   assert.equal(drawsAsNotes(readRecordingMeta({ type: 'recording', recording_uuid: 'TEST-old', duration_seconds: 60 })), false);
   assert.equal(drawsAsNotes(readRecordingMeta({ type: 'recording', recording_uuid: 'TEST-new', stage: 'recording' })), true);
   assert.equal(drawsAsNotes(null), false);
@@ -220,39 +236,52 @@ test('finished notes keep item ids, due dates, tasks, known suggestions and thei
   assert.equal(readFinishedNotes({ ...boardNotes, suggestions: [], note: null })?.note, null);
 });
 
-test('after Stop, finished notes keep moving at the same live version, and an older notes version is dropped', () => {
-  clearLiveNotes();
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, version: 6 } }), true);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last') }), false);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, topic: 'TEST DATA edited', version: 7 } }), true);
-  assert.equal(heldNotesFor('TEST-rec2')?.notes?.topic, 'TEST DATA edited');
-  // A late arrival of version 6 does not take the edit back.
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, version: 6 } }), false);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(4, 'older'), notes: finished }), false);
-  clearLiveNotes();
+/* The broadcasts leave the notes out (Backend cb99dea6, Reverb's 10,000-byte
+ * cap). A Space reads the message again through GET /channels/{c}/messages/{m};
+ * a chat reads the conversation again. */
+
+const row = (metadata: Record<string, unknown>): Message =>
+  ({
+    uuid: 'TEST-msg',
+    channel_uuid: 'TEST-channel',
+    is_ai: false,
+    author: null,
+    content: '',
+    created_at: '2026-12-12T01:00:00Z',
+    metadata: { mentions: [], lawexa_mentioned: false, type: 'recording', recording_uuid: 'TEST-rec', ...metadata },
+  }) as unknown as Message;
+
+test('a Space broadcast without notes keeps the notes the card holds', () => {
+  const held = row({ stage: 'done', live_notes: live(5), notes: { ...boardNotes, version: 6 } });
+  // A reaction or an edit: the row comes without notes and with notes_version.
+  const merged = keepRecordingNotes(held, row({ stage: 'done', notes_version: 6 }));
+  assert.equal(readFinishedNotes(merged.metadata.notes)?.version, 6);
+  assert.equal(readLiveNotes(merged.metadata.live_notes)?.version, 5);
+  // Any other message passes through as it came.
+  const plain = { ...held, metadata: { mentions: [], lawexa_mentioned: false } } as unknown as Message;
+  assert.equal(keepRecordingNotes(plain, plain), plain);
 });
 
-test("the newer finished notes show, with the reader's own edit right from the message", () => {
-  const fromMessage = readFinishedNotes({ ...boardNotes, version: 5, note: { ...boardNotes.note, can_edit: true } });
-  const withTask = readFinishedNotes({
-    ...boardNotes,
-    version: 6,
-    action_items: [{ ...boardNotes.action_items[0], task: { uuid: 't1', stage: 'queued' } }],
-  });
-  // The broadcast is newer: it wins, keeping the message's can_edit.
-  const shown = newerFinishedNotes(fromMessage, withTask);
-  assert.equal(shown?.action_items[0].task?.uuid, 't1');
-  assert.equal(shown?.note?.can_edit, true);
-  // A message read again at a higher version wins over an older broadcast.
-  const reread = readFinishedNotes({ ...boardNotes, version: 7 });
-  assert.equal(newerFinishedNotes(reread, withTask), reread);
-  // Same version (or a server from before versions): the broadcast, unless the message holds a later edit.
-  const sameNoVersion = readFinishedNotes(boardNotes);
-  const taskNoVersion = readFinishedNotes({ ...boardNotes, action_items: [{ ...boardNotes.action_items[0], task: { uuid: 't2', stage: 'queued' } }] });
-  assert.equal(newerFinishedNotes(sameNoVersion, taskNoVersion)?.action_items[0].task?.uuid, 't2');
-  const editedMessage = readFinishedNotes({ ...boardNotes, note: { ...boardNotes.note, edited_at: '2026-12-12T03:00:00Z' } });
-  assert.equal(newerFinishedNotes(editedMessage, taskNoVersion), editedMessage);
-  // Either side missing.
-  assert.equal(newerFinishedNotes(null, withTask), withTask);
-  assert.equal(newerFinishedNotes(fromMessage, null), fromMessage);
+test('a read that comes back older than the held notes does not take them back', () => {
+  const held = row({ stage: 'done', live_notes: live(5), notes: { ...boardNotes, topic: 'TEST DATA edited', version: 7 } });
+  const late = row({ stage: 'done', live_notes: live(5), notes: { ...boardNotes, version: 6 } });
+  assert.equal(readFinishedNotes(keepRecordingNotes(held, late).metadata.notes)?.topic, 'TEST DATA edited');
+  const newer = row({ stage: 'done', live_notes: live(5), notes: { ...boardNotes, topic: 'TEST DATA task set', version: 8 } });
+  assert.equal(keepRecordingNotes(held, newer), newer);
+  // While listening: the live notes' own version decides.
+  const listening = row({ stage: 'recording', live_notes: live(4, 'fourth') });
+  assert.equal(readLiveNotes(keepRecordingNotes(listening, row({ stage: 'recording', live_notes: live(3, 'third, late') })).metadata.live_notes)?.summary, 'fourth');
+  const next = row({ stage: 'recording', live_notes: live(5, 'fifth') });
+  assert.equal(keepRecordingNotes(listening, next), next);
+});
+
+test('a broadcast with a newer notes_version reads the message again; the same or an older one does not', () => {
+  const held = row({ stage: 'done', notes: { ...boardNotes, version: 6 } });
+  assert.equal(notesMovedPast(held, row({ stage: 'done', notes_version: 7 })), true);
+  assert.equal(notesMovedPast(held, row({ stage: 'done', notes_version: 6 })), false);
+  assert.equal(notesMovedPast(held, row({ stage: 'done' })), false);
+  // A row the cache never had is read when it names a version.
+  assert.equal(notesMovedPast(null, row({ stage: 'done', notes_version: 1 })), true);
+  // A row that carries its notes (the read itself) is never read again.
+  assert.equal(notesMovedPast(held, row({ stage: 'done', notes: { ...boardNotes, version: 9 }, notes_version: 9 })), false);
 });
