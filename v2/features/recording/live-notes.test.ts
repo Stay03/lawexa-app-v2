@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readFinishedNotes, readLiveNotes, readRecordingMeta } from '@/lib/utils/recording-meta';
-import { clearLiveNotes, drawsAsNotes, heldNotesFor, pickNewer, putLiveNotes } from './live-notes-store';
+import { clearLiveNotes, drawsAsNotes, heldNotesFor, newerFinishedNotes, pickNewer, putLiveNotes } from './live-notes-store';
 import { LiveSegmentSender, SEGMENT_BATCH_MAX } from './live-segments';
 import { isNotesMessage, recordingNotesView } from './recording-notes-model';
 
@@ -182,4 +182,71 @@ test('an older recording message with nothing held keeps its card; one whose met
   assert.equal(drawsAsNotes(readRecordingMeta({ type: 'recording', recording_uuid: 'TEST-new', stage: 'recording' })), true);
   assert.equal(drawsAsNotes(null), false);
   assert.equal(drawsAsNotes(undefined), false);
+});
+
+/* Tap to edit, Add to board and suggestions (Backend's server side, 12
+ * December 2026): the finished notes carry item ids, due dates and tasks,
+ * the suggestions, and the note they are saved as. */
+
+const boardNotes = {
+  topic: 'TEST DATA moot prep',
+  summary: 'TEST DATA summary',
+  key_points: [],
+  decisions: [],
+  action_items: [
+    { id: 'a1', owner: 'Kemi', text: 'Send the draft', due_date: '2026-12-15', task: null },
+    { id: 'a2', owner: null, text: 'Book the room', due_date: 'Friday', task: { uuid: 't9', stage: 'working' } },
+  ],
+  suggestions: [
+    { id: 's1', kind: 'minutes', label: 'Write meeting minutes', prompt: 'Write meeting minutes from these notes', answer_message_ref: null },
+    { id: 's2', kind: 'unknown_kind', label: 'x', prompt: 'y', answer_message_ref: null },
+    { id: 's3', kind: 'research_issue', label: 'Research the issue', prompt: 'Research the limitation issue', answer_message_ref: 'msg-uuid' },
+  ],
+  note: { id: 812, uuid: '812', slug: 'notes-test-data-moot-prep', can_edit: false, edited_at: null },
+};
+
+test('finished notes keep item ids, due dates, tasks, known suggestions and their note', () => {
+  const read = readFinishedNotes(boardNotes);
+  assert.deepEqual(read?.action_items, [
+    { owner: 'Kemi', text: 'Send the draft', id: 'a1', due_date: '2026-12-15', task: null },
+    { owner: null, text: 'Book the room', id: 'a2', due_date: null, task: { uuid: 't9', stage: 'working' } },
+  ]);
+  assert.deepEqual(read?.suggestions?.map((s) => [s.id, s.answer_message_ref]), [
+    ['s1', null],
+    ['s3', 'msg-uuid'],
+  ]);
+  assert.deepEqual(read?.note, { id: 812, uuid: '812', slug: 'notes-test-data-moot-prep', can_edit: false, edited_at: null });
+  // No speech: no suggestions and no note.
+  assert.equal(readFinishedNotes({ ...boardNotes, suggestions: [], note: null })?.note, null);
+});
+
+test('after Stop, notes sent again at the same version (an edit, a task) are kept; live notes alone are not', () => {
+  clearLiveNotes();
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: finished }), true);
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last') }), false);
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: boardNotes }), true);
+  assert.equal(heldNotesFor('TEST-rec2')?.notes?.topic, boardNotes.topic);
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(4, 'older'), notes: finished }), false);
+  clearLiveNotes();
+});
+
+test("the newer finished notes show, with the reader's own edit right from the message", () => {
+  const fromMessage = readFinishedNotes({ ...boardNotes, note: { ...boardNotes.note, can_edit: true } });
+  const withTask = readFinishedNotes({
+    ...boardNotes,
+    action_items: [{ ...boardNotes.action_items[0], task: { uuid: 't1', stage: 'queued' } }],
+  });
+  // The broadcast came later: it wins, keeping the message's can_edit.
+  const shown = newerFinishedNotes({ notes: fromMessage, version: 5 }, { notes: withTask, version: 6 });
+  assert.equal(shown?.action_items[0].task?.uuid, 't1');
+  assert.equal(shown?.note?.can_edit, true);
+  // A message read again with a higher version wins over an older broadcast.
+  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 7 }, { notes: withTask, version: 6 }), fromMessage);
+  // Same version: the broadcast, unless the message holds a later edit.
+  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 6 }, { notes: withTask, version: 6 })?.action_items[0].task?.uuid, 't1');
+  const editedMessage = readFinishedNotes({ ...boardNotes, note: { ...boardNotes.note, edited_at: '2026-12-12T03:00:00Z' } });
+  assert.equal(newerFinishedNotes({ notes: editedMessage, version: 6 }, { notes: withTask, version: 6 }), editedMessage);
+  // Either side missing.
+  assert.equal(newerFinishedNotes({ notes: null, version: null }, { notes: withTask, version: 6 }), withTask);
+  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 5 }, { notes: null, version: null }), fromMessage);
 });

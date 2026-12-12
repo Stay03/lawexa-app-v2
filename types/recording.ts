@@ -164,9 +164,16 @@ export interface RecordingSuggestionLink {
 
 /** The note the finished notes are saved as: tapping the notes opens it in the note editor. */
 export interface RecordingNotesNote {
+  /** The note's id: what the note editor saves to (`PUT /notes/{id}`). */
+  id: number;
+  /** The id as a string (notes have no uuid of their own; Backend, 12 December 2026). */
   uuid: string;
   slug: string;
-  /** The recorder, and in a Space its Owner and Contributors (the Space's note rule). */
+  /**
+   * The recorder (while they can see the recording), and in a Space its Owner
+   * and Contributors. Per reader: true only on the message and the note
+   * record; the shared broadcast always says false.
+   */
   can_edit: boolean;
   /** When someone last changed Lawexa's notes; `null` while they are Lawexa's own. */
   edited_at: string | null;
@@ -179,7 +186,7 @@ export interface RecordingNotes {
   key_points: string[];
   decisions: string[];
   action_items: RecordingActionItem[];
-  /** 2 to 4, none for a recording with no speech; absent from servers before suggestions. */
+  /** 0 to 4 (the server keeps only valid ones, never invents any); absent from servers before suggestions. */
   suggestions?: RecordingSuggestion[];
   /** Absent from servers before notes were saved as notes. */
   note?: RecordingNotesNote | null;
