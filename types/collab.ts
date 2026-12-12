@@ -1955,6 +1955,10 @@ export interface SpaceTask {
   channel?: SpaceTaskChannel | null;
   /** The task's place in its owner's queue, lowest first. */
   position: number;
+  /** `YYYY-MM-DD`; absent from servers before due dates. */
+  due_date?: string | null;
+  /** The recording whose notes the task came from, for the link back; absent from servers before "Add to board". */
+  recording?: { uuid: string; message_uuid: string; channel_uuid: string } | null;
   /** The first move to Working; `null` until then. */
   started_at: string | null;
   stage_changed_at: string;
@@ -2020,6 +2024,10 @@ export interface SpaceTaskWritePayload {
 /** `POST /spaces/{uuid}/tasks`: the title is the one field it needs. */
 export interface CreateSpaceTaskPayload extends SpaceTaskWritePayload {
   title: string;
+  /** `YYYY-MM-DD`: the action item's due date, when the task comes from a recording's notes. */
+  due_date?: string | null;
+  /** The recording's action item this task comes from ("Add to board", thread e425b882). */
+  recording?: { recording_uuid: string; action_item_id: string };
 }
 
 /** `POST /spaces/{uuid}/tasks/reorder`: EVERY open task of one owner, each

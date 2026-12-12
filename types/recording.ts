@@ -120,8 +120,46 @@ export interface RecordingLiveNotes {
 
 /** One action item in the finished notes; `owner` is who it falls to, when the notes name one. */
 export interface RecordingActionItem {
+  /** Stable across edits of the notes; absent from servers before Add to board. */
+  id?: string;
   owner: string | null;
   text: string;
+  /** The date it is due by ("by Friday" said aloud becomes that date), `YYYY-MM-DD`. */
+  due_date?: string | null;
+  /** The Space board task made from this item, once someone added it. */
+  task?: { uuid: string; stage: string } | null;
+}
+
+/** What Lawexa can do next from the notes (Arthur, thread e425b882, 11 December 2026). */
+export type RecordingSuggestionKind =
+  | 'lecture_notes'
+  | 'minutes'
+  | 'research_note'
+  | 'legal_opinion'
+  | 'research_issue'
+  | 'draft_document';
+
+/**
+ * One suggested action under the notes. Tapping it sends `prompt` as the
+ * user's own message; once Lawexa answered, `answer_message_ref` names that
+ * answer (its id in a chat, its uuid in a Space channel, as `message_ref`), and the suggestion shows as done but can run again.
+ */
+export interface RecordingSuggestion {
+  id: string;
+  kind: RecordingSuggestionKind;
+  label: string;
+  prompt: string;
+  answer_message_ref: string | number | null;
+}
+
+/** The note the finished notes are saved as: tapping the notes opens it in the note editor. */
+export interface RecordingNotesNote {
+  uuid: string;
+  slug: string;
+  /** The recorder, and in a Space its owners and editors. */
+  can_edit: boolean;
+  /** When someone last changed Lawexa's notes; `null` while they are Lawexa's own. */
+  edited_at: string | null;
 }
 
 /** The finished notes after Stop: shown as "Notes: {topic}". */
@@ -131,6 +169,10 @@ export interface RecordingNotes {
   key_points: string[];
   decisions: string[];
   action_items: RecordingActionItem[];
+  /** 2 to 4, none for a recording with no speech; absent from servers before suggestions. */
+  suggestions?: RecordingSuggestion[];
+  /** Absent from servers before notes were saved as notes. */
+  note?: RecordingNotesNote | null;
 }
 
 /** `.recording.notes.updated` (RecordingNotesUpdated): the live notes moved, on the chat's or channel's realtime channel. */

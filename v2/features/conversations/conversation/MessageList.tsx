@@ -59,6 +59,8 @@ import { ReferenceChips } from './ReferenceChips';
 import { TranscriptSkeleton } from './skeletons';
 import { openDefersBlocks } from './markdown/defer-plan';
 import { ScrollKeepContext, type ScrollKeep } from './markdown/scroll-keep-context';
+import { RecordingNotesHostProvider } from '@/v2/features/recording/notes-host';
+import { useChatNotesHost } from '@/v2/features/recording/use-chat-notes-host';
 import { followOnResize, nearBottom, readsAtBottom } from './scroll-pin';
 import { quoteTone, savedIdOf, type QuoteTone } from './reply-target';
 import { TurnActionsSheet, type HeldTurn } from './rows/TurnActionsSheet';
@@ -399,6 +401,8 @@ export function MessageList({
     return true;
   }, []);
   const jumpFromQuote = useCallback((messageId: number) => void jumpToMessage(messageId), [jumpToMessage]);
+  // What a recording's notes card can do here: open its note, run a suggestion, jump to the answer.
+  const notesHost = useChatNotesHost(jumpToMessage);
   useEffect(
     () => () => {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
@@ -777,6 +781,7 @@ export function MessageList({
               Its own `gap-6` keeps the column's rhythm unchanged by the extra
               element. */}
           {groups.length > 0 && (
+            <RecordingNotesHostProvider value={notesHost}>
             <ScrollKeepContext.Provider value={scrollKeep}>
               <div
                 className={cn(
@@ -839,6 +844,7 @@ export function MessageList({
                 )}
               </div>
             </ScrollKeepContext.Provider>
+            </RecordingNotesHostProvider>
           )}
 
           {/* The one case the in-list placements cannot cover: activity with no
