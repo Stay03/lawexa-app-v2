@@ -231,21 +231,6 @@ export function applyMessageUpdated(
   }
 }
 
-/** The cached row for one message in a channel, from any of its history entries; null when none holds it. */
-export function findCachedMessage(
-  queryClient: QueryClient,
-  channelUuid: string,
-  messageUuid: string,
-): Message | null {
-  for (const [, data] of messageEntries(queryClient, channelUuid)) {
-    for (const page of data?.pages ?? []) {
-      const row = page.data.find((entry) => entry.uuid === messageUuid);
-      if (row) return row;
-    }
-  }
-  return null;
-}
-
 /* ── Engagement writers (phase-5 W3) ───────────────────────────────────────
    All three walk the same `messagesOf(channel)` entries and patch ONE row's
    ONE field family. Each returns the untouched cache when the row isn't there

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import type { RecordingActionItem, RecordingLiveNotes, RecordingMessageMeta, RecordingNotes, RecordingSuggestion } from '@/types/recording';
 import { useOpenFileInNewTab } from '@/v2/features/channels/feed/use-file-url';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
+import { useDrawsAsNotes } from './live-notes-store';
 import { RecordingCard } from './RecordingCard';
 import { recordingNotesView } from './recording-notes-model';
 import { AddToBoardDialog } from './AddToBoardDialog';
@@ -33,7 +34,8 @@ import {
  * they moved, and the page reads the message again (Backend cb99dea6).
  */
 export function RecordingNotesCard({ recording }: { recording: RecordingMessageMeta }) {
-  const view = recordingNotesView(recording, recording.live_notes ?? null, recording.notes ?? null);
+  const moved = useDrawsAsNotes(recording);
+  const view = recordingNotesView(recording, recording.live_notes ?? null, recording.notes ?? null, moved);
 
   const host = useRecordingNotesHost();
   if (view.kind === 'card') return <RecordingCard recording={recording} />;
@@ -87,7 +89,7 @@ export function RecordingNotesCard({ recording }: { recording: RecordingMessageM
         {view.kind === 'final' ? (
           <FinalNotes notes={view.notes} recordingUuid={recording.recording_uuid} />
         ) : (
-          <LiveNotes live={live} listening={view.kind === 'live'} />
+          <LiveNotes live={recording.live_notes ?? null} listening={view.kind === 'live'} />
         )}
         {view.kind === 'failed' && view.error ? <p className="text-destructive text-[13px]">{view.error}</p> : null}
       </div>

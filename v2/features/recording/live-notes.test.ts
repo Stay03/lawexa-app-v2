@@ -188,7 +188,9 @@ test('a chat message posted at Start with no stage turns into the notes when its
   markNotesMoved('TEST-rec-start');
   assert.equal(drawsAsNotes(atStart), true);
   // Until the read comes back the card says it is listening, not the plain recording card.
-  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, null, null).kind, 'live');
+  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, null, null, drawsAsNotes(atStart)).kind, 'live');
+  // Before any update it stays the plain card.
+  assert.equal(recordingNotesView({ duration_seconds: null, speaker_count: null }, null, null).kind, 'card');
   clearNotesMoved();
 });
 

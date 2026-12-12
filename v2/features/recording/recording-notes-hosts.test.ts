@@ -77,7 +77,7 @@ test("a chat reads its conversation again when its recording's notes move, and t
   const spine = read('v2/runtime/realtime/spine.tsx');
   assert.match(spine, /const event = readNotesMoved\(payload\);\s*if \(!event \|\| event\.target\.type !== 'conversation'\) return;\s*markNotesMoved\(event\.recording_uuid\);\s*void queryClient\.invalidateQueries\(\{ queryKey: \[\.\.\.conversationsQueries\.details\(\), event\.target\.uuid\] \}\);/);
   const card = read('v2/features/recording/RecordingNotesCard.tsx');
-  assert.match(card, /recordingNotesView\(recording, recording\.live_notes \?\? null, recording\.notes \?\? null\)/);
+  assert.match(card, /const moved = useDrawsAsNotes\(recording\);\s*const view = recordingNotesView\(recording, recording\.live_notes \?\? null, recording\.notes \?\? null, moved\);/);
 });
 
 test('a save too big to update the action items says so under the note', () => {
