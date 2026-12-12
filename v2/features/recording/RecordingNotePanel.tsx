@@ -71,7 +71,7 @@ export function useRecordingNoteOpen(slug: string): { title: string; body: React
   ) : (
     <p className="text-muted-foreground px-5 py-6 text-sm">
       {[403, 404].includes(extractApiError(read.error).status)
-        ? 'These notes come from a channel you can’t read, so they can’t be opened here.'
+        ? 'These notes aren’t open to you. Their recording may have been deleted, or they come from a channel you can’t read.'
         : 'These notes couldn’t be opened. Close this and try again.'}
     </p>
   );
