@@ -182,7 +182,7 @@ function NoteBody({ record, onReload }: { record: NoteRecord; onReload: () => vo
       ) : null}
       {itemsNotUpdated ? (
         <p role="status" className="border-border bg-muted/40 text-muted-foreground rounded-lg border px-3 py-2 text-[13px]">
-          Your edit is saved. The note is too long to update its action items.
+          Your edit is saved. The action items did not update.
         </p>
       ) : null}
       <EditorContent editor={editor} />

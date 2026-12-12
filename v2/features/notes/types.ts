@@ -101,9 +101,10 @@ export interface NoteRecord {
   /** Whether this viewer may edit: for a copy, the Space's Owner and Contributors. */
   can_edit?: boolean;
   /**
-   * Save response only, on a recording's notes note (Backend cb99dea6): `true`
-   * when the HTML saved but was too big to read its action items back, so the
-   * recording's items stayed as they were. Absent on every other note.
+   * Save response only, on a recording's notes note: `true` when the HTML saved
+   * but the recording is gone or has no final notes, so its action items stay as
+   * they were. Otherwise the items update a few seconds later through a queued
+   * job and arrive as `.recording.notes.updated`. Absent on every other note.
    */
   items_not_updated?: boolean;
   /** The original a copy was made from, sent to the original's owner only. */

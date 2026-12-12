@@ -83,5 +83,5 @@ test("a chat reads its conversation again when its recording's notes move, and t
 test('a save too big to update the action items says so under the note', () => {
   const panel = read('v2/features/recording/RecordingNotePanel.tsx');
   assert.match(panel, /setItemsNotUpdated\(saved\.items_not_updated === true\);/);
-  assert.match(panel, /Your edit is saved\. The note is too long to update its action items\./);
+  assert.match(panel, /Your edit is saved\. The action items did not update\./);
 });
