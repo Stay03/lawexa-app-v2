@@ -35,10 +35,12 @@ export function putLiveNotes(payload: unknown): boolean {
   if (!live) return false;
   const current = held.get(event.recording_uuid);
   const notes = readFinishedNotes(event.notes);
-  // After Stop the live notes stop moving, while an edit of the notes or a
-  // task added from them is sent again at the same version: finished notes
-  // at the same version are kept, the newest arrival winning.
-  if (current && (current.live.version > live.version || (current.live.version === live.version && !notes))) return false;
+  // After Stop the live notes stop moving, while the finished notes keep
+  // changing (an edit, a task, an answered suggestion), each raising their own
+  // version: finished notes are kept unless what is held is newer.
+  if (current && current.live.version > live.version) return false;
+  if (current && !notes && current.live.version === live.version) return false;
+  if (current?.notes && notes && (current.notes.version ?? -1) > (notes.version ?? -1)) return false;
   held.set(event.recording_uuid, { live, notes: notes ?? current?.notes ?? null });
   for (const listener of listeners) listener();
   return true;
@@ -73,38 +75,32 @@ export function useRecordingNotes(
   );
   return {
     live: pickNewer(fromMessage.live_notes, broadcast?.live),
-    notes: newerFinishedNotes(
-      { notes: fromMessage.notes ?? null, version: fromMessage.live_notes?.version ?? null },
-      { notes: broadcast?.notes ?? null, version: broadcast?.live.version ?? null },
-    ),
+    notes: newerFinishedNotes(fromMessage.notes ?? null, broadcast?.notes ?? null),
   };
-}
-
-interface VersionedNotes {
-  notes: RecordingNotes | null;
-  /** The live notes' version that came with them; every notes update after Stop raises it too. */
-  version: number | null;
 }
 
 /**
  * The finished notes to show, from the message and the broadcast.
  *
- * The higher version wins: an edit of the notes, a task added from them, or
- * an answered suggestion each raise it (Backend, 12 December 2026). At the
- * same version the broadcast wins (it arrived after the message was read),
- * unless the message carries a later edit (`edited_at`). The broadcast is one
- * payload for every member, so its `can_edit` is always false: the reader's
- * own comes from the message.
+ * The higher `version` wins: every change after Stop raises it, in both
+ * (Backend 6259e844). At the same version the broadcast wins (it arrived after
+ * the message was read), unless the message carries a later edit
+ * (`edited_at`), which also covers servers from before the version. The
+ * broadcast is one payload for every member, so its `can_edit` is always
+ * false: the reader's own comes from the message.
  */
-export function newerFinishedNotes(message: VersionedNotes, broadcast: VersionedNotes): RecordingNotes | null {
-  const fromMessage = message.notes;
-  if (!broadcast.notes) return fromMessage;
-  if (!fromMessage) return broadcast.notes;
-  if ((message.version ?? -1) > (broadcast.version ?? -1)) return fromMessage;
-  const messageEdit = fromMessage.note?.edited_at ?? null;
-  const broadcastEdit = broadcast.notes.note?.edited_at ?? null;
-  if (message.version === broadcast.version && messageEdit && (!broadcastEdit || messageEdit > broadcastEdit)) return fromMessage;
-  return withReadersRight(broadcast.notes, fromMessage);
+export function newerFinishedNotes(fromMessage: RecordingNotes | null, broadcast: RecordingNotes | null): RecordingNotes | null {
+  if (!broadcast) return fromMessage;
+  if (!fromMessage) return broadcast;
+  const messageVersion = fromMessage.version ?? -1;
+  const broadcastVersion = broadcast.version ?? -1;
+  if (messageVersion > broadcastVersion) return fromMessage;
+  if (messageVersion === broadcastVersion) {
+    const messageEdit = fromMessage.note?.edited_at ?? null;
+    const broadcastEdit = broadcast.note?.edited_at ?? null;
+    if (messageEdit && (!broadcastEdit || messageEdit > broadcastEdit)) return fromMessage;
+  }
+  return withReadersRight(broadcast, fromMessage);
 }
 
 /** The broadcast's notes with the reader's own `can_edit` from the message. */

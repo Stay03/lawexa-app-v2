@@ -72,6 +72,7 @@ export function readFinishedNotes(value: unknown): RecordingNotes | null {
     action_items: actions,
     ...(suggestions ? { suggestions } : {}),
     ...(note !== undefined ? { note } : {}),
+    ...(typeof notes.version === 'number' && Number.isFinite(notes.version) ? { version: notes.version } : {}),
   };
 }
 

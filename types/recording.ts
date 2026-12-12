@@ -190,6 +190,13 @@ export interface RecordingNotes {
   suggestions?: RecordingSuggestion[];
   /** Absent from servers before notes were saved as notes. */
   note?: RecordingNotesNote | null;
+  /**
+   * Raised by 1 on every change after Stop (an edit read back, a task set or
+   * its stage synced, an answer linked), in the message and the broadcast
+   * alike, so the higher one is the newer (Backend 6259e844). Absent from
+   * servers before.
+   */
+  version?: number;
 }
 
 /** `.recording.notes.updated` (RecordingNotesUpdated): the live notes moved, on the chat's or channel's realtime channel. */

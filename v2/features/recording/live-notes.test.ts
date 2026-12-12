@@ -220,33 +220,39 @@ test('finished notes keep item ids, due dates, tasks, known suggestions and thei
   assert.equal(readFinishedNotes({ ...boardNotes, suggestions: [], note: null })?.note, null);
 });
 
-test('after Stop, notes sent again at the same version (an edit, a task) are kept; live notes alone are not', () => {
+test('after Stop, finished notes keep moving at the same live version, and an older notes version is dropped', () => {
   clearLiveNotes();
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: finished }), true);
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, version: 6 } }), true);
   assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last') }), false);
-  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: boardNotes }), true);
-  assert.equal(heldNotesFor('TEST-rec2')?.notes?.topic, boardNotes.topic);
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, topic: 'TEST DATA edited', version: 7 } }), true);
+  assert.equal(heldNotesFor('TEST-rec2')?.notes?.topic, 'TEST DATA edited');
+  // A late arrival of version 6 does not take the edit back.
+  assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(5, 'last'), notes: { ...boardNotes, version: 6 } }), false);
   assert.equal(putLiveNotes({ recording_uuid: 'TEST-rec2', live_notes: live(4, 'older'), notes: finished }), false);
   clearLiveNotes();
 });
 
 test("the newer finished notes show, with the reader's own edit right from the message", () => {
-  const fromMessage = readFinishedNotes({ ...boardNotes, note: { ...boardNotes.note, can_edit: true } });
+  const fromMessage = readFinishedNotes({ ...boardNotes, version: 5, note: { ...boardNotes.note, can_edit: true } });
   const withTask = readFinishedNotes({
     ...boardNotes,
+    version: 6,
     action_items: [{ ...boardNotes.action_items[0], task: { uuid: 't1', stage: 'queued' } }],
   });
-  // The broadcast came later: it wins, keeping the message's can_edit.
-  const shown = newerFinishedNotes({ notes: fromMessage, version: 5 }, { notes: withTask, version: 6 });
+  // The broadcast is newer: it wins, keeping the message's can_edit.
+  const shown = newerFinishedNotes(fromMessage, withTask);
   assert.equal(shown?.action_items[0].task?.uuid, 't1');
   assert.equal(shown?.note?.can_edit, true);
-  // A message read again with a higher version wins over an older broadcast.
-  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 7 }, { notes: withTask, version: 6 }), fromMessage);
-  // Same version: the broadcast, unless the message holds a later edit.
-  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 6 }, { notes: withTask, version: 6 })?.action_items[0].task?.uuid, 't1');
+  // A message read again at a higher version wins over an older broadcast.
+  const reread = readFinishedNotes({ ...boardNotes, version: 7 });
+  assert.equal(newerFinishedNotes(reread, withTask), reread);
+  // Same version (or a server from before versions): the broadcast, unless the message holds a later edit.
+  const sameNoVersion = readFinishedNotes(boardNotes);
+  const taskNoVersion = readFinishedNotes({ ...boardNotes, action_items: [{ ...boardNotes.action_items[0], task: { uuid: 't2', stage: 'queued' } }] });
+  assert.equal(newerFinishedNotes(sameNoVersion, taskNoVersion)?.action_items[0].task?.uuid, 't2');
   const editedMessage = readFinishedNotes({ ...boardNotes, note: { ...boardNotes.note, edited_at: '2026-12-12T03:00:00Z' } });
-  assert.equal(newerFinishedNotes({ notes: editedMessage, version: 6 }, { notes: withTask, version: 6 }), editedMessage);
+  assert.equal(newerFinishedNotes(editedMessage, taskNoVersion), editedMessage);
   // Either side missing.
-  assert.equal(newerFinishedNotes({ notes: null, version: null }, { notes: withTask, version: 6 }), withTask);
-  assert.equal(newerFinishedNotes({ notes: fromMessage, version: 5 }, { notes: null, version: null }), fromMessage);
+  assert.equal(newerFinishedNotes(null, withTask), withTask);
+  assert.equal(newerFinishedNotes(fromMessage, null), fromMessage);
 });
