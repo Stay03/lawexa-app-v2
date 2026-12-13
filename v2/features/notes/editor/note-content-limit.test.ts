@@ -25,4 +25,5 @@ test('the autosave pause and the editor notice both read the one limit', () => {
   assert.match(pause, /const next = isOverContentLimit\(draft\);/);
   const screen = readFileSync(join(process.cwd(), 'v2', 'features', 'notes', 'editor', 'NoteEditorScreen.tsx'), 'utf8');
   assert.match(screen, /A note holds up to \{NOTE_CONTENT_LIMIT\.toLocaleString\(\)\} characters\./);
+  assert.match(screen, /Saving is paused until this note is shorter\. Anything already saved is\s+not affected\./);
 });
