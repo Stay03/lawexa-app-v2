@@ -136,7 +136,7 @@ export function createNoteExtensions({
     Placeholder.configure({ placeholder }),
     Image.configure({
       // Uploaded images arrive as URLs from `POST /files`; a base64 paste would
-      // be embedded in the note body and count against the 5MB content cap.
+      // be embedded in the note body and count against the 1MB content cap.
       allowBase64: false,
       HTMLAttributes: { class: 'rounded-xl max-w-full h-auto' },
     }),
