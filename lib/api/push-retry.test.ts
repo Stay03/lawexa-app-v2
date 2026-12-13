@@ -5,32 +5,34 @@ import { shouldRetryForPush, waitForRetry, type RetryableError } from './push-re
 
 /* The API's restart gap on a push: which failed requests are sent once more. */
 
-function failed(method: string, status?: number, contentType?: string): RetryableError {
+/** A failed request. `proxy` is the proxy's plain-text reply; otherwise the API's JSON one. */
+function failed(method: string, status?: number, from: 'proxy' | 'api' = 'proxy'): RetryableError {
+  if (status === undefined) return { config: { method } };
   return {
     config: { method },
     response:
-      status === undefined
-        ? undefined
-        : { status, headers: contentType ? { 'content-type': contentType } : {} },
+      from === 'proxy'
+        ? { status, headers: { 'content-type': 'text/plain; charset=utf-8' }, data: `${status} page not found` }
+        : { status, headers: { 'content-type': 'application/json' }, data: { success: false, message: 'TEST DATA' } },
   };
 }
 
-test('a 502 or 503 is retried for any method', () => {
+test("the proxy's 502, 503 and plain-text 404 are retried for any method", () => {
   for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
-    assert.equal(shouldRetryForPush(failed(method, 502, 'text/html')), true, `${method} 502`);
-    assert.equal(shouldRetryForPush(failed(method, 503, 'text/plain')), true, `${method} 503`);
+    for (const status of [502, 503, 404]) {
+      assert.equal(shouldRetryForPush(failed(method, status)), true, `${method} ${status}`);
+    }
   }
+  assert.equal(shouldRetryForPush({ config: { method: 'post' }, response: { status: 502, data: '' } }), true, 'an empty body');
 });
 
-test("the proxy's plain-text 404 is retried for any method", () => {
-  assert.equal(shouldRetryForPush(failed('get', 404, 'text/plain; charset=utf-8')), true);
-  assert.equal(shouldRetryForPush(failed('post', 404, 'text/plain; charset=utf-8')), true);
-  assert.equal(shouldRetryForPush(failed('delete', 404)), true, 'a 404 with no content type is not JSON');
-});
-
-test("the API's own JSON 404 is never retried", () => {
-  assert.equal(shouldRetryForPush(failed('get', 404, 'application/json')), false);
-  assert.equal(shouldRetryForPush(failed('post', 404, 'application/json; charset=UTF-8')), false);
+test("the API's own JSON 404 and 503 are never retried", () => {
+  for (const method of ['get', 'post']) {
+    assert.equal(shouldRetryForPush(failed(method, 404, 'api')), false, `${method} 404`);
+    assert.equal(shouldRetryForPush(failed(method, 503, 'api')), false, `${method} 503`);
+  }
+  // A JSON body counts even when the content type is missing.
+  assert.equal(shouldRetryForPush({ config: { method: 'post' }, response: { status: 503, headers: {}, data: { message: 'TEST DATA' } } }), false);
 });
 
 test('a 504 or no response is retried for reads only', () => {
@@ -44,7 +46,7 @@ test('a 504 or no response is retried for reads only', () => {
 
 test('other failures, a cancelled request and a second failure are not retried', () => {
   for (const status of [400, 401, 403, 422, 429, 500]) {
-    assert.equal(shouldRetryForPush(failed('get', status, 'application/json')), false, `${status}`);
+    assert.equal(shouldRetryForPush(failed('get', status, 'api')), false, `${status}`);
   }
   assert.equal(shouldRetryForPush({ ...failed('get'), code: 'ERR_CANCELED' }), false);
   assert.equal(shouldRetryForPush({ config: { method: 'get', pushRetried: true }, response: { status: 502 } }), false);

@@ -5,11 +5,13 @@
  * wrong. The client waits 3 s and sends it once more.
  *
  * Which failures:
- *   502, 503   any method: the proxy answered for an API that was not there,
- *              so the request never reached it and a write is not done twice.
- *   404 text   any method: while no API container is listed the proxy has no
- *              route and answers a plain-text "404 page not found". The API's
- *              own 404s are JSON, so a 404 that is not JSON never reached it.
+ *   502, 503, 404 from the proxy   any method. While no API container is
+ *              listed the proxy answers a plain-text "404 page not found";
+ *              while the new one starts it answers 502 or 503. The request
+ *              never reached the API, so a write is not done twice. The API's
+ *              own answers are JSON (a 503 refusal, a 404 for a missing
+ *              record), so a reply with a JSON body is the API's and is not
+ *              retried.
  *   504, none  GET and HEAD only: a write may have reached the old API before
  *              it stopped, so only reads are sent again.
  * A cancelled request is never retried, and no request is retried twice.
@@ -21,24 +23,26 @@ export const PUSH_RETRY_MS = 3000;
 export interface RetryableError {
   code?: string;
   config?: { method?: string; pushRetried?: boolean } | null;
-  response?: { status?: number; headers?: Record<string, unknown> | null } | null;
+  response?: { status?: number; headers?: Record<string, unknown> | null; data?: unknown } | null;
 }
 
 const READS = new Set(['get', 'head']);
+const PROXY_STATUSES = new Set([404, 502, 503]);
 
-/** A 404 from the proxy, not the API: its body is not JSON. */
-function isProxyNotFound(response: RetryableError['response']): boolean {
-  if (response?.status !== 404) return false;
+/** The API answered: a JSON content type, or a body axios read as JSON. */
+function isApiAnswer(response: NonNullable<RetryableError['response']>): boolean {
   const type = response.headers?.['content-type'];
-  return !(typeof type === 'string' && type.toLowerCase().includes('application/json'));
+  if (typeof type === 'string' && type.toLowerCase().includes('application/json')) return true;
+  return typeof response.data === 'object' && response.data !== null;
 }
 
 export function shouldRetryForPush(error: RetryableError): boolean {
   const config = error.config;
   if (!config || config.pushRetried) return false;
   if (error.code === 'ERR_CANCELED') return false;
-  const status = error.response?.status;
-  if (status === 502 || status === 503 || isProxyNotFound(error.response)) return true;
+  const response = error.response;
+  const status = response?.status;
+  if (response && status !== undefined && PROXY_STATUSES.has(status)) return !isApiAnswer(response);
   const read = READS.has((config.method ?? 'get').toLowerCase());
   return read && (status === undefined || status === 504);
 }
