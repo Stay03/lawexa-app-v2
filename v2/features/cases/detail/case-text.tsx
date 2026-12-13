@@ -91,8 +91,11 @@ function AuthorityLinkedText({ text }: { text: string }) {
  * points, quoted passages) while still letting the browser wrap normally — which
  * is what `pre-wrap` would not do, since that also preserves the incidental
  * indentation that survives a copy-paste out of a PDF.
+ *
+ * `marked` paints the words with the passage wash (`doc-passage-mark` in
+ * case-document.css): a principle's passage shown on its own.
  */
-export function CaseText({ value }: { value: string }) {
+export function CaseText({ value, marked = false }: { value: string; marked?: boolean }) {
   const paragraphs = caseTextParagraphs(value);
   if (paragraphs.length === 0) return null;
 
@@ -103,7 +106,13 @@ export function CaseText({ value }: { value: string }) {
         if (!match) {
           return (
             <p key={index} className="whitespace-pre-line">
-              <AuthorityLinkedText text={paragraph} />
+              {marked ? (
+                <span className="doc-passage-mark">
+                  <AuthorityLinkedText text={paragraph} />
+                </span>
+              ) : (
+                <AuthorityLinkedText text={paragraph} />
+              )}
             </p>
           );
         }

@@ -134,3 +134,15 @@ test('the full-judgment page and the panel find the passage with one hook', () =
   assert.match(read('report/CaseReportScreen.tsx'), /useJudgmentHighlight\(quote\)/);
   assert.match(read('detail/judgment-panel/PrinciplePanel.tsx'), /useJudgmentHighlight\(text \? quote : null\)/);
 });
+
+test("the locked passage sits in the judgment's own text with the passage wash, no box (Stay, 13 Dec: option a)", () => {
+  const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
+  const locked = panel.slice(panel.indexOf('function LockedPassage'), panel.indexOf('function centre'));
+  assert.match(locked, /<div ref=\{centre\} className="doc-prose my-3 scroll-mb-48">\s*<CaseText value=\{passage\} marked \/>/);
+  assert.doesNotMatch(locked, /blockquote|border-l|rounded-xl|bg-primary\/5/);
+  assert.match(read('detail/case-text.tsx'), /<span className="doc-passage-mark">/);
+  const css = read('detail/case-document.css');
+  const rule = css.slice(css.indexOf('.v2-case-doc .doc-passage-mark {'));
+  assert.match(rule, /background-color: color-mix\(in oklab, var\(--primary\) 26%, var\(--popover\)\);/);
+  assert.match(rule, /box-decoration-break: clone;/);
+});

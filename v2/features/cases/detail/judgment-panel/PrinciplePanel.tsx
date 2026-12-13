@@ -88,16 +88,12 @@ function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockR
   return (
     <div className="v2-case-doc flex min-h-full flex-col px-5 pt-5">
       <Filler paragraphs={JUDGMENT_FILLER_BEFORE} />
-      {/* In the middle of the panel when it opens, as the whole judgment's
-          passage is; the scroll margin keeps it clear of the offer below. */}
-      <blockquote
-        ref={centre}
-        className="my-5 scroll-mb-48 rounded-xl border-l-2 border-primary bg-primary/5 px-4 py-3"
-      >
-        <div className="doc-prose">
-          <CaseText value={passage} />
-        </div>
-      </blockquote>
+      {/* In the judgment's own text, with the whole judgment's wash on its
+          words (Stay, 13 December 2026: option a), in the middle of the panel
+          when it opens; the scroll margin keeps it clear of the offer below. */}
+      <div ref={centre} className="doc-prose my-3 scroll-mb-48">
+        <CaseText value={passage} marked />
+      </div>
       <Filler paragraphs={JUDGMENT_FILLER_AFTER} />
       {/* Pinned to the panel's foot over the blur (Stay: "so there is an
           upgrade message"), so it shows without a scroll at every size. */}
