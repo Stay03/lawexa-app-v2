@@ -9,7 +9,7 @@ import { BookmarkButton } from '@/v2/features/bookmarks/BookmarkButton';
 import { AddToFolderButton } from '@/v2/features/folders/picker/AddToFolderButton';
 import { ShareButton } from '@/v2/features/sharing/ShareButton';
 import { FeedbackButton } from '@/v2/features/feedback/FeedbackButton';
-import { GUEST_OFFER_ID } from './states';
+import { GUEST_OFFER_ID, OFFER_BAR_ID } from './states';
 
 /**
  * The case action row — save, share, and the full judgment when one exists.
@@ -75,8 +75,14 @@ export function CaseActions({
 }
 
 /** Brings the account offer into view and puts focus on its first link, so a
- *  keyboard reader lands where a sighted one looks. */
+ *  keyboard reader lands where a sighted one looks. On a computer the offer is
+ *  the bar along the screen's foot, always in view, so it only takes focus. */
 function showGuestOffer() {
+  const bar = document.getElementById(OFFER_BAR_ID);
+  if (bar && bar.offsetParent !== null) {
+    bar.querySelector<HTMLElement>('a')?.focus();
+    return;
+  }
   const offer = document.getElementById(GUEST_OFFER_ID);
   if (!offer) return;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

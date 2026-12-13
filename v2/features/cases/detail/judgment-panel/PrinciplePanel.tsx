@@ -86,7 +86,7 @@ function JudgmentText({ slug, quote }: { slug: string; quote: string }) {
 
 function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockReader }) {
   return (
-    <div className="v2-case-doc flex min-h-full flex-col px-5 pt-5">
+    <div className="v2-case-doc flex min-h-full flex-col px-5 pt-5 xl:pb-6">
       <Filler paragraphs={JUDGMENT_FILLER_BEFORE} />
       {/* In the judgment's own text, with the whole judgment's wash on its
           words (Stay, 13 December 2026: option a), in the middle of the panel
@@ -96,8 +96,9 @@ function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockR
       </div>
       <Filler paragraphs={JUDGMENT_FILLER_AFTER} />
       {/* Pinned to the panel's foot over the blur (Stay: "so there is an
-          upgrade message"), so it shows without a scroll at every size. */}
-      <div className="sticky bottom-0 -mx-5 mt-6 bg-gradient-to-t from-popover from-75% to-transparent px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          upgrade message"), so it shows without a scroll. On a phone only: on a
+          computer the page's one offer bar runs under the panel (CaseOfferBar). */}
+      <div className="sticky bottom-0 -mx-5 mt-6 bg-gradient-to-t from-popover from-75% to-transparent px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] xl:hidden">
         <div className="flex flex-col items-start gap-3 border-t border-border/60 pt-4">
           <GuestOfferContent reader={reader} />
         </div>

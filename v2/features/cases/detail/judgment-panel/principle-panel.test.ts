@@ -146,3 +146,41 @@ test("the locked passage sits in the judgment's own text with the passage wash, 
   assert.match(rule, /background-color: color-mix\(in oklab, var\(--primary\) 26%, var\(--popover\)\);/);
   assert.match(rule, /box-decoration-break: clone;/);
 });
+
+test('a locked case shows one offer bar on a computer; a case that came whole shows none (Stay, 13 Dec: option 3)', () => {
+  const screen = read('detail/CaseScreen.tsx');
+  assert.match(screen, /const lockReader = detail !== null \? caseLockReader\(detail, role\) : null;/);
+  assert.match(screen, /const locked = lockReader !== null;/);
+  assert.match(screen, /\{lockReader \? <CaseOfferBar reader=\{lockReader\} \/> : null\}/);
+  assert.equal(screen.match(/<CaseOfferBar /g)?.length, 1, 'the bar is rendered in one place');
+  // After the row that holds the reading and the panel, outside the panel, so it
+  // shows whether the panel is open or closed.
+  assert.ok(screen.indexOf('<CaseOfferBar') > screen.indexOf('<PrinciplePanel'), 'the bar comes after the panel');
+});
+
+test('the bar is pinned to the foot on a computer only, and phones keep their own offers', () => {
+  const states = read('detail/states.tsx');
+  const bar = states.slice(states.indexOf('export function CaseOfferBar'));
+  assert.match(bar, /className="sticky bottom-0 z-30 -mt-16 hidden h-16 [^"]*xl:flex"/);
+  assert.match(bar, /\{reader === 'member' \? <SeePlansButton \/> : <AccountOfferButtons className="flex-nowrap" \/>\}/);
+  for (const name of ['function LockedSummaryNotice', 'export function GuestOffer(']) {
+    const block = states.slice(states.indexOf(name), states.indexOf(name) + 400);
+    assert.match(block, /className="flex scroll-mt-6 [^"]*xl:hidden"/, `${name} hides on a computer`);
+  }
+  const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
+  assert.match(panel, /<div className="sticky bottom-0 -mx-5 [^"]*from-popover[^"]* xl:hidden">/);
+});
+
+test('the bar covers no last line of either column', () => {
+  const screen = read('detail/CaseScreen.tsx');
+  assert.match(screen, /locked && 'xl:pb-24'/);
+  assert.match(screen, /locked \? 'xl:h-\[calc\(100dvh-8\.25rem\)\]' : 'xl:h-\[calc\(100dvh-4\.25rem\)\]'/);
+  assert.match(read('detail/judgment-panel/PrinciplePanel.tsx'), /"v2-case-doc flex min-h-full flex-col px-5 pt-5 xl:pb-6"/);
+});
+
+test("on a computer the guest's Full judgment button focuses the bar instead of scrolling", () => {
+  const actions = read('detail/CaseActions.tsx');
+  const fn = actions.slice(actions.indexOf('function showGuestOffer'));
+  assert.match(fn, /const bar = document\.getElementById\(OFFER_BAR_ID\);\s*if \(bar && bar\.offsetParent !== null\) \{\s*bar\.querySelector<HTMLElement>\('a'\)\?\.focus\(\);\s*return;/);
+  assert.ok(fn.indexOf('OFFER_BAR_ID') < fn.indexOf('GUEST_OFFER_ID'), 'the bar is checked before the page offer');
+});

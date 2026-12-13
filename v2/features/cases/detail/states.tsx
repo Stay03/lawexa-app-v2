@@ -199,7 +199,7 @@ function LockedSummaryNotice({ reader }: { reader: CaseLockReader }) {
   return (
     <div
       id={GUEST_OFFER_ID}
-      className="flex scroll-mt-6 flex-col items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-5"
+      className="flex scroll-mt-6 flex-col items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-5 xl:hidden"
     >
       <GuestOfferContent reader={reader} />
     </div>
@@ -218,9 +218,44 @@ export function GuestOffer({ reader }: { reader: CaseLockReader }) {
   return (
     <div
       id={GUEST_OFFER_ID}
-      className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border/60 pt-5"
+      className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border/60 pt-5 xl:hidden"
     >
       <GuestOfferContent reader={reader} />
+    </div>
+  );
+}
+
+/** The bar's anchor, for the guest's "Full judgment" button on a computer. */
+export const OFFER_BAR_ID = 'case-offer-bar';
+
+/**
+ * A locked case's ONE offer on a computer (xl and up; Stay, 13 December 2026,
+ * thread 0030534a, option 3): a bar along the foot of the screen, under the
+ * reading and the judgment panel alike, open or closed. Neither column shows an
+ * offer of its own there (`xl:hidden` on the page's offers and on the panel's
+ * pinned one). Below xl the page and the sheet keep their own offers, as before.
+ * It overlaps the end of the page by its own height (`-mt-16`), so it adds no
+ * scroll; the column and the panel keep that room clear (CaseScreen).
+ */
+export function CaseOfferBar({ reader }: { reader: CaseLockReader }) {
+  return (
+    <div
+      id={OFFER_BAR_ID}
+      role="region"
+      aria-label="Subscribe"
+      className="sticky bottom-0 z-30 -mt-16 hidden h-16 items-center gap-4 border-t border-border bg-popover px-6 shadow-[0_-12px_32px_-24px_rgba(0,0,0,0.35)] xl:flex"
+    >
+      <span
+        aria-hidden
+        className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+      >
+        <Lock className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-foreground">{CASE_LOCK_TITLE}</p>
+        <p className="truncate text-sm text-muted-foreground">{CASE_LOCK_BODY}</p>
+      </div>
+      {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons className="flex-nowrap" />}
     </div>
   );
 }

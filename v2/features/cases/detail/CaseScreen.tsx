@@ -25,6 +25,7 @@ import {
   CaseErrorState,
   CaseHardLimitState,
   CaseNotFoundState,
+  CaseOfferBar,
 } from './states';
 import { isAccountRole } from '@/v2/runtime/account';
 import {
@@ -249,7 +250,9 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
   // for a reader the case came whole to, with the prefetch header (no view,
   // its own rate bucket; Backend, 11 December 2026).
   const queryClient = useQueryClient();
-  const locked = detail !== null && caseLockReader(detail, role) !== null;
+  // A locked case's reader (guest or member), or null for a case that came whole.
+  const lockReader = detail !== null ? caseLockReader(detail, role) : null;
+  const locked = lockReader !== null;
   const readsWhole = detail !== null && readsFullJudgment(detail, locked);
   const opener = useMemo<PrincipleOpener>(
     () => ({
@@ -369,6 +372,8 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
             className={cn(
               'v2-case-doc relative mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-5 sm:pt-8',
               !signedIn && 'pb-24',
+              // Clear of the offer bar along the screen's foot (CaseOfferBar).
+              locked && 'xl:pb-24',
             )}
           >
             <ReadingProgress />
@@ -424,7 +429,9 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
             <SidePanelValueProvider url={draftUrl} offsets={NO_OFFSETS} space={null} frame="card" kinds={PRINCIPLE_KINDS}>
               <div
                 className={cn(
-                  'contents xl:sticky xl:top-3 xl:my-3 xl:mr-3 xl:flex xl:h-[calc(100dvh-4.25rem)] xl:shrink-0 xl:self-start',
+                  'contents xl:sticky xl:top-3 xl:my-3 xl:mr-3 xl:flex xl:shrink-0 xl:self-start',
+                  // Above the offer bar, when there is one (its 4rem).
+                  locked ? 'xl:h-[calc(100dvh-8.25rem)]' : 'xl:h-[calc(100dvh-4.25rem)]',
                   showDocked ? 'xl:w-[min(34rem,40%)]' : 'xl:w-[min(44rem,48%)]',
                 )}
               >
@@ -433,7 +440,7 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
                   slug={slug}
                   caseName={formatCaseName(detail.display_title || detail.title)}
                   opening={opening}
-                  reader={caseLockReader(detail, role) ?? 'member'}
+                  reader={lockReader ?? 'member'}
                 />
               </div>
             </SidePanelValueProvider>
@@ -476,6 +483,7 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
 
           {keyboardDebug ? <KeyboardDebugReadout /> : null}
         </div>
+        {lockReader ? <CaseOfferBar reader={lockReader} /> : null}
       </CaseChatHost>
     </SidePanelHostProvider>
   );
