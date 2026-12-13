@@ -95,7 +95,8 @@ test('the locked principles: the first whole, the next fading, then the offer in
   const states = detail('states.tsx');
   assert.match(states, /export const CASE_LOCK_TITLE = 'Subscribe to read the full case';/);
   assert.match(states, /export const CASE_LOCK_BODY = 'The full principles and the summary come with a Lawexa plan\.';/);
-  assert.match(states, /className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border\/60 pt-5"/);
+  // On a computer the page's one offer bar stands in for it (CaseOfferBar).
+  assert.match(states, /className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border\/60 pt-5 xl:hidden"/);
 });
 
 test('the server’s first report entry draws as a principle with its caption and no link', () => {
