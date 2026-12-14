@@ -41,8 +41,14 @@ export type SuggestionState =
  * A suggestion's button: "sending" for `SUGGESTION_GUARD_MS` after this
  * reader's tap, then done once the server names Lawexa's answer, else ready.
  */
-export function suggestionState(suggestion: RecordingSuggestion, tappedAt: number | null, now: number): SuggestionState {
-  if (tappedAt !== null && now - tappedAt < SUGGESTION_GUARD_MS) return { kind: 'sending' };
+export function suggestionState(
+  suggestion: RecordingSuggestion,
+  tappedAt: number | null,
+  now: number,
+  /** The tap's send has not settled yet: the guard holds past its time until it does. */
+  pending = false,
+): SuggestionState {
+  if (pending || (tappedAt !== null && now - tappedAt < SUGGESTION_GUARD_MS)) return { kind: 'sending' };
   if (suggestion.answer_message_ref != null) return { kind: 'done', answerRef: suggestion.answer_message_ref };
   return { kind: 'ready' };
 }

@@ -70,7 +70,8 @@ function AddForm({
   const membersQuery = useQuery(spacesQueries.allMembers(space.uuid, { viewerId }));
   // Only owners and editors may own a task, as on the board itself.
   const owners = useMemo(() => personOptions(membersQuery.data ?? [], [], { movers: true }), [membersQuery.data]);
-  const create = useCreateTask(space.uuid);
+  // Every failure shows in the dialog (addToBoardFailure), so no toast too.
+  const create = useCreateTask(space.uuid, { silentError: true });
 
   const [title, setTitle] = useState(() => taskTitleFor(item));
   const [dueDate, setDueDate] = useState(item.due_date ?? '');

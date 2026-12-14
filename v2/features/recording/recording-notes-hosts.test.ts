@@ -42,7 +42,12 @@ test("a Space channel opens notes on its sheet (?panel=notes:{slug}) and gives t
 test('a suggestion in a Space tags Lawexa, and a thread’s task goes to its parent channel with the thread linked', () => {
   const hook = read('v2/features/recording/use-channel-notes-host.ts');
   assert.match(hook, /content: `@lawexa \$\{suggestion\.prompt\}`/);
+  // A send the server did not read as a summons (no `ai`) says so instead of passing as sent.
+  assert.match(hook, /if \(!ai\) return 'Lawexa didn’t pick this up in this channel\.';\s*if \(ai\.status === 'dispatched'\) return null;/);
   assert.match(hook, /channel\?\.is_thread \? \(channel\.parent_channel_uuid \?\? null\) : channelUuid/);
+  // Add to board only for who may make tasks there: the server's addContent (owner, editor).
+  assert.match(hook, /const makesTasks = spaceDetail\.data\?\.data \? canAddContent\(spaceDetail\.data\.data\) : false;/);
+  assert.match(hook, /space: boardChannel && makesTasks \? \{ uuid: spaceUuid, channelUuid: boardChannel, threadUuid \} : null,/);
   const dialog = read('v2/features/recording/AddToBoardDialog.tsx');
   assert.match(dialog, /thread: space\.threadUuid,/);
   assert.match(dialog, /recording: \{ recording_uuid: recordingUuid, action_item_id: item\.id \}/);
@@ -65,7 +70,8 @@ test('live notes stay read only: only the finished notes open the note', () => {
 
 test('a Space channel reads a recording message again when its notes move or its notes_version passes the cached one', () => {
   const room = read('v2/features/channels/room.ts');
-  assert.match(room, /const event = readNotesMoved\(payload\);\s*if \(!event \|\| event\.target\.type !== 'space' \|\| typeof event\.message_ref !== 'string'\) return;\s*markNotesMoved\(event\.recording_uuid\);\s*refreshRecordingMessage\(queryClient, event\.target\.channel_uuid \?\? channelUuid, event\.message_ref\);/);
+  // A move with no message yet (message_ref null) still marks the notes moved.
+  assert.match(room, /const event = readNotesMoved\(payload\);\s*if \(!event \|\| event\.target\.type !== 'space'\) return;\s*markNotesMoved\(event\.recording_uuid\);\s*if \(typeof event\.message_ref !== 'string'\) return;\s*refreshRecordingMessage\(queryClient, event\.target\.channel_uuid \?\? channelUuid, event\.message_ref\);/);
   assert.match(room, /const held = findCachedMessage\(queryClient, payload\.channel_uuid, payload\.uuid\);\s*applyMessageUpdated\(queryClient, payload\);\s*if \(notesMovedPast\(held, payload\)\) refreshRecordingMessage\(/);
   const refresh = read('v2/features/channels/recording-refresh.ts');
   assert.match(refresh, /messagesApi\s*\.show\(channelUuid, messageUuid\)\s*\.then\(\(response\) => applyMessageUpdated\(queryClient, response\.data\)\)/);

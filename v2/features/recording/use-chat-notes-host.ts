@@ -27,7 +27,7 @@ export function useChatNotesHost(jumpToMessage: (messageId: number) => boolean):
       openNote: (note) => openPanel({ kind: 'note', slug: note.slug }),
       // The chat's own send: a refusal (out of messages) shows where every send's does.
       sendSuggestion: async (suggestion, recordingUuid) => {
-        sendSuggestion(suggestion.prompt, { recording_uuid: recordingUuid, suggestion_id: suggestion.id });
+        await sendSuggestion(suggestion.prompt, { recording_uuid: recordingUuid, suggestion_id: suggestion.id });
         return null;
       },
       showAnswer: (answerRef) => {

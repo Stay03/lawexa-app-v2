@@ -95,7 +95,10 @@ test('the broadcast says only that the notes moved: every known change is read, 
   assert.equal(readNotesMoved(null), null);
   assert.equal(readNotesMoved({ ...event, recording_uuid: undefined }), null);
   assert.equal(readNotesMoved({ ...event, target: { type: 'folder', uuid: 'x' } }), null);
-  assert.equal(readNotesMoved({ ...event, message_ref: undefined }), null);
+  // A move before the recording has a message (message_ref null, RecordingNotesUpdated::for) is still a move.
+  const early = readNotesMoved({ ...event, message_ref: null });
+  assert.notEqual(early, null);
+  assert.equal(early?.message_ref, null);
 });
 
 test('the card: listening, writing after Stop, failed, then "Notes: {topic}"; an old message keeps the recording card', () => {

@@ -371,8 +371,9 @@ export function useChannelRoom(
     // Lawexa taking notes here noted more: every member reads the message again and its card shows them.
     room.listen(EVT_RECORDING_NOTES_UPDATED, (payload: unknown) => {
       const event = readNotesMoved(payload);
-      if (!event || event.target.type !== 'space' || typeof event.message_ref !== 'string') return;
+      if (!event || event.target.type !== 'space') return;
       markNotesMoved(event.recording_uuid);
+      if (typeof event.message_ref !== 'string') return;
       refreshRecordingMessage(queryClient, event.target.channel_uuid ?? channelUuid, event.message_ref);
     });
 

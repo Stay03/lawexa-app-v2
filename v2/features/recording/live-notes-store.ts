@@ -32,8 +32,9 @@ export function readNotesMoved(payload: unknown): RecordingNotesUpdatedEvent | n
   if (typeof event.recording_uuid !== 'string' || !target) return null;
   if (target.type !== 'conversation' && target.type !== 'space') return null;
   if (typeof target.uuid !== 'string') return null;
-  const ref = event.message_ref;
-  if (typeof ref !== 'string' && typeof ref !== 'number') return null;
+  // Null while the recording has no message yet: still a move (a chat reads
+  // its conversation again), only a Space has no message to read.
+  const ref = typeof event.message_ref === 'string' || typeof event.message_ref === 'number' ? event.message_ref : null;
   const change = CHANGES.find((entry) => entry === event.changed);
   return {
     recording_uuid: event.recording_uuid,

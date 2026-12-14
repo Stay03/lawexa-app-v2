@@ -361,13 +361,12 @@ export function ConversationScreen({
   // A suggested action under a recording's notes: the same send, carrying the
   // suggestion so the server links this turn's answer to it (notes-host.tsx).
   const sendSuggestion = useCallback(
-    (message: string, link: RecordingSuggestionLink) => {
+    // Settles when the send does, so the card's double-tap guard holds until then.
+    async (message: string, link: RecordingSuggestionLink) => {
       if (!canSend) return;
-      void (async () => {
-        const outcome = await submit(message, [], null, null, null, link);
-        if (!outcome) return;
-        reportFollowUpRefusal({ conversationId, text: message, sentence: outcome.refused });
-      })();
+      const outcome = await submit(message, [], null, null, null, link);
+      if (!outcome) return;
+      reportFollowUpRefusal({ conversationId, text: message, sentence: outcome.refused });
     },
     [canSend, submit, conversationId],
   );

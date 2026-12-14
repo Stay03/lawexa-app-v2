@@ -29,7 +29,7 @@ interface V2ChatContextValue {
    * suggestion named, so the server links the answer to it. `null` outside a
    * chat screen, where the notes card offers no suggestions.
    */
-  sendSuggestion: ((message: string, link: RecordingSuggestionLink) => void) | null;
+  sendSuggestion: ((message: string, link: RecordingSuggestionLink) => Promise<void>) | null;
   isStreaming: boolean;
   /** Whether the reader may send in this chat (the controller's `canSend`). */
   canSend: boolean;
@@ -92,7 +92,7 @@ export function V2ChatProvider({
 }: {
   children: React.ReactNode;
   sendMessage: (message: string) => void;
-  sendSuggestion?: ((message: string, link: RecordingSuggestionLink) => void) | null;
+  sendSuggestion?: ((message: string, link: RecordingSuggestionLink) => Promise<void>) | null;
   isStreaming: boolean;
   canSend: boolean;
   conversationId: string;

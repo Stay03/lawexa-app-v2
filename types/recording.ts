@@ -211,8 +211,8 @@ export type RecordingNotesChange = 'live_notes' | 'notes' | 'items' | 'task_link
 export interface RecordingNotesUpdatedEvent {
   recording_uuid: string;
   target: { type: 'conversation' | 'space'; uuid: string; channel_uuid?: string };
-  /** The message's uuid in a Space channel, its id in a chat. */
-  message_ref: string | number;
+  /** The message's uuid in a Space channel, its id in a chat; null while the recording has no message yet (RecordingNotesUpdated::for). */
+  message_ref: string | number | null;
   version: number | null;
   /** The notes note; null before Stop. */
   note_id: number | null;

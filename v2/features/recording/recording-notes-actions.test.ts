@@ -58,6 +58,14 @@ test('a tapped suggestion waits out the guard, then shows as done and can run ag
   assert.deepEqual(suggestionState(suggestion(), tapped, tapped + SUGGESTION_GUARD_MS), { kind: 'ready' });
 });
 
+test('a send that has not settled holds the guard past its time, so a second tap cannot send it twice', () => {
+  const tapped = 1_000;
+  const late = tapped + SUGGESTION_GUARD_MS * 4;
+  assert.deepEqual(suggestionState(suggestion(), tapped, late, true), { kind: 'sending' });
+  assert.deepEqual(suggestionState(suggestion({ answer_message_ref: 'm9' }), tapped, late, true), { kind: 'sending' });
+  assert.deepEqual(suggestionState(suggestion(), tapped, late, false), { kind: 'ready' });
+});
+
 test('notes from before suggestions show none, and at most four show', () => {
   const notes = (suggestions?: RecordingSuggestion[]): RecordingNotes => ({
     topic: 'T',

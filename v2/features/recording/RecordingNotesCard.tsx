@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronRight, FileText, KanbanSquare, Loader2, NotebookPen, Play, Sparkles } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -253,18 +253,37 @@ function SuggestionButton({
 }) {
   const [tappedAt, setTappedAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
+  // The tap's send has not settled: a slow send or a long answer keeps the
+  // guard on past its 5 s, so a second tap cannot send the prompt twice.
+  const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const state = suggestionState(suggestion, tappedAt, now);
+  const guardTimer = useRef<number | null>(null);
+  const state = suggestionState(suggestion, tappedAt, now, pending);
+
+  useEffect(
+    () => () => {
+      if (guardTimer.current !== null) window.clearTimeout(guardTimer.current);
+    },
+    [],
+  );
 
   const run = () => {
     if (state.kind === 'sending') return;
     const at = Date.now();
     setTappedAt(at);
     setNow(at);
+    setPending(true);
     setRefusal(null);
-    void host.sendSuggestion(suggestion, recordingUuid).then(setRefusal);
+    void host
+      .sendSuggestion(suggestion, recordingUuid)
+      .then(setRefusal, () => setRefusal(null))
+      .finally(() => setPending(false));
     // Re-read the guard once it has run out, so the button comes back.
-    window.setTimeout(() => setNow(Date.now()), SUGGESTION_GUARD_MS);
+    if (guardTimer.current !== null) window.clearTimeout(guardTimer.current);
+    guardTimer.current = window.setTimeout(() => {
+      guardTimer.current = null;
+      setNow(Date.now());
+    }, SUGGESTION_GUARD_MS);
   };
 
   return (
