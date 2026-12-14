@@ -89,6 +89,45 @@ const ClauseHang = Extension.create({
   },
 });
 
+/** The attribute a recording's action item carries its id in, and the ids it accepts. */
+export const ACTION_ITEM_ID_ATTRIBUTE = 'data-item-id';
+const ACTION_ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** An action item id as stored, or null for anything else. */
+export function actionItemId(value: string | null | undefined): string | null {
+  return typeof value === 'string' && ACTION_ITEM_ID.test(value) ? value : null;
+}
+
+/**
+ * A recording's action item keeps its id through an edit (Note Taker, Arthur's
+ * option A, 14 Dec 2026): the notes note writes each item as
+ * `<li data-item-id="…">`, and the server matches the item, and so its board
+ * card, by that id however much its text changes. The list item keeps it on
+ * load and save. A new item made by Enter does not take it (keepOnSplit off);
+ * a copied item that repeats an id is given a new one by the server.
+ */
+const ActionItemId = Extension.create({
+  name: 'actionItemId',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['listItem'],
+        attributes: {
+          itemId: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (element: HTMLElement) => actionItemId(element.getAttribute(ACTION_ITEM_ID_ATTRIBUTE)),
+            renderHTML: (attributes: { itemId?: string | null }) => {
+              const id = actionItemId(attributes.itemId);
+              return id ? { [ACTION_ITEM_ID_ATTRIBUTE]: id } : {};
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
 /**
  * Clear formatting on `Mod-\`, as in Google Docs (Arthur's editor step 1). The
  * same rule as the toolbar's button (`clearFormatting` in `formatting.ts`): the
@@ -148,6 +187,7 @@ export function createNoteExtensions({
       alignments: ['left', 'center', 'right', 'justify'],
     }),
     ClauseHang,
+    ActionItemId,
     TableKit.configure({ table: false }),
     EditorTable.configure({ resizable: false }),
     // Font type and size (the draft editor, 23 October 2026): one span with
