@@ -280,12 +280,9 @@ export const CASE_BAR_TITLE = 'Read the full case';
 export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan.';
 export const CASE_BAR_BODY_MEMBER = 'Every principle, the summary and the full judgment come with a Lawexa plan.';
 
-/** The offer's words, the same for both readers (agreed 27 November 2026);
- *  only the buttons differ. */
-export const CASE_LOCK_TITLE = 'Subscribe to read the full case';
-export const CASE_LOCK_BODY = 'The full principles and the summary come with a Lawexa plan.';
-
-/** The offer alone, for a surface with its own frame (the judgment panel). */
+/** The offer alone, for a surface with its own frame (the judgment panel, and
+ *  the phone, which has no bar). It says what the bar says (14 December 2026),
+ *  so a reader meets one offer in one set of words. */
 export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
   return (
     <>
@@ -296,8 +293,10 @@ export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
         <Lock className="size-5" />
       </span>
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">{CASE_LOCK_TITLE}</p>
-        <p className="max-w-md text-sm text-muted-foreground">{CASE_LOCK_BODY}</p>
+        <p className="text-sm font-semibold text-foreground">{CASE_BAR_TITLE}</p>
+        <p className="max-w-md text-sm text-muted-foreground">
+          {reader === 'member' ? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST}
+        </p>
       </div>
       {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons />}
     </>

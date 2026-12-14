@@ -93,8 +93,14 @@ test('the locked principles: the first whole, the next fading, then the offer in
   const css = detail('case-document.css');
   assert.match(css, /\.v2-case-doc \.doc-guest-fade \{[^}]*mask-image: linear-gradient\(to bottom, #000 15%, transparent 100%\);/);
   const states = detail('states.tsx');
-  assert.match(states, /export const CASE_LOCK_TITLE = 'Subscribe to read the full case';/);
-  assert.match(states, /export const CASE_LOCK_BODY = 'The full principles and the summary come with a Lawexa plan\.';/);
+  // The card says what the bar says (14 December 2026): one offer, one set of words.
+  assert.doesNotMatch(states, /CASE_LOCK_TITLE|CASE_LOCK_BODY|Subscribe to read the full case/);
+  assert.match(states, /export const CASE_BAR_TITLE = 'Read the full case';/);
+  assert.match(states, /export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan\.';/);
+  assert.match(
+    states,
+    /<p className="text-sm font-semibold text-foreground">\{CASE_BAR_TITLE\}<\/p>\s*<p className="max-w-md text-sm text-muted-foreground">\s*\{reader === 'member' \? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST\}\s*<\/p>/,
+  );
   // On a computer the page's one offer bar stands in for it (CaseOfferBar).
   assert.match(states, /className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border\/60 pt-5 xl:hidden"/);
 });
