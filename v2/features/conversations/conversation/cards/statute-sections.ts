@@ -1,12 +1,13 @@
 import { openingWords } from '../markdown/statute-preview';
+import { sectionKey } from './cited-sections';
 
 /**
  * The provisions `search_statutes` returns when the admin turns section search
  * on (Stay, 13 December 2026, thread 949ba0bb; shape from Backend, section
  * search part 5, 14 December 2026). The result then carries `provisions[]`
  * and no `statutes[]`; with the switch off, or a search by filters alone, it
- * is the Act list as before. Each provision becomes one row of the same card
- * as an Act.
+ * is the Act list as before. Each provision the answer cites becomes one row
+ * of the same card as an Act (cited-sections.ts).
  */
 
 export interface StatuteProvision {
@@ -89,4 +90,20 @@ export function sectionRow(provision: StatuteProvision): SectionRow {
     meta: [provision.statute_title, provision.path.trim()].filter(Boolean).join(' · '),
     excerpt: openingWords(provision.text),
   };
+}
+
+/**
+ * The provisions the answer cites, in the search's rank order: a provision whose
+ * link matches one of the answer's section links. None cited, none shown.
+ */
+export function citedProvisions(
+  provisions: readonly StatuteProvision[],
+  cited: readonly string[],
+): StatuteProvision[] {
+  if (cited.length === 0) return [];
+  const wanted = new Set(cited);
+  return provisions.filter((provision) => {
+    const key = sectionKey(provision.link);
+    return key !== null && wanted.has(key);
+  });
 }

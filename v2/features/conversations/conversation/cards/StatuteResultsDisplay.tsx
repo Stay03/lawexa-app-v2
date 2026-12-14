@@ -1,10 +1,12 @@
 'use client';
 
+import { useContext } from 'react';
 import { ScrollText, FileText, ExternalLink } from 'lucide-react';
 import type { ToolMessage } from '@/types/chat';
 import { cn } from '@/lib/utils';
 import { BoundedScroll, ResultRowLink, ToolResultGroup } from '../tools/ToolResultParts';
-import { readStatuteProvisions, sectionRow, type StatuteProvision } from './statute-sections';
+import { citedProvisions, readStatuteProvisions, sectionRow, type StatuteProvision } from './statute-sections';
+import { CitedSectionsContext } from './cited-sections';
 
 /******************************************************************************
                                Types
@@ -328,6 +330,7 @@ export function StatuteResultsDisplay({
   message: ToolMessage;
   className?: string;
 }) {
+  const cited = useContext(CitedSectionsContext);
   const data = extractStatuteData(message);
   if (!data) return null;
 
@@ -350,12 +353,15 @@ export function StatuteResultsDisplay({
     );
   }
 
-  // Section search results: one row per section, the same rows as an Act.
+  // Section search: one row per provision the answer cites, the same rows as
+  // an Act. An answer that cites none gets no card.
   if (data.mode === 'sections' && data.sections) {
+    const shown = citedProvisions(data.sections, cited);
+    if (shown.length === 0) return null;
     return (
       <ToolResultGroup className={className}>
         <BoundedScroll maxHeight="max-h-72" surface="from-card" className="p-1">
-          {data.sections.map(sectionRow).map((row) => (
+          {shown.map(sectionRow).map((row) => (
             <ResultRowLink
               key={row.key}
               href={row.href}
