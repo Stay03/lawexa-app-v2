@@ -45,7 +45,11 @@ function isProvision(value: unknown): value is StatuteProvision {
     typeof item.statute_title === 'string' &&
     typeof item.node_id === 'number' &&
     typeof item.node_type === 'string' &&
-    typeof item.link === 'string'
+    typeof item.link === 'string' &&
+    // sectionRow trims the path and reads the text, so a row without them
+    // would crash the chat screen (Techlead, 14 December 2026): it is skipped.
+    typeof item.path === 'string' &&
+    typeof item.text === 'string'
   );
 }
 

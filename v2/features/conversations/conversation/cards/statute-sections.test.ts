@@ -104,6 +104,21 @@ test('readStatuteProvisions keeps well-formed provisions and returns null when t
   );
 });
 
+test('a provision with path or text null is skipped, so its row never crashes the chat', () => {
+  const provisions = readStatuteProvisions({
+    provisions: [
+      { ...provision({ node_id: 72 }), path: null },
+      { ...provision({ node_id: 73 }), text: null },
+      provision({ node_id: 74 }),
+    ],
+  });
+  assert.deepEqual(
+    provisions?.map((p) => p.node_id),
+    [74],
+  );
+  assert.equal(readStatuteProvisions({ provisions: [{ ...provision(), path: null }] }), null);
+});
+
 test('an empty provision search says no statutes matched; a found one says nothing', () => {
   assert.equal(detectEmptyResult(searchStep({ provisions: [], total: 0 })), 'No statutes matched');
   assert.equal(detectEmptyResult(searchStep({ provisions: [provision()], total: 1 })), null);
