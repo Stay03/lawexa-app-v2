@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { FileText } from 'lucide-react';
 
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -21,6 +20,7 @@ import { draftGroupKey, draftKeysByMessage, draftVersionTitle } from './draft-ve
 import { newestFinished } from './draft-note-state';
 import { DraftVersionSwitch } from './DraftVersionSwitch';
 import { useDraftNotesSource } from './draft-notes-source';
+import { DraftHeaderSlot } from './draft-header-slot';
 
 /**
  * "Show changes" as the reader last set it, kept while they step between a
@@ -90,6 +90,8 @@ export function DraftPanel({
   const space = panel?.space ?? null;
   // The reader's choice on this version, once they make one; until then the last one they made.
   const [showChangesChoice, setShowChanges] = useState<boolean | null>(null);
+  // The header's box the editor draws its download and ··· into (draft-header-slot.ts).
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   const savedMessage = 'messageId' in place ? messages.find((candidate) => candidate.id === place.messageId) : undefined;
   // The answer holding the draft has ended, and so is saved: the server saves it before it
@@ -108,7 +110,7 @@ export function DraftPanel({
   const answerDue = Boolean(chat?.isStreaming) || lastTurnRow(messages)?.role === 'user';
   if (!draft && answerDue) {
     return (
-      <ChatSidePanel label="Draft" title="Draft" icon={<DraftIcon />} bare>
+      <ChatSidePanel label="Draft" title="Draft" closeAt="start" bare>
         <DraftBar />
         <div role="status" className="space-y-3 px-5 py-8 xl:px-12">
           <span className="sr-only">Lawexa is still writing this draft.</span>
@@ -123,7 +125,7 @@ export function DraftPanel({
 
   if (!draft) {
     return (
-      <ChatSidePanel label="Draft" title="Draft" icon={<DraftIcon />} bare>
+      <ChatSidePanel label="Draft" title="Draft" closeAt="start" bare>
         <DraftBar />
         <p className="px-5 py-8 text-sm text-muted-foreground xl:px-12">
           This draft is no longer in the chat. Ask Lawexa to write it again.
@@ -167,61 +169,56 @@ export function DraftPanel({
       label="Draft"
       title={draft.title}
       subtitle={draftStatus(draft, Boolean(streamingMessage))}
-      icon={<DraftIcon />}
+      closeAt="start"
+      actions={<div ref={setHeaderSlot} className="contents" />}
       bare
     >
-      {draft.complete && conversationId ? (
-        <DraftEditor
-          conversationId={conversationId}
-          ordinal={ordinal}
-          title={draftVersionTitle(draft.title, version)}
-          markdown={draft.body}
-          font={{ font: draft.font, size: draft.size }}
-          space={space}
-          versionSwitch={versionSwitch}
-          // Show changes in place of the document, with the note menu still there (Techlead d5d5ddaf).
-          changesView={
-            comparable && showChanges && before !== null && version ? (
-              <DraftChangesView
-                before={before}
-                after={draft.body}
-                font={{ font: draft.font, size: draft.size }}
-                previousNumber={version.version - 1}
-              />
-            ) : null
-          }
-          groupKey={groupKey}
-          latestOrdinal={newestFinished(version?.ordinals ?? [ordinal], (at) => draftAt(messages, at)?.complete === true, ordinal)}
-          answerDone={answerDone}
-        />
-      ) : (
-        <div className="@container/draft">
-          <DraftBar />
-          {versionSwitch}
-          <article className={DRAFT_DOCUMENT}>
-            {/*
-              ONE READER, WHILE IT IS WRITTEN AND AFTER. An unfinished draft is
-              drawn as the document a finished one is, read only: a template's
-              centred and right-aligned lines, the signature table, headings
-              and numbering as written. It used to stream as the chat's
-              Markdown text, which shows a template's <p style="text-align: …">
-              lines as tags (Arthur's garnishee draft, 18 November 2026, thread
-              83151a13). The reader leaves a half-typed last tag unshown, and
-              DraftDocument defers each re-read, so typing stays smooth.
-              Editing, download and compare wait for a finished version.
-            */}
-            <DraftDocument draft={draft} />
-          </article>
-        </div>
-      )}
+      <DraftHeaderSlot.Provider value={headerSlot}>
+        {draft.complete && conversationId ? (
+          <DraftEditor
+            conversationId={conversationId}
+            ordinal={ordinal}
+            title={draftVersionTitle(draft.title, version)}
+            markdown={draft.body}
+            font={{ font: draft.font, size: draft.size }}
+            space={space}
+            versionSwitch={versionSwitch}
+            // Show changes in place of the document, with the note menu still there (Techlead d5d5ddaf).
+            changesView={
+              comparable && showChanges && before !== null && version ? (
+                <DraftChangesView
+                  before={before}
+                  after={draft.body}
+                  font={{ font: draft.font, size: draft.size }}
+                  previousNumber={version.version - 1}
+                />
+              ) : null
+            }
+            groupKey={groupKey}
+            latestOrdinal={newestFinished(version?.ordinals ?? [ordinal], (at) => draftAt(messages, at)?.complete === true, ordinal)}
+            answerDone={answerDone}
+          />
+        ) : (
+          <div className="@container/draft">
+            <DraftBar />
+            {versionSwitch}
+            <article className={DRAFT_DOCUMENT}>
+              {/*
+                ONE READER, WHILE IT IS WRITTEN AND AFTER. An unfinished draft is
+                drawn as the document a finished one is, read only: a template's
+                centred and right-aligned lines, the signature table, headings
+                and numbering as written. It used to stream as the chat's
+                Markdown text, which shows a template's <p style="text-align: …">
+                lines as tags (Arthur's garnishee draft, 18 November 2026, thread
+                83151a13). The reader leaves a half-typed last tag unshown, and
+                DraftDocument defers each re-read, so typing stays smooth.
+                Editing, download and compare wait for a finished version.
+              */}
+              <DraftDocument draft={draft} />
+            </article>
+          </div>
+        )}
+      </DraftHeaderSlot.Provider>
     </ChatSidePanel>
-  );
-}
-
-function DraftIcon() {
-  return (
-    <span aria-hidden className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
-      <FileText className="size-[18px]" />
-    </span>
   );
 }
