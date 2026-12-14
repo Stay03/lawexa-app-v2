@@ -334,7 +334,7 @@ test('a status line is read off metadata.type, never off the author', () => {
   assert.equal(statusChangeOf(systemLine({}, 'hello')), null);
   // A value this app does not know (an old one included): no chip.
   const unknown = statusChangeOf(
-    systemLine({ type: 'thread_status_changed', to: 'running' as never }, 'Ada set this thread to Running'),
+    systemLine({ type: 'thread_status_changed', to: 'blocked' as never }, 'Ada set this thread to Blocked'),
   );
   assert.equal(unknown?.to, null);
 });
@@ -803,7 +803,7 @@ test('only a Working status has a list, and a blank name is dropped', () => {
 
 test('choosing Working adds the viewer, once, and never past the cap', () => {
   const me = { uuid: 'u9', name: ' Tolu Ade ' };
-  const meEntry = { name: 'Tolu Ade', kind: 'member', user_uuid: 'u9' };
+  const meEntry = { name: 'Tolu Ade', kind: 'member' as const, user_uuid: 'u9' };
   assert.deepEqual(workingByWithViewer(status({ value: 'queued' }), me), [meEntry]);
   assert.deepEqual(workingByWithViewer(null, me), [meEntry]);
   assert.deepEqual(
