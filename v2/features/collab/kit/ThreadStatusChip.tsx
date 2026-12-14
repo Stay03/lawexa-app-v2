@@ -10,7 +10,9 @@ import {
  * Stay's mock (16 October 2026); colours revised by Arthur the same day:
  * Working blue, Needs Action amber, On Hold a calm slate, Completed green,
  * Closed grey and muted; Queued violet, calm and apart from On Hold's slate
- * (16 October 2026, the evening). Needs Action was FILLED, the one that stood
+ * (16 October 2026, the evening); Running cyan, a still dot like the rest,
+ * apart from Working's blue, since it moves on its own (14 December 2026).
+ * Needs Action was FILLED, the one that stood
  * out; on Arthur's "too much gold" Stay picked option 1, "all tinted": it
  * takes the same faint tint as the others, with a darker amber word, at the
  * same size. Pure and presentational. The dot is
@@ -19,7 +21,9 @@ import {
  *
  * Each tone is a Tailwind palette class with its `dark:` twin, the house
  * pattern for tinted pills, so the chip holds its contrast in both themes.
- * `person` follows the word after a middle dot ("Needs Action · Tolu");
+ * `person` follows the word after a middle dot ("Needs Action · Tolu",
+ * "Working · Backend + 2 subagents"), and `personTitle` is its tooltip, the
+ * whole list of who is on a Working thread;
  * `quiet` hangs the stale suffix ("quiet 1d") after the chip in muted ink.
  *
  * `fit` is for a thread's header, where the status has a line of its own
@@ -60,6 +64,10 @@ const TONE: Readonly<Record<ThreadStatusValue, { chip: string; dot: string }>> =
     chip: 'bg-blue-500/12 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300',
     dot: 'bg-blue-500 dark:bg-blue-400',
   },
+  running: {
+    chip: 'bg-cyan-500/12 text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-300',
+    dot: 'bg-cyan-600 dark:bg-cyan-400',
+  },
   needs_action: {
     chip: 'bg-amber-500/14 text-amber-800 dark:bg-amber-400/14 dark:text-amber-300',
     dot: 'bg-amber-600 dark:bg-amber-400',
@@ -83,6 +91,7 @@ const TONE: Readonly<Record<ThreadStatusValue, { chip: string; dot: string }>> =
 const OPTION_DOT: Readonly<Record<ThreadStatusValue, string>> = {
   queued: TONE.queued.dot,
   working: TONE.working.dot,
+  running: TONE.running.dot,
   needs_action: TONE.needs_action.dot,
   on_hold: TONE.on_hold.dot,
   completed: TONE.completed.dot,
@@ -128,6 +137,7 @@ const FIT_GRID = 'inline-grid grid-cols-[auto_minmax(0,max-content)]';
 export function ThreadStatusChip({
   value,
   person = null,
+  personTitle = null,
   size = 'sm',
   quiet = null,
   fit = false,
@@ -136,8 +146,10 @@ export function ThreadStatusChip({
   className,
 }: {
   value: ThreadStatusValue;
-  /** Needs Action's person, printed after a middle dot. */
+  /** Needs Action's person, or who is on a Working thread, after a middle dot. */
   person?: string | null;
+  /** The tooltip on `person`: Working's whole list (thread-status-model's workingByList). */
+  personTitle?: string | null;
   /** `sm` on a row (20px), `md` in a thread's header (24px). */
   size?: 'sm' | 'md';
   /** The stale suffix, e.g. "quiet 1d"; `null` draws none. */
@@ -171,7 +183,10 @@ export function ThreadStatusChip({
         {threadStatusLabel(value)}
       </span>
       {person ? (
-        <span className={cn('min-w-0 max-w-32 truncate', fold && 'max-md:hidden')}>
+        <span
+          title={personTitle ?? undefined}
+          className={cn('min-w-0 truncate', value === 'working' ? 'max-w-48' : 'max-w-32', fold && 'max-md:hidden')}
+        >
           {`· ${person}`}
         </span>
       ) : null}

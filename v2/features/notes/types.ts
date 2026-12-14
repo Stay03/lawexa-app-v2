@@ -23,7 +23,7 @@ import type { PaginationLinks, PaginationMeta } from '@/types/case';
  *    explicitly sends a different `slug`. Auto-save must therefore never send
  *    `slug` — see `NoteUpdateInput`.
  *  - `GET /api/notes/by-id/{id}` exists and is the editor's canonical read.
- *  - Content caps at 5,242,880 characters (5MB). The old 65,535 figure is
+ *  - Content caps at 1,048,576 characters (1MB). The old 65,535 figure is
  *    stale v1 trivia — do not resurrect it.
  *  - Saves (create + update combined) are limited to 60/min per user, a
  *    notes-only bucket; a 429 WITH `Retry-After` is the rate limit, a 429

@@ -571,16 +571,32 @@ export interface Channel {
  * The five values a thread's status can hold (Arthur, 16 October 2026, the
  * revised set). `null` (no status) is not one of them on the wire; it is the
  * absence of a status, and once a status is set it cannot go back to `null`.
- * A value outside these six must draw no chip, never crash. `queued`: the work
+ * A value outside these seven must draw no chip, never crash. `queued`: the work
  * is agreed and waits for someone to start it (backend, 16 October 2026).
+ * `running`: something runs on its own (Stay, 14 December 2026).
  */
 export type ThreadStatusValue =
   | 'queued'
   | 'working'
+  /** Something runs or loads on its own, with no person or agent on it
+   *  (Stay, 14 December 2026, thread cb0b4135). */
+  | 'running'
   | 'needs_action'
   | 'on_hold'
   | 'completed'
   | 'closed';
+
+/**
+ * One of who is on a Working thread now (Stay, 14 December 2026, thread
+ * cb0b4135): a member or an agent by name, or an agent's subagent. At most 8;
+ * `user_uuid` is the Lawexa account behind a member or an agent, `null` for a
+ * subagent or a name with no account.
+ */
+export interface ThreadWorkingByEntry {
+  name: string;
+  kind: 'member' | 'agent' | 'subagent';
+  user_uuid: string | null;
+}
 
 /** A person a status names: who changed it, or who needs to act. */
 export interface ThreadStatusPerson {
@@ -604,12 +620,15 @@ export interface ThreadStatus {
    *  once that account is gone. */
   changed_by: ThreadStatusPerson | null;
   via: 'app' | 'agent';
-  /** A Working or Needs Action thread nobody has spoken in for a while. */
+  /** A Working, Running or Needs Action thread nobody has spoken in for a while. */
   is_stale: boolean;
   /** Needs Action only: who needs to act. `null` on every other status, and on
    *  a Needs Action set without a person. Optional for a payload that
    *  predates the field. */
   needs_action_from?: ThreadStatusPerson | null;
+  /** Working only: who is on it now; `[]` on every other status and when
+   *  nobody is named. Optional for a payload that predates the field. */
+  working_by?: ThreadWorkingByEntry[];
 }
 
 export type ThreadStatusCounts = Record<ThreadStatusValue, number>;
@@ -624,6 +643,9 @@ export interface SetThreadStatusPayload {
   /** The user uuid of who needs to act; Needs Action only. */
   needs_action_from?: string;
   note?: string | null;
+  /** Working only (any other status is a 422): the whole list of who is on
+   *  it, at most 8. Left out, a thread already Working keeps its list. */
+  working_by?: ThreadWorkingByEntry[];
 }
 
 /**

@@ -86,10 +86,11 @@ export const AUTOSAVE_TIMING = {
 } as const;
 
 /**
- * The backend's content cap: 5MB of characters (`../types.ts`). The 65,535
- * figure v1 counted down from is dead and must never be shown again.
+ * The backend's content cap: 1MB of characters, 1,048,576 (`../types.ts`;
+ * Stay, 13 December 2026, thread e425b882, down from 5MB). The 65,535 figure
+ * v1 counted down from is dead and must never be shown again.
  */
-export const NOTE_CONTENT_LIMIT = 5_242_880;
+export const NOTE_CONTENT_LIMIT = 1_048_576;
 
 /** True when the body has outgrown what the backend will accept. */
 export function isOverContentLimit(draft: NoteDraft): boolean {

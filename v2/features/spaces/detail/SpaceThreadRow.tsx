@@ -14,6 +14,8 @@ import {
   isClosedThread,
   knownThreadStatus,
   threadStatusPerson,
+  workingByList,
+  workingByOf,
   threadStatusQuiet,
   waitsOnSomeoneElse,
 } from '@/v2/features/channels/thread-status-model';
@@ -185,6 +187,7 @@ export const SpaceThreadRow = memo(function SpaceThreadRow({
               <ThreadStatusChip
                 value={status.value}
                 person={threadStatusPerson(status)}
+                personTitle={workingByList(workingByOf(status))}
                 quiet={quiet}
                 fold
                 outline={waitsOnSomeoneElse(status, userUuid)}

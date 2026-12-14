@@ -6,12 +6,12 @@ import { isOverContentLimit, type NoteDraft } from './autosave-machine';
 
 /**
  * use-autosave-pause — the ONE condition under which the editor stops trying to
- * save: a body past the backend's 5MB character cap.
+ * save: a body past the backend's 1MB character cap.
  *
  * ── WHY IT IS ITS OWN HOOK ──────────────────────────────────────────────────
  * The measurement runs on every keystroke, but the ANSWER changes at most twice
  * in a session (over, then back under). Keeping the last answer in a ref and
- * calling `setState` only on the transition is what stops a 5,000,000-character
+ * calling `setState` only on the transition is what stops a 1,000,000-character
  * note from re-rendering the whole editor once per character — and it is the
  * only reason this is a hook rather than a line in the screen.
  *
