@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   GUEST_PRINCIPLES_FIRST,
   caseEndBody,
+  caseEndMore,
   caseEndsAtTheOffer,
   caseLockReader,
   fullReportAction,
@@ -97,10 +98,8 @@ test('the locked principles: the first whole, the next fading, then the offer in
   // One title for every offer on the page and in the phone's sheet.
   assert.doesNotMatch(states, /CASE_LOCK_TITLE|CASE_LOCK_BODY|CASE_BAR_|Subscribe to read the full case/);
   assert.match(states, /export const CASE_OFFER_TITLE = 'Read the full case';/);
-  assert.match(
-    states,
-    /<p className="text-sm font-semibold text-foreground">\{CASE_OFFER_TITLE\}<\/p>\s*<p className="max-w-md text-sm text-muted-foreground">\s*\{reader === 'member' \? CASE_OFFER_BODY_MEMBER : CASE_OFFER_BODY_GUEST\}\s*<\/p>/,
-  );
+  // The old lock card is gone: the page's end and the phone's sheet draw look D alike.
+  assert.doesNotMatch(states, /GuestOfferContent|CASE_OFFER_BODY_|AccountOfferButtons|SeePlansButton/);
 });
 
 test("the case's end (look D, Stay, 14 Dec): at every width, says what a plan opens, one action and a quiet line", () => {
@@ -118,6 +117,15 @@ test("the case's end (look D, Stay, 14 Dec): at every width, says what a plan op
   assert.match(end, /Auto-renews monthly\. Cancel anytime\./);
   // A case with no principles ends on it too, in the summary's place.
   assert.match(states, /if \(reader\) return <CaseEnd reader=\{reader\} more=\{null\} \/>;/);
+});
+
+test("the case's end counts the principles the server sent less the ones drawn", () => {
+  const entry = { text: 'FIXTURE' } as never;
+  assert.equal(caseEndMore({ locked_preview: { reader: 'guest', source: 'report', total: 10, first: entry, second: entry } as never }), 8);
+  assert.equal(caseEndMore({ locked_preview: { reader: 'member', source: 'report', total: 3, first: null, second: entry } as never }), 2);
+  assert.equal(caseEndMore({ locked_preview: { reader: 'member', source: 'report', total: 1, first: entry, second: entry } as never }), 0);
+  assert.equal(caseEndMore({ locked_preview: null }), 0);
+  assert.equal(caseEndMore({}), 0);
 });
 
 test("the case's end counts what a plan opens, and tells a guest the first step is free", () => {

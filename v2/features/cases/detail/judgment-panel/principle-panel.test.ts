@@ -125,9 +125,13 @@ test('the judgment is read ahead only for a reader the case came whole to, with 
 test("the locked panel's offer is pinned to the panel's foot, over the blur", () => {
   const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
   const locked = panel.slice(panel.indexOf('function LockedPassage'), panel.indexOf('function centre'));
-  assert.match(locked, /className="sticky bottom-0 [^"]*from-popover[^"]*"[\s\S]*?<GuestOfferContent reader=\{reader\} \/>/);
-  assert.ok(locked.indexOf('<GuestOfferContent') > locked.indexOf('JUDGMENT_FILLER_AFTER'), 'the offer comes after the blurred text');
-  assert.match(locked, /ref=\{centre\}\s*className="[^"]*scroll-mb-48/);
+  // In the page end's look (look D, Techlead 14 Dec), centred and with the gaps closed.
+  assert.match(locked, /className="sticky bottom-0 [^"]*from-popover[^"]*"[\s\S]*?<div className="flex flex-col items-center text-center">\s*<CaseEndContent reader=\{reader\} more=\{more\} compact \/>/);
+  assert.ok(locked.indexOf('<CaseEndContent') > locked.indexOf('JUDGMENT_FILLER_AFTER'), 'the offer comes after the blurred text');
+  assert.doesNotMatch(panel, /GuestOfferContent/);
+  // The count comes from the case, as the page's end has it.
+  assert.match(read('detail/CaseScreen.tsx'), /more=\{detail \? caseEndMore\(detail\) : 0\}/);
+  assert.match(locked, /ref=\{centre\}\s*className="[^"]*scroll-mb-72/);
 });
 
 test('the full-judgment page and the panel find the passage with one hook', () => {
@@ -138,7 +142,7 @@ test('the full-judgment page and the panel find the passage with one hook', () =
 test("the locked passage sits in the judgment's own text with the passage wash, no box (Stay, 13 Dec: option a)", () => {
   const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
   const locked = panel.slice(panel.indexOf('function LockedPassage'), panel.indexOf('function centre'));
-  assert.match(locked, /<div ref=\{centre\} className="doc-prose my-3 scroll-mb-48">\s*<CaseText value=\{passage\} marked \/>/);
+  assert.match(locked, /<div ref=\{centre\} className="doc-prose my-3 scroll-mb-72">\s*<CaseText value=\{passage\} marked \/>/);
   assert.doesNotMatch(locked, /blockquote|border-l|rounded-xl|bg-primary\/5/);
   assert.match(read('detail/case-text.tsx'), /<span className="doc-passage-mark">/);
   const css = read('detail/case-document.css');

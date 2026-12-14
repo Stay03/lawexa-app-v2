@@ -8,7 +8,7 @@ import { ChatSidePanel } from '@/v2/features/conversations/conversation/side-pan
 import { casesQueries } from '../../queries';
 import { useJudgmentHighlight } from '../../report/use-judgment-highlight';
 import { CaseText } from '../case-text';
-import { GuestOfferContent, type CaseLockReader } from '../states';
+import { CaseEndContent, type CaseLockReader } from '../states';
 import { JUDGMENT_FILLER_AFTER, JUDGMENT_FILLER_BEFORE, type PrincipleOpening } from './principle-panel';
 
 /**
@@ -27,12 +27,15 @@ export function PrinciplePanel({
   caseName,
   opening,
   reader,
+  more,
 }: {
   slug: string;
   caseName: string;
   opening: PrincipleOpening;
   /** Who a locked panel's offer is for; ignored for the whole judgment. */
   reader: CaseLockReader;
+  /** How many principles the page does not show, for the offer's words. */
+  more: number;
 }) {
   return (
     // A locked reader sees one passage, not the judgment: the title says so.
@@ -40,7 +43,7 @@ export function PrinciplePanel({
       {opening.kind === 'judgment' ? (
         <JudgmentText slug={slug} quote={opening.quote} />
       ) : (
-        <LockedPassage passage={opening.passage} reader={reader} />
+        <LockedPassage passage={opening.passage} reader={reader} more={more} />
       )}
     </ChatSidePanel>
   );
@@ -85,24 +88,25 @@ function JudgmentText({ slug, quote }: { slug: string; quote: string }) {
   );
 }
 
-function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockReader }) {
+function LockedPassage({ passage, reader, more }: { passage: string; reader: CaseLockReader; more: number }) {
   return (
     <div className="v2-case-doc flex min-h-full flex-col px-5 pt-5 xl:pb-6">
       <Filler paragraphs={JUDGMENT_FILLER_BEFORE} />
       {/* In the judgment's own text, with the whole judgment's wash on its
           words (Stay, 13 December 2026: option a), in the middle of the panel
           when it opens; the scroll margin keeps it clear of the offer below. */}
-      <div ref={centre} className="doc-prose my-3 scroll-mb-48">
+      <div ref={centre} className="doc-prose my-3 scroll-mb-72">
         <CaseText value={passage} marked />
       </div>
       <Filler paragraphs={JUDGMENT_FILLER_AFTER} />
       {/* Pinned to the panel's foot over the blur (Stay: "so there is an
-          upgrade message"), so it shows without a scroll. On a phone only, where
-          the sheet covers the page: on a computer the case's end (CaseEnd) shows
-          beside the panel, the page's one offer. */}
+          upgrade message"), so it shows without a scroll, in the page end's look
+          (look D). On a phone only, where the sheet covers the page: on a
+          computer the case's end (CaseEnd) shows beside the panel, the page's
+          one offer. */}
       <div className="sticky bottom-0 -mx-5 mt-6 bg-gradient-to-t from-popover from-75% to-transparent px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] xl:hidden">
-        <div className="flex flex-col items-start gap-3 border-t border-border/60 pt-4">
-          <GuestOfferContent reader={reader} />
+        <div className="flex flex-col items-center text-center">
+          <CaseEndContent reader={reader} more={more} compact />
         </div>
       </div>
     </div>

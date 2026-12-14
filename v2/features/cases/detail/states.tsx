@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { CaseViewLimitError } from '@/types/case';
 import { signInHref } from '@/v2/runtime/sign-in-href';
-import { AccountOfferButtons, SeePlansButton } from '@/v2/shell/AccountOfferButtons';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { formatCaseDate } from '../case-row-model';
 import { caseEndBody } from './guest-fade';
@@ -193,40 +192,76 @@ export type CaseLockReader = 'guest' | 'member';
 /**
  * How a locked case ends, the case's one offer at every width (look D; Stay,
  * 14 December 2026, thread 0030534a): a centred close in the reading column,
- * straight under the fading principle, like the end of a printed report. A
- * diamond rule, the title, what a plan opens, one action and a quiet line under
- * it. It replaced the bar along the screen's foot, so the judgment panel beside
- * it on a computer carries no offer of its own. A case with no principles ends
- * on it too, in the summary's place (`more` null).
+ * straight under the fading principle, like the end of a printed report. It
+ * replaced the bar along the screen's foot, so the judgment panel beside it on
+ * a computer carries no offer of its own. A case with no principles ends on it
+ * too, in the summary's place (`more` null).
  */
 export function CaseEnd({ reader, more }: { reader: CaseLockReader; more: number | null }) {
-  const pathname = usePathname();
   return (
     <div id={GUEST_OFFER_ID} className="flex scroll-mt-6 flex-col items-center pt-6 pb-4 text-center">
+      <CaseEndContent reader={reader} more={more} />
+    </div>
+  );
+}
+
+/**
+ * Look D's contents: a diamond rule, the title, what a plan opens, one action
+ * and a quiet line under it. The page's end draws them ({@link CaseEnd}), and
+ * so does the judgment panel's sheet on a phone, which covers the page's end
+ * (Techlead, 14 December 2026), so a reader meets one offer in one look.
+ * `compact` closes the gaps for the sheet's foot, where the passage needs the
+ * room.
+ */
+export function CaseEndContent({
+  reader,
+  more,
+  compact = false,
+}: {
+  reader: CaseLockReader;
+  more: number | null;
+  compact?: boolean;
+}) {
+  const pathname = usePathname();
+  return (
+    <>
       <div aria-hidden className="flex items-center gap-3">
         <span className="h-px w-16 bg-gradient-to-r from-transparent to-primary/50" />
         <span className="size-1.5 rotate-45 bg-primary/70" />
         <span className="h-px w-16 bg-gradient-to-l from-transparent to-primary/50" />
       </div>
-      <h2 className="mt-7 font-[family-name:var(--font-fraunces)] text-[1.5rem] leading-[1.15] font-semibold tracking-[-0.015em] text-balance text-foreground sm:text-[1.75rem]">
+      <h2
+        className={cn(
+          'font-[family-name:var(--font-fraunces)] leading-[1.15] font-semibold tracking-[-0.015em] text-balance text-foreground',
+          compact ? 'mt-4 text-[1.375rem]' : 'mt-7 text-[1.5rem] sm:text-[1.75rem]',
+        )}
+      >
         {CASE_OFFER_TITLE}
       </h2>
-      <p className="mt-3 max-w-[31rem] text-[0.9375rem] leading-relaxed text-balance text-muted-foreground">
+      <p
+        className={cn(
+          'max-w-[31rem] text-[0.9375rem] leading-relaxed text-balance text-muted-foreground',
+          compact ? 'mt-2' : 'mt-3',
+        )}
+      >
         {caseEndBody(reader, more)}
       </p>
       <Link
         href={reader === 'member' ? '/pricing' : '/register'}
         className={cn(
-          'v2-interactive mt-7 inline-flex h-11 items-center justify-center rounded-full bg-primary px-7 text-[0.9375rem] font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-primary/90',
+          'v2-interactive inline-flex h-11 items-center justify-center rounded-full bg-primary px-7 text-[0.9375rem] font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-primary/90',
+          compact ? 'mt-5' : 'mt-7',
           FOCUS_RING,
         )}
       >
         {reader === 'member' ? 'See plans' : 'Create a free account'}
       </Link>
       {reader === 'member' ? (
-        <p className="mt-4 text-sm text-muted-foreground">Auto-renews monthly. Cancel anytime.</p>
+        <p className={cn('text-sm text-muted-foreground', compact ? 'mt-3' : 'mt-4')}>
+          Auto-renews monthly. Cancel anytime.
+        </p>
       ) : (
-        <p className="mt-4 text-sm text-muted-foreground">
+        <p className={cn('text-sm text-muted-foreground', compact ? 'mt-3' : 'mt-4')}>
           Already have an account?{' '}
           <Link
             href={signInHref(pathname)}
@@ -239,7 +274,7 @@ export function CaseEnd({ reader, more }: { reader: CaseLockReader; more: number
           </Link>
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -247,35 +282,11 @@ export function CaseEnd({ reader, more }: { reader: CaseLockReader; more: number
 export const GUEST_OFFER_ID = 'case-guest-offer';
 
 /**
- * The offer's words (Techlead, 13 December 2026: an old title said
+ * The offer's title (Techlead, 13 December 2026: an old title said
  * "Subscribe" over a "Create an account" button, so a guest could not tell
- * what it costs). A guest starts free; a member already has the account.
+ * what it costs).
  */
 export const CASE_OFFER_TITLE = 'Read the full case';
-export const CASE_OFFER_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan.';
-export const CASE_OFFER_BODY_MEMBER = 'Every principle, the summary and the full judgment come with a Lawexa plan.';
-
-/** The offer alone, for the judgment panel's sheet on a phone, which covers the
- *  page's end ({@link CaseEnd}). It keeps the same title. */
-export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
-  return (
-    <>
-      <span
-        aria-hidden
-        className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"
-      >
-        <Lock className="size-5" />
-      </span>
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">{CASE_OFFER_TITLE}</p>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {reader === 'member' ? CASE_OFFER_BODY_MEMBER : CASE_OFFER_BODY_GUEST}
-        </p>
-      </div>
-      {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons />}
-    </>
-  );
-}
 
 /**
  * The HARD limit — a 429, so no case data arrived at all. This replaces the page

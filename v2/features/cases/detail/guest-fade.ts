@@ -135,3 +135,16 @@ export function caseEndBody(reader: CaseLockedPreview['reader'], more: number | 
     : 'The case summary and the full judgment come with a Lawexa plan.';
   return reader === 'guest' ? `${opens} Start with a free account.` : opens;
 }
+
+/**
+ * How many principles a locked page does not show, for the end's words: the
+ * server's count less the entries it sent. The judgment panel's sheet reads it
+ * from the case, the page from the entries it draws; both come to this. A case
+ * the server did not cut (no `locked_preview`) shows its whole block: 0.
+ */
+export function caseEndMore(detail: Pick<CaseDetail, 'locked_preview'>): number {
+  const preview = detail.locked_preview;
+  if (!preview) return 0;
+  const shown = (preview.first ? 1 : 0) + (preview.second ? 1 : 0);
+  return Math.max(0, preview.total - shown);
+}

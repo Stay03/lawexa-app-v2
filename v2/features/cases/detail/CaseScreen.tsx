@@ -45,7 +45,7 @@ import {
   playMoveToFloat,
   type ChatPlace,
 } from './case-draft-move';
-import { caseLockReader } from './guest-fade';
+import { caseEndMore, caseLockReader } from './guest-fade';
 import { principleOpening, readsFullJudgment, type PrincipleRef } from './judgment-panel/principle-panel';
 import { PrincipleOpenerProvider, type PrincipleOpener } from './judgment-panel/principle-panel-context';
 import { formatCaseName } from '../case-name';
@@ -439,6 +439,7 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
                   caseName={formatCaseName(detail.display_title || detail.title)}
                   opening={opening}
                   reader={lockReader ?? 'member'}
+                  more={detail ? caseEndMore(detail) : 0}
                 />
               </div>
             </SidePanelValueProvider>
