@@ -108,7 +108,7 @@ test("the case's end (look D, Stay, 14 Dec): at every width, says what a plan op
   const end = states.slice(states.indexOf('export function CaseEnd'), states.indexOf('export const GUEST_OFFER_ID'));
   // Shown at every width: no bar on a computer stands in for it any more.
   assert.match(end, /<div id=\{GUEST_OFFER_ID\} className="flex scroll-mt-6 flex-col items-center pt-6 pb-4 text-center">/);
-  assert.doesNotMatch(end, /xl:hidden|hidden /);
+  assert.doesNotMatch(end, /className="[^"]*\bhidden\b/);
   assert.match(end, /\{CASE_OFFER_TITLE\}/);
   assert.match(end, /\{caseEndBody\(reader, more\)\}/);
   assert.match(end, /href=\{reader === 'member' \? '\/pricing' : '\/register'\}/);
