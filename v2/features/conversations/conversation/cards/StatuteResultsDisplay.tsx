@@ -4,7 +4,7 @@ import { ScrollText, FileText, ExternalLink } from 'lucide-react';
 import type { ToolMessage } from '@/types/chat';
 import { cn } from '@/lib/utils';
 import { BoundedScroll, ResultRowLink, ToolResultGroup } from '../tools/ToolResultParts';
-import { readStatuteSections, sectionRow, type StatuteSection } from './statute-sections';
+import { readStatuteProvisions, sectionRow, type StatuteProvision } from './statute-sections';
 
 /******************************************************************************
                                Types
@@ -50,8 +50,8 @@ interface StatuteDisplayData {
   // search mode
   statutes?: StatuteInfo[];
   total?: number;
-  // sections mode (section search on)
-  sections?: StatuteSection[];
+  // sections mode (section search on: the provisions it found)
+  sections?: StatuteProvision[];
   // outline mode
   outline?: OutlineItem[];
   // content mode
@@ -77,7 +77,7 @@ export function extractStatuteData(message: ToolMessage): StatuteDisplayData | n
     const innerData = (data.data as Record<string, unknown>) ?? data;
 
     if (toolName === 'search_statutes') {
-      const sections = readStatuteSections(innerData);
+      const sections = readStatuteProvisions(innerData);
       if (sections) return { mode: 'sections', sections };
       const statutes = (innerData.statutes as StatuteInfo[]) ?? [];
       const total = (innerData.total as number) ?? statutes.length;
