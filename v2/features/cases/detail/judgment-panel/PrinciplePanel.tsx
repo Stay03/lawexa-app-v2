@@ -35,7 +35,8 @@ export function PrinciplePanel({
   reader: CaseLockReader;
 }) {
   return (
-    <ChatSidePanel label="Judgment" title="Full judgment" subtitle={caseName}>
+    // A locked reader sees one passage, not the judgment: the title says so.
+    <ChatSidePanel label="Judgment" title={opening.kind === 'judgment' ? 'Full judgment' : 'From the judgment'} subtitle={caseName}>
       {opening.kind === 'judgment' ? (
         <JudgmentText slug={slug} quote={opening.quote} />
       ) : (

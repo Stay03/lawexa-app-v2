@@ -430,9 +430,12 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
               <div
                 className={cn(
                   'contents xl:sticky xl:top-3 xl:my-3 xl:mr-3 xl:flex xl:shrink-0 xl:self-start',
-                  // Above the offer bar, when there is one (its 4rem).
-                  locked ? 'xl:h-[calc(100dvh-8.25rem)]' : 'xl:h-[calc(100dvh-4.25rem)]',
-                  showDocked ? 'xl:w-[min(34rem,40%)]' : 'xl:w-[min(44rem,48%)]',
+                  // Above the offer bar, when there is one: its 4rem and the same
+                  // 0.75rem gap the panel keeps at its top, so its border shows.
+                  locked ? 'xl:h-[calc(100dvh-9rem)]' : 'xl:h-[calc(100dvh-4.25rem)]',
+                  // 45% of the row at most: at 1440 the reading column keeps
+                  // about 65 characters of the principles' serif a line.
+                  showDocked ? 'xl:w-[min(34rem,40%)]' : 'xl:w-[min(44rem,45%)]',
                 )}
               >
                 <PrinciplePanel
@@ -483,7 +486,7 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
 
           {keyboardDebug ? <KeyboardDebugReadout /> : null}
         </div>
-        {lockReader ? <CaseOfferBar reader={lockReader} /> : null}
+        {lockReader ? <CaseOfferBar reader={lockReader} besideColumn={opening === null} /> : null}
       </CaseChatHost>
     </SidePanelHostProvider>
   );

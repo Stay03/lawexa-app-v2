@@ -237,28 +237,48 @@ export const OFFER_BAR_ID = 'case-offer-bar';
  * It overlaps the end of the page by its own height (`-mt-16`), so it adds no
  * scroll; the column and the panel keep that room clear (CaseScreen).
  */
-export function CaseOfferBar({ reader }: { reader: CaseLockReader }) {
+export function CaseOfferBar({
+  reader,
+  besideColumn,
+}: {
+  reader: CaseLockReader;
+  /** No panel open: the bar's contents start where the reading column's do. */
+  besideColumn: boolean;
+}) {
   return (
     <div
       id={OFFER_BAR_ID}
       role="region"
       aria-label="Subscribe"
-      className="sticky bottom-0 z-30 -mt-16 hidden h-16 items-center gap-4 border-t border-border bg-popover px-6 shadow-[0_-12px_32px_-24px_rgba(0,0,0,0.35)] xl:flex"
+      className="sticky bottom-0 z-30 -mt-16 hidden h-16 items-center border-t border-foreground/15 bg-popover shadow-[0_-12px_32px_-24px_rgba(0,0,0,0.35)] xl:flex"
     >
-      <span
-        aria-hidden
-        className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-      >
-        <Lock className="size-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-foreground">{CASE_LOCK_TITLE}</p>
-        <p className="truncate text-sm text-muted-foreground">{CASE_LOCK_BODY}</p>
+      <div className={cn('flex w-full min-w-0 items-center gap-4', besideColumn ? 'mx-auto max-w-3xl px-4' : 'px-6')}>
+        <span
+          aria-hidden
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+        >
+          <Lock className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-[family-name:var(--font-fraunces)] text-[1.0625rem] leading-snug font-semibold text-foreground">
+            {CASE_BAR_TITLE}
+          </p>
+          <p className="truncate text-sm text-muted-foreground">{reader === 'member' ? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST}</p>
+        </div>
+        {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons className="flex-nowrap" />}
       </div>
-      {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons className="flex-nowrap" />}
     </div>
   );
 }
+
+/**
+ * The bar's words (Techlead, 13 December 2026: its old title said
+ * "Subscribe" over a "Create an account" button, so a guest could not tell
+ * what it costs). A guest starts free; a member already has the account.
+ */
+export const CASE_BAR_TITLE = 'Read the full case';
+export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan.';
+export const CASE_BAR_BODY_MEMBER = 'Every principle, the summary and the full judgment come with a Lawexa plan.';
 
 /** The offer's words, the same for both readers (agreed 27 November 2026);
  *  only the buttons differ. */
