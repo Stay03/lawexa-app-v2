@@ -41,6 +41,8 @@ import {
   threadStatusFilterCount,
   threadStatusFilterLabel,
   threadStatusPerson,
+  workingByList,
+  workingByOf,
   threadStatusQuiet,
   type ThreadStatusFilter,
   waitsOnSomeoneElse,
@@ -458,6 +460,7 @@ function ThreadRow({
               <ThreadStatusChip
                 value={status.value}
                 person={threadStatusPerson(status)}
+                personTitle={workingByList(workingByOf(status))}
                 quiet={quiet}
                 fold
                 outline={waitsOnSomeoneElse(status, userUuid)}

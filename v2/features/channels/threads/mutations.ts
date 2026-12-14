@@ -166,6 +166,12 @@ export function useSetThreadStatus(threadUuid: string, parentUuid: string | null
         via: 'app',
         is_stale: false,
         needs_action_from: needsAction ? (choice.needsActionFrom ?? null) : null,
+        // Working only: the list sent, else the one the thread keeps (the
+        // server keeps it when none is sent); every other status clears it.
+        working_by:
+          choice.status !== 'working'
+            ? []
+            : (choice.workingBy ?? (previous?.value === 'working' ? (previous.working_by ?? []) : [])),
       };
       applyThreadStatus(queryClient, threadUuid, optimistic);
       if (parentUuid !== null && previous !== undefined) {

@@ -5,6 +5,7 @@ import type {
   ThreadStatus,
   ThreadStatusCounts,
   ThreadStatusValue,
+  ThreadWorkingByEntry,
 } from '@/types/collab';
 import { formatRelativeTime } from '@/v2/shell/designs/modules/meta';
 
@@ -15,7 +16,10 @@ import { formatRelativeTime } from '@/v2/shell/designs/modules/meta';
  * Completed, Closed, no way back to "no status", and Needs Action naming who
  * needs to act. Queued came that evening (Stay: "open new thread and start
  * this"): the work is agreed and waits for someone to start it, so it comes
- * first, before Working, and it never goes stale. No JSX and no hooks: the chip, the header control, the Threads
+ * first, before Working, and it never goes stale. Running came on 14 December
+ * (Stay, thread cb0b4135): something runs or loads on its own with nobody on
+ * it; it follows Working and goes stale like it. A Working thread also names
+ * who is on it (`working_by`). No JSX and no hooks: the chip, the header control, the Threads
  * sheet's filter row, the channel rows' counts and the feed's status line all
  * read their words from here, so none of them can name a status its own way.
  *
@@ -28,16 +32,17 @@ import { formatRelativeTime } from '@/v2/shell/designs/modules/meta';
  *
  * ── THE SERVER OWNS THE ORDER ─────────────────────────────────────────────
  * All three thread lists come back sorted by urgency (Needs Action, Working,
- * Queued, On Hold, no status, Completed, Closed; newest inside each). Nothing here
+ * Running, Queued, On Hold, no status, Completed, Closed; newest inside each). Nothing here
  * sorts, and the cache writers patch rows where they stand: a changed row
  * moves group on the next fetch, never on its own.
  */
 
-/** The six values, in order of a thread's life (Queued before Working, then
- *  Arthur's order), which every list of them follows. */
+/** The seven values, in order of a thread's life (Queued before Working,
+ *  Running after it, then Arthur's order), which every list of them follows. */
 export const THREAD_STATUS_VALUES: readonly ThreadStatusValue[] = [
   'queued',
   'working',
+  'running',
   'needs_action',
   'on_hold',
   'completed',
@@ -47,6 +52,7 @@ export const THREAD_STATUS_VALUES: readonly ThreadStatusValue[] = [
 const LABELS: Readonly<Record<ThreadStatusValue, string>> = {
   queued: 'Queued',
   working: 'Working',
+  running: 'Running',
   needs_action: 'Needs Action',
   on_hold: 'On Hold',
   completed: 'Completed',
@@ -61,13 +67,14 @@ export interface ThreadStatusOption {
 }
 
 /**
- * The six choices in the header's menu and the phone's sheet, with Arthur's
+ * The seven choices in the header's menu and the phone's sheet, with Arthur's
  * one-line meanings (Queued's is the techlead's, from Stay's ask). There is no "No status": a status, once set, cannot be
  * cleared (the server refuses `null`).
  */
 export const THREAD_STATUS_OPTIONS: readonly ThreadStatusOption[] = [
   { value: 'queued', label: 'Queued', hint: 'The work is agreed and waits for someone to start it.' },
-  { value: 'working', label: 'Working', hint: 'Work is underway.' },
+  { value: 'working', label: 'Working', hint: 'Work is underway. Choosing it adds you to who is on it.' },
+  { value: 'running', label: 'Running', hint: 'Something runs or loads on its own, with no one on it.' },
   {
     value: 'needs_action',
     label: 'Needs Action',
@@ -102,10 +109,101 @@ export function threadStatusLabel(value: ThreadStatusValue): string {
   return LABELS[value];
 }
 
-/** Who needs to act, on a Needs Action status that names one; else `null`. */
+/**
+ * Who the chip names after its word: on Needs Action, who needs to act; on
+ * Working, who is on it ({@link workingBySummary}); else `null`.
+ */
 export function threadStatusPerson(status: ThreadStatus | null): string | null {
-  if (!status || status.value !== 'needs_action') return null;
+  if (!status) return null;
+  if (status.value === 'working') return workingBySummary(workingByOf(status));
+  if (status.value !== 'needs_action') return null;
   return status.needs_action_from?.name?.trim() || null;
+}
+
+/* ── Who is on a Working thread ────────────────────────────────────────── */
+
+/** The list, on a Working status only; `[]` otherwise and for an old payload. */
+export function workingByOf(status: ThreadStatus | null): readonly ThreadWorkingByEntry[] {
+  if (!status || status.value !== 'working' || !Array.isArray(status.working_by)) return [];
+  return status.working_by.filter((entry) => typeof entry?.name === 'string' && entry.name.trim() !== '');
+}
+
+function subagentCount(count: number): string {
+  return `${count} ${count === 1 ? 'subagent' : 'subagents'}`;
+}
+
+/**
+ * The words after a Working chip's dot (Stay, 14 December 2026): members and
+ * agents by name, subagents as a count. "Backend", "Backend, Ada",
+ * "Backend + 2 subagents", "2 subagents"; `null` for nobody. `first` keeps
+ * each name's first word, for a thread header's pill.
+ */
+export function workingBySummary(
+  entries: readonly ThreadWorkingByEntry[],
+  { first = false }: { first?: boolean } = {},
+): string | null {
+  const names = entries
+    .filter((entry) => entry.kind !== 'subagent')
+    .map((entry) => (first ? entry.name.trim().split(/\s+/)[0] : entry.name.trim()));
+  const subagents = entries.filter((entry) => entry.kind === 'subagent').length;
+  if (names.length === 0) return subagents > 0 ? subagentCount(subagents) : null;
+  const named = names.join(', ');
+  return subagents > 0 ? `${named} + ${subagentCount(subagents)}` : named;
+}
+
+/**
+ * The whole list, for a chip's tooltip and the status menu: every name, a
+ * subagent marked as one. "Backend, Ada, Explore (subagent)"; `null` for nobody.
+ */
+export function workingByList(entries: readonly ThreadWorkingByEntry[]): string | null {
+  if (entries.length === 0) return null;
+  return entries
+    .map((entry) => (entry.kind === 'subagent' ? `${entry.name.trim()} (subagent)` : entry.name.trim()))
+    .join(', ');
+}
+
+/** The server's cap on the list (ThreadWorkingBy::MAX_ENTRIES). */
+export const WORKING_BY_MAX = 8;
+
+/** The server's cap on one name; a longer one is a 422. */
+export const WORKING_BY_NAME_MAX = 60;
+
+/**
+ * The list a viewer's own Working choice sends (Stay, 14 December 2026:
+ * whoever sets Working may add themselves). From any other status: the viewer
+ * alone. On a thread already Working: its list with the viewer added, or the
+ * list as it is when the viewer is on it already or it is full. `null` for a
+ * viewer with no account, which sends no list and so keeps the thread's.
+ */
+export function workingByWithViewer(
+  status: ThreadStatus | null,
+  viewer: { uuid: string; name: string } | null,
+): ThreadWorkingByEntry[] | null {
+  if (!viewer) return null;
+  const me: ThreadWorkingByEntry = {
+    name: viewer.name.trim().slice(0, WORKING_BY_NAME_MAX),
+    kind: 'member',
+    user_uuid: viewer.uuid,
+  };
+  const current = [...workingByOf(status)];
+  if (status?.value !== 'working') return [me];
+  if (current.some((entry) => entry.user_uuid === viewer.uuid)) return current;
+  return current.length >= WORKING_BY_MAX ? current : [...current, me];
+}
+
+function sameWorkingBy(
+  a: readonly ThreadWorkingByEntry[],
+  b: readonly ThreadWorkingByEntry[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (entry, index) =>
+        entry.name.trim() === b[index].name.trim() &&
+        entry.kind === b[index].kind &&
+        (entry.user_uuid ?? null) === (b[index].user_uuid ?? null),
+    )
+  );
 }
 
 /**
@@ -148,6 +246,7 @@ function isSomeoneElsesAction(
  * header's spoken label still says it whole.
  */
 export function threadStatusHeaderPerson(status: ThreadStatus | null): string | null {
+  if (status?.value === 'working') return workingBySummary(workingByOf(status), { first: true });
   return threadStatusPerson(status)?.split(/\s+/)[0] ?? null;
 }
 
@@ -181,7 +280,7 @@ export function threadStatusFooter(status: ThreadStatus, now: number): string {
 }
 
 /**
- * "quiet 1d" after the chip of a Working or Needs Action thread the server
+ * "quiet 1d" after the chip of a Working, Running or Needs Action thread the server
  * marks stale; `null` otherwise. The age is the thread's last message, or the
  * status change when the thread has none; while the clock has no reading it is
  * just "quiet".
@@ -192,7 +291,7 @@ export function threadStatusQuiet(
 ): string | null {
   const status = knownThreadStatus(thread.status);
   if (!status || !status.is_stale) return null;
-  if (status.value !== 'working' && status.value !== 'needs_action') return null;
+  if (status.value !== 'working' && status.value !== 'running' && status.value !== 'needs_action') return null;
   const since = thread.last_message_at ?? status.changed_at;
   const age = now > 0 ? formatRelativeTime(since, now) : '';
   return age && age !== 'now' ? `quiet ${age}` : 'quiet';
@@ -205,12 +304,16 @@ export function isClosedThread(thread: Pick<Channel, 'status'>): boolean {
 
 /* ── Setting a status ──────────────────────────────────────────────────── */
 
-/** What the reader chose: a value, and for Needs Action who and why. */
+/** What the reader chose: a value, for Needs Action who and why, and for
+ *  Working who is on it. */
 export interface ThreadStatusChoice {
   status: ThreadStatusValue;
   /** Needs Action only; ignored on any other value. */
   needsActionFrom?: { uuid: string; name: string } | null;
   note?: string | null;
+  /** Working only: the whole list to send; absent sends none, which keeps a
+   *  Working thread's list ({@link workingByWithViewer}). */
+  workingBy?: ThreadWorkingByEntry[] | null;
 }
 
 /**
@@ -221,6 +324,10 @@ export interface ThreadStatusChoice {
  * send none, as the first pass did, which leaves the server's note rule alone.
  */
 export function buildSetThreadStatusBody(choice: ThreadStatusChoice): SetThreadStatusPayload {
+  // `working_by` rides with Working only (anything else is a 422, Stay 14 Dec).
+  if (choice.status === 'working' && choice.workingBy) {
+    return { status: 'working', working_by: choice.workingBy.slice(0, WORKING_BY_MAX) };
+  }
   if (choice.status !== 'needs_action') return { status: choice.status };
   const body: SetThreadStatusPayload = {
     status: 'needs_action',
@@ -243,6 +350,9 @@ export function isSameThreadStatus(
   current: ThreadStatus | null,
 ): boolean {
   if (!current || choice.status !== current.value) return false;
+  if (choice.status === 'working') {
+    return !choice.workingBy || sameWorkingBy(choice.workingBy, workingByOf(current));
+  }
   if (choice.status !== 'needs_action') return true;
   const person = choice.needsActionFrom?.uuid ?? null;
   const note = choice.note?.trim() || null;
@@ -255,7 +365,8 @@ export function isSameThreadStatus(
 /**
  * The sentence to show inline when setting a status fails: the field error
  * when there is one (`errors.status`, `errors.needs_action_from` for a person
- * who cannot post in the thread, `errors.note` for a long note), else the
+ * who cannot post in the thread, `errors.note` for a long note, a
+ * `working_by` one for a full list), else the
  * server's message.
  */
 export function threadStatusErrorText(error: {
@@ -265,7 +376,9 @@ export function threadStatusErrorText(error: {
   const field =
     error.errors?.status?.[0] ??
     error.errors?.needs_action_from?.[0] ??
-    error.errors?.note?.[0];
+    error.errors?.note?.[0] ??
+    // working_by's own field, or one entry's ("working_by.2.user_uuid").
+    Object.entries(error.errors ?? {}).find(([key]) => key.startsWith('working_by'))?.[1]?.[0];
   return field || error.message;
 }
 
@@ -325,9 +438,10 @@ export function showsThreadStatusFilter(
 }
 
 /**
- * A channel row's status fact: "2 need action · 1 working" (Arthur, 16
- * October 2026: channel rows show only these two; the sheet's chips show all
- * six). `null` when both are zero or the row carries no counts.
+ * A channel row's status fact: "2 need action · 1 working · 1 running"
+ * (Arthur, 16 October 2026: channel rows show only the ones someone or
+ * something is moving; Running joined them on 14 December; the sheet's chips
+ * show all seven). `null` when both are zero or the row carries no counts.
  */
 export function channelStatusCountsLine(
   counts: ThreadStatusCounts | undefined,
@@ -336,8 +450,10 @@ export function channelStatusCountsLine(
   const parts: string[] = [];
   const needs = counts.needs_action ?? 0;
   const working = counts.working ?? 0;
+  const running = counts.running ?? 0;
   if (needs > 0) parts.push(`${needs} ${needs === 1 ? 'needs' : 'need'} action`);
   if (working > 0) parts.push(`${working} working`);
+  if (running > 0) parts.push(`${running} running`);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 

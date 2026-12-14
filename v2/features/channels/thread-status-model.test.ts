@@ -30,6 +30,10 @@ import {
   threadStatusQuiet,
   threadStatusTriggerLabel,
   waitsOnSomeoneElse,
+  workingByList,
+  workingByOf,
+  workingBySummary,
+  workingByWithViewer,
 } from './thread-status-model';
 
 /* Thread status (Stay, 15-16 October 2026, the design "locked in" from the
@@ -57,12 +61,13 @@ function status(overrides: Partial<ThreadStatus> = {}): ThreadStatus {
 
 const TOLU = { uuid: 'u2', name: 'Tolu' };
 
-test('the menu offers the six statuses, Queued first, in Arthur’s words, and no "No status"', () => {
+test('the menu offers the seven statuses, Queued first, in Arthur’s words, and no "No status"', () => {
   assert.deepEqual(
     THREAD_STATUS_OPTIONS.map((option) => [option.value, option.label, option.hint]),
     [
       ['queued', 'Queued', 'The work is agreed and waits for someone to start it.'],
-      ['working', 'Working', 'Work is underway.'],
+      ['working', 'Working', 'Work is underway. Choosing it adds you to who is on it.'],
+      ['running', 'Running', 'Something runs or loads on its own, with no one on it.'],
       [
         'needs_action',
         'Needs Action',
@@ -81,7 +86,8 @@ test('the menu offers the six statuses, Queued first, in Arthur’s words, and n
 
 test('an unknown value from the server reads as no status, never a crash', () => {
   assert.equal(knownThreadStatus(status({ value: 'paused' as never })), null);
-  assert.equal(knownThreadStatus(status({ value: 'running' as never })), null, 'an old value too');
+  assert.equal(knownThreadStatus(status({ value: 'blocked' as never })), null, 'an old value too');
+  assert.equal(knownThreadStatus(status({ value: 'running' }))?.value, 'running', 'Running is a value again');
   assert.equal(knownThreadStatus(null), null);
   assert.equal(knownThreadStatus(undefined), null);
   assert.equal(knownThreadStatus(status())?.value, 'working');
@@ -188,7 +194,7 @@ test('the footer names who set it, an agent change names who it acted for', () =
   assert.equal(threadStatusFooter(status(), 0), 'Set to Working by Ada Obi');
 });
 
-test('only a stale Working or Needs Action thread says it has gone quiet', () => {
+test('only a stale Working, Running or Needs Action thread says it has gone quiet', () => {
   const lastMessageAt = '2026-10-15T12:00:00Z';
   assert.equal(
     threadStatusQuiet({ status: status({ is_stale: true }), last_message_at: lastMessageAt }, NOW),
@@ -201,6 +207,11 @@ test('only a stale Working or Needs Action thread says it has gone quiet', () =>
     ),
     'quiet 2m',
     'no message: the age is the status change',
+  );
+  assert.equal(
+    threadStatusQuiet({ status: status({ is_stale: true, value: 'running' }), last_message_at: lastMessageAt }, NOW),
+    'quiet 1d',
+    'Running goes stale like Working',
   );
   for (const value of ['on_hold', 'completed', 'closed'] as const) {
     assert.equal(
@@ -225,11 +236,12 @@ test('a Closed thread is greyed; every other value is not', () => {
   assert.equal(isClosedThread({}), false);
 });
 
-test('the filter row: Any status then the six, one value on the wire', () => {
+test('the filter row: Any status then the seven, one value on the wire', () => {
   assert.deepEqual(THREAD_STATUS_FILTERS.map(threadStatusFilterLabel), [
     'Any status',
     'Queued',
     'Working',
+    'Running',
     'Needs Action',
     'On Hold',
     'Completed',
@@ -238,22 +250,26 @@ test('the filter row: Any status then the six, one value on the wire', () => {
   assert.equal(threadStatusFilterParam(null), undefined);
   assert.deepEqual(threadStatusFilterParam('on_hold'), ['on_hold']);
   assert.deepEqual(threadStatusFilterParam('queued'), ['queued']);
+  assert.deepEqual(threadStatusFilterParam('running'), ['running']);
 });
 
-const COUNTS = { queued: 1, needs_action: 2, working: 1, on_hold: 0, completed: 4, closed: 3 };
+const COUNTS = { queued: 1, needs_action: 2, working: 1, running: 0, on_hold: 0, completed: 4, closed: 3 };
 
-test('filter chips carry all six counts, on All only, and never on Any status', () => {
+test('filter chips carry all seven counts, on All only, and never on Any status', () => {
   assert.equal(threadStatusFilterCount('queued', COUNTS, false), 1);
   assert.equal(threadStatusFilterCount('needs_action', COUNTS, false), 2);
   assert.equal(threadStatusFilterCount('on_hold', COUNTS, false), 0);
   assert.equal(threadStatusFilterCount('closed', COUNTS, false), 3);
+  assert.equal(threadStatusFilterCount('running', { ...COUNTS, running: 5 }, false), 5);
   assert.equal(threadStatusFilterCount(null, COUNTS, false), null);
   assert.equal(threadStatusFilterCount('working', COUNTS, true), null);
   assert.equal(threadStatusFilterCount('working', undefined, false), null);
 });
 
-test('a channel row shows only the Needs Action and Working counts', () => {
+test('a channel row shows only the Needs Action, Working and Running counts', () => {
   assert.equal(channelStatusCountsLine(COUNTS), '2 need action · 1 working');
+  assert.equal(channelStatusCountsLine({ ...COUNTS, running: 2 }), '2 need action · 1 working · 2 running');
+  assert.equal(channelStatusCountsLine({ ...COUNTS, needs_action: 0, working: 0, running: 1 }), '1 running');
   assert.equal(channelStatusCountsLine({ ...COUNTS, needs_action: 1, working: 0 }), '1 needs action');
   assert.equal(channelStatusCountsLine({ ...COUNTS, needs_action: 0, working: 3 }), '3 working');
   assert.equal(channelStatusCountsLine({ ...COUNTS, needs_action: 0, working: 0 }), null);
@@ -381,7 +397,7 @@ test('old status values never appear in the status UI code', () => {
   ]) {
     assert.doesNotMatch(
       read(...parts),
-      /'(running|waiting|blocked|done)'|\b(Running|Waiting|Blocked)\b/,
+      /'(waiting|blocked|done)'|\b(Waiting|Blocked)\b/,
       parts.join('/'),
     );
   }
@@ -417,6 +433,8 @@ test('every pill is tinted: Needs Action took the same faint tint (option 1), Qu
   assert.match(chip, /working: \{\s*chip: 'bg-blue-500\/12/);
   assert.match(chip, /on_hold: \{\s*chip: 'bg-slate-500\/12/);
   assert.match(chip, /completed: \{\s*chip: 'bg-emerald-500\/12/);
+  assert.match(chip, /running: \{\s*chip: 'bg-cyan-500\/12 text-cyan-800 dark:bg-cyan-400\/15 dark:text-cyan-300',\s*dot: 'bg-cyan-600 dark:bg-cyan-400',/);
+  assert.match(chip, /running: TONE\.running\.dot,/);
   assert.doesNotMatch(chip, /animate-|shadow-/);
   assert.match(chip, /if \(!isThreadStatusValue\(value\)\) return null;/);
   assert.match(chip, /\{`· \$\{person\}`\}/);
@@ -497,7 +515,10 @@ test('the header status trims only its quiet suffix, never the word or the perso
   assert.match(chip, /const FIT_GRID = 'inline-grid grid-cols-\[auto_minmax\(0,max-content\)\]';/);
   assert.match(chip, /fit \? FIT_GRID : 'inline-flex shrink-0'/);
   assert.match(chip, /fit && 'min-w-0 truncate max-md:hidden'/);
-  assert.match(chip, /<span className=\{cn\('min-w-0 max-w-32 truncate', fold && 'max-md:hidden'\)\}>\s*\{`· \$\{person\}`\}\s*<\/span>/);
+  assert.match(
+    chip,
+    /title=\{personTitle \?\? undefined\}\s*className=\{cn\('min-w-0 truncate', value === 'working' \? 'max-w-48' : 'max-w-32', fold && 'max-md:hidden'\)\}\s*>\s*\{`· \$\{person\}`\}\s*<\/span>/,
+  );
 });
 
 test('on a phone the status stands in the subtitle line and the title keeps the row', () => {
@@ -612,16 +633,18 @@ test('a status change moves the parent counts locally and never re-reads the par
     queued: 1,
     needs_action: 1,
     working: 1,
+    running: 0,
     on_hold: 0,
     completed: 5,
     closed: 3,
   });
   assert.equal(shiftThreadStatusCounts(COUNTS, null, 'on_hold').on_hold, 1);
+  assert.equal(shiftThreadStatusCounts(COUNTS, 'working', 'running').running, 1);
   assert.equal(shiftThreadStatusCounts(COUNTS, 'working', null).working, 0);
   assert.equal(shiftThreadStatusCounts(COUNTS, 'closed', 'closed'), COUNTS, 'no move, same object');
   assert.equal(shiftThreadStatusCounts(COUNTS, 'on_hold', null).on_hold, 0, 'never below zero');
   assert.equal(
-    shiftThreadStatusCounts(COUNTS, 'running' as never, 'working').working,
+    shiftThreadStatusCounts(COUNTS, 'blocked' as never, 'working').working,
     2,
     'an unknown old value is not counted',
   );
@@ -746,4 +769,96 @@ test('a thread with a status keeps its Pinned and Saved lenses in More, at every
   assert.match(header, /<DropdownMenuGroup className=\{lensesOnlyInMenu \? undefined : 'md:hidden'\}>/);
   // Each item is the lens's own action and label.
   assert.match(header, /<DropdownMenuItem key=\{lens\.id\} onClick=\{lens\.onSelect\}>\s*<lens\.icon aria-hidden className="size-4" \/>\s*\{lens\.label\}/);
+});
+
+/* ── Running and who is working (Stay, 14 December 2026, thread cb0b4135) ── */
+
+const BACKEND = { name: 'Backend', kind: 'agent' as const, user_uuid: null };
+const ADA = { name: 'Ada Obi', kind: 'member' as const, user_uuid: 'u1' };
+const EXPLORE = { name: 'Explore', kind: 'subagent' as const, user_uuid: null };
+
+test('a Working chip names who is on it: members and agents by name, subagents as a count', () => {
+  assert.equal(workingBySummary([BACKEND]), 'Backend');
+  assert.equal(workingBySummary([BACKEND, ADA]), 'Backend, Ada Obi');
+  assert.equal(workingBySummary([BACKEND, EXPLORE, EXPLORE]), 'Backend + 2 subagents');
+  assert.equal(workingBySummary([EXPLORE]), '1 subagent');
+  assert.equal(workingBySummary([]), null);
+  assert.equal(workingBySummary([ADA, EXPLORE], { first: true }), 'Ada + 1 subagent', 'the header keeps first names');
+  assert.equal(workingByList([BACKEND, ADA, EXPLORE]), 'Backend, Ada Obi, Explore (subagent)');
+  assert.equal(workingByList([]), null);
+
+  const working = status({ working_by: [BACKEND, EXPLORE, EXPLORE] });
+  assert.equal(threadStatusPerson(working), 'Backend + 2 subagents');
+  assert.equal(threadStatusHeaderPerson(status({ working_by: [ADA] })), 'Ada');
+  assert.equal(threadStatusPerson(status()), null, 'an older server sends no list');
+});
+
+test('only a Working status has a list, and a blank name is dropped', () => {
+  assert.deepEqual(workingByOf(status({ working_by: [BACKEND] })), [BACKEND]);
+  assert.deepEqual(workingByOf(status({ value: 'running', working_by: [BACKEND] })), []);
+  assert.deepEqual(workingByOf(status({ working_by: [{ ...ADA, name: '  ' }, BACKEND] })), [BACKEND]);
+  assert.deepEqual(workingByOf(status()), []);
+  assert.deepEqual(workingByOf(null), []);
+});
+
+test('choosing Working adds the viewer, once, and never past the cap', () => {
+  const me = { uuid: 'u9', name: ' Tolu Ade ' };
+  const meEntry = { name: 'Tolu Ade', kind: 'member', user_uuid: 'u9' };
+  assert.deepEqual(workingByWithViewer(status({ value: 'queued' }), me), [meEntry]);
+  assert.deepEqual(workingByWithViewer(null, me), [meEntry]);
+  assert.deepEqual(
+    workingByWithViewer(status({ value: 'running', working_by: [BACKEND] }), me),
+    [meEntry],
+    'a list on another status is not kept',
+  );
+  assert.deepEqual(workingByWithViewer(status({ working_by: [BACKEND] }), me), [BACKEND, meEntry]);
+  assert.deepEqual(
+    workingByWithViewer(status({ working_by: [BACKEND, { ...meEntry, name: 'Tolu' }] }), me),
+    [BACKEND, { ...meEntry, name: 'Tolu' }],
+    'already on it',
+  );
+  const full = Array.from({ length: 8 }, (_, index) => ({ ...BACKEND, name: `Agent ${index}` }));
+  assert.deepEqual(workingByWithViewer(status({ working_by: full }), me), full);
+  assert.equal(workingByWithViewer(status(), null), null, 'no account sends no list');
+  assert.equal(
+    workingByWithViewer(null, { uuid: 'u9', name: 'x'.repeat(80) })?.[0].name.length,
+    60,
+    'the server refuses a name over 60',
+  );
+});
+
+test('the PATCH body carries the list only with Working, at most eight', () => {
+  assert.deepEqual(buildSetThreadStatusBody({ status: 'working', workingBy: [ADA] }), {
+    status: 'working',
+    working_by: [ADA],
+  });
+  assert.deepEqual(buildSetThreadStatusBody({ status: 'working', workingBy: null }), { status: 'working' });
+  assert.deepEqual(buildSetThreadStatusBody({ status: 'running', workingBy: [ADA] }), { status: 'running' });
+  const nine = Array.from({ length: 9 }, (_, index) => ({ ...BACKEND, name: `Agent ${index}` }));
+  assert.equal(buildSetThreadStatusBody({ status: 'working', workingBy: nine }).working_by?.length, 8);
+});
+
+test('Working again with the same people sends nothing; a changed list is a change', () => {
+  const working = status({ working_by: [BACKEND, ADA] });
+  assert.equal(isSameThreadStatus({ status: 'working', workingBy: [BACKEND, ADA] }, working), true);
+  assert.equal(isSameThreadStatus({ status: 'working', workingBy: [BACKEND] }, working), false);
+  assert.equal(isSameThreadStatus({ status: 'working', workingBy: null }, working), true, 'no list keeps it');
+  assert.equal(isSameThreadStatus({ status: 'running' }, status({ value: 'running' })), true);
+});
+
+test('the chips, the menu and the optimistic write all carry who is working', () => {
+  for (const parts of [
+    ['v2', 'features', 'channels', 'threads', 'ThreadsSheet.tsx'],
+    ['v2', 'features', 'channels', 'my-channels', 'MyThreadRow.tsx'],
+    ['v2', 'features', 'spaces', 'detail', 'SpaceThreadRow.tsx'],
+  ]) {
+    assert.match(read(...parts), /personTitle=\{workingByList\(workingByOf\(status\)\)\}/, parts.at(-1));
+  }
+  const control = read('v2', 'features', 'channels', 'threads', 'ThreadStatusControl.tsx');
+  assert.equal(control.match(/personTitle=\{workingByList\(workingByOf\(status\)\)\}/g)?.length, 2);
+  assert.match(control, /workingBy: workingByWithViewer\(status, viewer\)/);
+  assert.match(control, /const onIt = workingByList\(workingByOf\(status\)\);/);
+  assert.match(control, /On it: <span className="text-foreground\/80">\{onIt\}<\/span>/);
+  const mutations = read('v2', 'features', 'channels', 'threads', 'mutations.ts');
+  assert.match(mutations, /working_by:\s*choice\.status !== 'working'\s*\?\s*\[\]/);
 });
