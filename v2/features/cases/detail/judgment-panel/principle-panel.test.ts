@@ -147,41 +147,22 @@ test("the locked passage sits in the judgment's own text with the passage wash, 
   assert.match(rule, /box-decoration-break: clone;/);
 });
 
-test('a locked case shows one offer bar on a computer; a case that came whole shows none (Stay, 13 Dec: option 3)', () => {
+test("a locked case has no bar along the screen's foot: the case's end is its one offer (Stay, 14 Dec: look D)", () => {
   const screen = read('detail/CaseScreen.tsx');
   assert.match(screen, /const lockReader = detail !== null \? caseLockReader\(detail, role\) : null;/);
-  assert.match(screen, /const locked = lockReader !== null;/);
-  assert.match(screen, /\{lockReader \? <CaseOfferBar reader=\{lockReader\} besideColumn=\{opening === null\} \/> : null\}/);
-  assert.equal(screen.match(/<CaseOfferBar /g)?.length, 1, 'the bar is rendered in one place');
-  // After the row that holds the reading and the panel, outside the panel, so it
-  // shows whether the panel is open or closed.
-  assert.ok(screen.indexOf('<CaseOfferBar') > screen.indexOf('<PrinciplePanel'), 'the bar comes after the panel');
-});
-
-test('the bar is pinned to the foot on a computer only, and phones keep their own offers', () => {
+  assert.doesNotMatch(screen, /CaseOfferBar|xl:pb-24/);
   const states = read('detail/states.tsx');
-  const bar = states.slice(states.indexOf('export function CaseOfferBar'));
-  assert.match(bar, /className="sticky bottom-0 z-30 -mt-16 hidden h-16 [^"]*xl:flex"/);
-  assert.match(bar, /\{reader === 'member' \? <SeePlansButton \/> : <AccountOfferButtons className="flex-nowrap" \/>\}/);
-  // Its words match its buttons: a guest starts free (Techlead, 13 Dec).
-  assert.match(states, /export const CASE_BAR_TITLE = 'Read the full case';/);
-  assert.match(states, /export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan\.';/);
-  // A top line that shows in dark mode, and the contents on the reading column's edge with no panel open.
-  assert.match(bar, /border-t border-foreground\/15/);
-  assert.match(bar, /besideColumn \? 'mx-auto max-w-3xl px-4' : 'px-6'/);
-  for (const name of ['function LockedSummaryNotice', 'export function GuestOffer(']) {
-    const block = states.slice(states.indexOf(name), states.indexOf(name) + 400);
-    assert.match(block, /className="flex scroll-mt-6 [^"]*xl:hidden"/, `${name} hides on a computer`);
-  }
+  assert.doesNotMatch(states, /CaseOfferBar|OFFER_BAR_ID/);
+  // The panel beside it on a computer carries no offer; the phone's sheet,
+  // which covers the page's end, keeps its own.
   const panel = read('detail/judgment-panel/PrinciplePanel.tsx');
   assert.match(panel, /<div className="sticky bottom-0 -mx-5 [^"]*from-popover[^"]* xl:hidden">/);
 });
 
-test('the bar covers no last line of either column', () => {
+test('the panel runs to the foot of the screen, locked or not, and keeps the reading column its measure', () => {
   const screen = read('detail/CaseScreen.tsx');
-  assert.match(screen, /locked && 'xl:pb-24'/);
-  // The panel ends 0.75rem above the bar, so its own border shows.
-  assert.match(screen, /locked \? 'xl:h-\[calc\(100dvh-9rem\)\]' : 'xl:h-\[calc\(100dvh-4\.25rem\)\]'/);
+  assert.match(screen, /'xl:h-\[calc\(100dvh-4\.25rem\)\]',/);
+  assert.doesNotMatch(screen, /100dvh-9rem/);
   // The reading column keeps its measure beside the panel.
   assert.match(screen, /showDocked \? 'xl:w-\[min\(34rem,40%\)\]' : 'xl:w-\[min\(44rem,45%\)\]'/);
   // A locked panel shows a passage, and its title says so.
@@ -189,9 +170,10 @@ test('the bar covers no last line of either column', () => {
   assert.match(read('detail/judgment-panel/PrinciplePanel.tsx'), /"v2-case-doc flex min-h-full flex-col px-5 pt-5 xl:pb-6"/);
 });
 
-test("on a computer the guest's Full judgment button focuses the bar instead of scrolling", () => {
+test("the locked reader's Full judgment button brings the case's end into view", () => {
   const actions = read('detail/CaseActions.tsx');
   const fn = actions.slice(actions.indexOf('function showGuestOffer'));
-  assert.match(fn, /const bar = document\.getElementById\(OFFER_BAR_ID\);\s*if \(bar && bar\.offsetParent !== null\) \{\s*bar\.querySelector<HTMLElement>\('a'\)\?\.focus\(\);\s*return;/);
-  assert.ok(fn.indexOf('OFFER_BAR_ID') < fn.indexOf('GUEST_OFFER_ID'), 'the bar is checked before the page offer');
+  assert.doesNotMatch(fn, /OFFER_BAR_ID/);
+  assert.match(fn, /const offer = document\.getElementById\(GUEST_OFFER_ID\);/);
+  assert.match(fn, /offer\.scrollIntoView\(/);
 });

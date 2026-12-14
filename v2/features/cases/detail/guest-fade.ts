@@ -114,3 +114,24 @@ export function fullReportAction(
   if (detail.limit_exceeded !== true && !detail.locked_preview) return 'open';
   return caseLockReader(detail, role) !== null ? 'offer' : null;
 }
+
+/**
+ * What the end of a locked case says a plan opens (look D, Stay, 14 December
+ * 2026, thread 0030534a). `more` is how many principles the page does not
+ * show; null for a case with no principles. A guest is told the first step is
+ * free; a member already has the account.
+ */
+export function caseEndBody(reader: CaseLockedPreview['reader'], more: number | null): string {
+  const principles =
+    more === null
+      ? ''
+      : more > 1
+        ? `The other ${more} principles, `
+        : more === 1
+          ? 'The other principle, '
+          : 'Every principle in full, ';
+  const opens = principles
+    ? `${principles}the case summary and the full judgment come with a Lawexa plan.`
+    : 'The case summary and the full judgment come with a Lawexa plan.';
+  return reader === 'guest' ? `${opens} Start with a free account.` : opens;
+}

@@ -2,15 +2,18 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ArrowUpRight, Lock, Scale, WifiOff } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { CaseViewLimitError } from '@/types/case';
+import { signInHref } from '@/v2/runtime/sign-in-href';
 import { AccountOfferButtons, SeePlansButton } from '@/v2/shell/AccountOfferButtons';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { formatCaseDate } from '../case-row-model';
+import { caseEndBody } from './guest-fade';
 
 /** The reading column every case surface shares — heading, document, states. */
 export const CASE_COLUMN = 'mx-auto w-full max-w-3xl px-4 pb-24 pt-5 sm:pt-8';
@@ -151,7 +154,7 @@ export function ViewLimitNotice({
   /** Who the case is locked for; null for the monthly limit. */
   reader?: CaseLockReader | null;
 }) {
-  if (reader) return <LockedSummaryNotice reader={reader} />;
+  if (reader) return <CaseEnd reader={reader} more={null} />;
   return (
     <div className="flex flex-col items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-5">
       <span
@@ -188,101 +191,72 @@ export function ViewLimitNotice({
 export type CaseLockReader = 'guest' | 'member';
 
 /**
- * A LOCKED case (v2 Stage 1, item 1; server guest-locks, 27 November 2026): a
- * guest, or a signed-in reader without a paid plan, gets the case without its
- * summary. That is not a monthly limit, so it does not say so; it says what a
- * plan gives. A guest gets the way in (an account, or signing in); a member
- * gets the plans. The card is for a case with no principles; with principles,
- * the offer sits inline under their fade ({@link GuestOffer}).
+ * How a locked case ends, the case's one offer at every width (look D; Stay,
+ * 14 December 2026, thread 0030534a): a centred close in the reading column,
+ * straight under the fading principle, like the end of a printed report. A
+ * diamond rule, the title, what a plan opens, one action and a quiet line under
+ * it. It replaced the bar along the screen's foot, so the judgment panel beside
+ * it on a computer carries no offer of its own. A case with no principles ends
+ * on it too, in the summary's place (`more` null).
  */
-function LockedSummaryNotice({ reader }: { reader: CaseLockReader }) {
+export function CaseEnd({ reader, more }: { reader: CaseLockReader; more: number | null }) {
+  const pathname = usePathname();
   return (
-    <div
-      id={GUEST_OFFER_ID}
-      className="flex scroll-mt-6 flex-col items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-5 xl:hidden"
-    >
-      <GuestOfferContent reader={reader} />
+    <div id={GUEST_OFFER_ID} className="flex scroll-mt-6 flex-col items-center pt-6 pb-4 text-center">
+      <div aria-hidden className="flex items-center gap-3">
+        <span className="h-px w-16 bg-gradient-to-r from-transparent to-primary/50" />
+        <span className="size-1.5 rotate-45 bg-primary/70" />
+        <span className="h-px w-16 bg-gradient-to-l from-transparent to-primary/50" />
+      </div>
+      <h2 className="mt-7 font-[family-name:var(--font-fraunces)] text-[1.5rem] leading-[1.15] font-semibold tracking-[-0.015em] text-balance text-foreground sm:text-[1.75rem]">
+        {CASE_OFFER_TITLE}
+      </h2>
+      <p className="mt-3 max-w-[31rem] text-[0.9375rem] leading-relaxed text-balance text-muted-foreground">
+        {caseEndBody(reader, more)}
+      </p>
+      <Link
+        href={reader === 'member' ? '/pricing' : '/register'}
+        className={cn(
+          'v2-interactive mt-7 inline-flex h-11 items-center justify-center rounded-full bg-primary px-7 text-[0.9375rem] font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-primary/90',
+          FOCUS_RING,
+        )}
+      >
+        {reader === 'member' ? 'See plans' : 'Create a free account'}
+      </Link>
+      {reader === 'member' ? (
+        <p className="mt-4 text-sm text-muted-foreground">Auto-renews monthly. Cancel anytime.</p>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Already have an account?{' '}
+          <Link
+            href={signInHref(pathname)}
+            className={cn(
+              'v2-interactive font-medium whitespace-nowrap text-foreground underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:decoration-foreground/70',
+              FOCUS_RING,
+            )}
+          >
+            Sign in
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
 
-/** The offer's anchor, for the guest's "Full judgment" button. */
+/** The offer's anchor, for the locked reader's "Full judgment" button. */
 export const GUEST_OFFER_ID = 'case-guest-offer';
 
 /**
- * The account offer under a guest's fading principles (A2, the pick of 19
- * October 2026, 13:06 UTC): inline under a thin rule, no card, so the fade
- * runs straight into it.
- */
-export function GuestOffer({ reader }: { reader: CaseLockReader }) {
-  return (
-    <div
-      id={GUEST_OFFER_ID}
-      className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border/60 pt-5 xl:hidden"
-    >
-      <GuestOfferContent reader={reader} />
-    </div>
-  );
-}
-
-/** The bar's anchor, for the guest's "Full judgment" button on a computer. */
-export const OFFER_BAR_ID = 'case-offer-bar';
-
-/**
- * A locked case's ONE offer on a computer (xl and up; Stay, 13 December 2026,
- * thread 0030534a, option 3): a bar along the foot of the screen, under the
- * reading and the judgment panel alike, open or closed. Neither column shows an
- * offer of its own there (`xl:hidden` on the page's offers and on the panel's
- * pinned one). Below xl the page and the sheet keep their own offers, as before.
- * It overlaps the end of the page by its own height (`-mt-16`), so it adds no
- * scroll; the column and the panel keep that room clear (CaseScreen).
- */
-export function CaseOfferBar({
-  reader,
-  besideColumn,
-}: {
-  reader: CaseLockReader;
-  /** No panel open: the bar's contents start where the reading column's do. */
-  besideColumn: boolean;
-}) {
-  return (
-    <div
-      id={OFFER_BAR_ID}
-      role="region"
-      aria-label="Subscribe"
-      className="sticky bottom-0 z-30 -mt-16 hidden h-16 items-center border-t border-foreground/15 bg-popover shadow-[0_-12px_32px_-24px_rgba(0,0,0,0.35)] xl:flex"
-    >
-      <div className={cn('flex w-full min-w-0 items-center gap-4', besideColumn ? 'mx-auto max-w-3xl px-4' : 'px-6')}>
-        <span
-          aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-        >
-          <Lock className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-[family-name:var(--font-fraunces)] text-[1.0625rem] leading-snug font-semibold text-foreground">
-            {CASE_BAR_TITLE}
-          </p>
-          <p className="truncate text-sm text-muted-foreground">{reader === 'member' ? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST}</p>
-        </div>
-        {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons className="flex-nowrap" />}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The bar's words (Techlead, 13 December 2026: its old title said
+ * The offer's words (Techlead, 13 December 2026: an old title said
  * "Subscribe" over a "Create an account" button, so a guest could not tell
  * what it costs). A guest starts free; a member already has the account.
  */
-export const CASE_BAR_TITLE = 'Read the full case';
-export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan.';
-export const CASE_BAR_BODY_MEMBER = 'Every principle, the summary and the full judgment come with a Lawexa plan.';
+export const CASE_OFFER_TITLE = 'Read the full case';
+export const CASE_OFFER_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan.';
+export const CASE_OFFER_BODY_MEMBER = 'Every principle, the summary and the full judgment come with a Lawexa plan.';
 
-/** The offer alone, for a surface with its own frame (the judgment panel, and
- *  the phone, which has no bar). It says what the bar says (14 December 2026),
- *  so a reader meets one offer in one set of words. */
+/** The offer alone, for the judgment panel's sheet on a phone, which covers the
+ *  page's end ({@link CaseEnd}). It keeps the same title. */
 export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
   return (
     <>
@@ -293,9 +267,9 @@ export function GuestOfferContent({ reader }: { reader: CaseLockReader }) {
         <Lock className="size-5" />
       </span>
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">{CASE_BAR_TITLE}</p>
+        <p className="text-sm font-semibold text-foreground">{CASE_OFFER_TITLE}</p>
         <p className="max-w-md text-sm text-muted-foreground">
-          {reader === 'member' ? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST}
+          {reader === 'member' ? CASE_OFFER_BODY_MEMBER : CASE_OFFER_BODY_GUEST}
         </p>
       </div>
       {reader === 'member' ? <SeePlansButton /> : <AccountOfferButtons />}

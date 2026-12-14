@@ -25,7 +25,6 @@ import {
   CaseErrorState,
   CaseHardLimitState,
   CaseNotFoundState,
-  CaseOfferBar,
 } from './states';
 import { isAccountRole } from '@/v2/runtime/account';
 import {
@@ -372,8 +371,6 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
             className={cn(
               'v2-case-doc relative mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-5 sm:pt-8',
               !signedIn && 'pb-24',
-              // Clear of the offer bar along the screen's foot (CaseOfferBar).
-              locked && 'xl:pb-24',
             )}
           >
             <ReadingProgress />
@@ -430,9 +427,7 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
               <div
                 className={cn(
                   'contents xl:sticky xl:top-3 xl:my-3 xl:mr-3 xl:flex xl:shrink-0 xl:self-start',
-                  // Above the offer bar, when there is one: its 4rem and the same
-                  // 0.75rem gap the panel keeps at its top, so its border shows.
-                  locked ? 'xl:h-[calc(100dvh-9rem)]' : 'xl:h-[calc(100dvh-4.25rem)]',
+                  'xl:h-[calc(100dvh-4.25rem)]',
                   // 45% of the row at most: at 1440 the reading column keeps
                   // about 65 characters of the principles' serif a line.
                   showDocked ? 'xl:w-[min(34rem,40%)]' : 'xl:w-[min(44rem,45%)]',
@@ -486,7 +481,6 @@ function CaseBody({ slug, initialSide }: { slug: string; initialSide: string | n
 
           {keyboardDebug ? <KeyboardDebugReadout /> : null}
         </div>
-        {lockReader ? <CaseOfferBar reader={lockReader} besideColumn={opening === null} /> : null}
       </CaseChatHost>
     </SidePanelHostProvider>
   );

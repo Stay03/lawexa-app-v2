@@ -97,8 +97,9 @@ function LockedPassage({ passage, reader }: { passage: string; reader: CaseLockR
       </div>
       <Filler paragraphs={JUDGMENT_FILLER_AFTER} />
       {/* Pinned to the panel's foot over the blur (Stay: "so there is an
-          upgrade message"), so it shows without a scroll. On a phone only: on a
-          computer the page's one offer bar runs under the panel (CaseOfferBar). */}
+          upgrade message"), so it shows without a scroll. On a phone only, where
+          the sheet covers the page: on a computer the case's end (CaseEnd) shows
+          beside the panel, the page's one offer. */}
       <div className="sticky bottom-0 -mx-5 mt-6 bg-gradient-to-t from-popover from-75% to-transparent px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] xl:hidden">
         <div className="flex flex-col items-start gap-3 border-t border-border/60 pt-4">
           <GuestOfferContent reader={reader} />

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import {
   GUEST_PRINCIPLES_FIRST,
+  caseEndBody,
   caseEndsAtTheOffer,
   caseLockReader,
   fullReportAction,
@@ -79,7 +80,7 @@ test('the locked principles: the first whole, the next fading, then the offer in
   assert.match(doc, /const full = entries\.length > 1 \? entries\[0\] : null;/);
   assert.match(doc, /const faded = entries\.length > 1 \? entries\[1\] : entries\[0\];/);
   assert.match(doc, /<NumberedPrinciple key=\{faded\.key\} index=\{full \? 1 : 0\} className="doc-guest-fade">/);
-  assert.match(doc, /<\/ol>\s*<GuestOffer reader=\{reader\} \/>\s*<\/section>/);
+  assert.match(doc, /<\/ol>\s*<CaseEnd reader=\{reader\} more=\{\(total \?\? entries\.length\) - entries\.length\} \/>\s*<\/section>/);
   // The server's entries when it cut the case, and its count in the heading.
   // The first entry carries what its click opens (the judgment panel, 11 December 2026).
   assert.match(doc, /: detail\.locked_preview\s*\? lockedEntries\(detail\.locked_preview, opensFor\('first'\)\)/);
@@ -93,16 +94,41 @@ test('the locked principles: the first whole, the next fading, then the offer in
   const css = detail('case-document.css');
   assert.match(css, /\.v2-case-doc \.doc-guest-fade \{[^}]*mask-image: linear-gradient\(to bottom, #000 15%, transparent 100%\);/);
   const states = detail('states.tsx');
-  // The card says what the bar says (14 December 2026): one offer, one set of words.
-  assert.doesNotMatch(states, /CASE_LOCK_TITLE|CASE_LOCK_BODY|Subscribe to read the full case/);
-  assert.match(states, /export const CASE_BAR_TITLE = 'Read the full case';/);
-  assert.match(states, /export const CASE_BAR_BODY_GUEST = 'Start with a free account, then pick a Lawexa plan\.';/);
+  // One title for every offer on the page and in the phone's sheet.
+  assert.doesNotMatch(states, /CASE_LOCK_TITLE|CASE_LOCK_BODY|CASE_BAR_|Subscribe to read the full case/);
+  assert.match(states, /export const CASE_OFFER_TITLE = 'Read the full case';/);
   assert.match(
     states,
-    /<p className="text-sm font-semibold text-foreground">\{CASE_BAR_TITLE\}<\/p>\s*<p className="max-w-md text-sm text-muted-foreground">\s*\{reader === 'member' \? CASE_BAR_BODY_MEMBER : CASE_BAR_BODY_GUEST\}\s*<\/p>/,
+    /<p className="text-sm font-semibold text-foreground">\{CASE_OFFER_TITLE\}<\/p>\s*<p className="max-w-md text-sm text-muted-foreground">\s*\{reader === 'member' \? CASE_OFFER_BODY_MEMBER : CASE_OFFER_BODY_GUEST\}\s*<\/p>/,
   );
-  // On a computer the page's one offer bar stands in for it (CaseOfferBar).
-  assert.match(states, /className="flex scroll-mt-6 flex-col items-start gap-3 border-t border-border\/60 pt-5 xl:hidden"/);
+});
+
+test("the case's end (look D, Stay, 14 Dec): at every width, says what a plan opens, one action and a quiet line", () => {
+  const states = detail('states.tsx');
+  const end = states.slice(states.indexOf('export function CaseEnd'), states.indexOf('export const GUEST_OFFER_ID'));
+  // Shown at every width: no bar on a computer stands in for it any more.
+  assert.match(end, /<div id=\{GUEST_OFFER_ID\} className="flex scroll-mt-6 flex-col items-center pt-6 pb-4 text-center">/);
+  assert.doesNotMatch(end, /xl:hidden|hidden /);
+  assert.match(end, /\{CASE_OFFER_TITLE\}/);
+  assert.match(end, /\{caseEndBody\(reader, more\)\}/);
+  assert.match(end, /href=\{reader === 'member' \? '\/pricing' : '\/register'\}/);
+  assert.match(end, /\{reader === 'member' \? 'See plans' : 'Create a free account'\}/);
+  // Signing in comes back to this case.
+  assert.match(end, /href=\{signInHref\(pathname\)\}/);
+  assert.match(end, /Auto-renews monthly\. Cancel anytime\./);
+  // A case with no principles ends on it too, in the summary's place.
+  assert.match(states, /if \(reader\) return <CaseEnd reader=\{reader\} more=\{null\} \/>;/);
+});
+
+test("the case's end counts what a plan opens, and tells a guest the first step is free", () => {
+  assert.equal(
+    caseEndBody('guest', 8),
+    'The other 8 principles, the case summary and the full judgment come with a Lawexa plan. Start with a free account.',
+  );
+  assert.equal(caseEndBody('member', 8), 'The other 8 principles, the case summary and the full judgment come with a Lawexa plan.');
+  assert.equal(caseEndBody('member', 1), 'The other principle, the case summary and the full judgment come with a Lawexa plan.');
+  assert.equal(caseEndBody('member', 0), 'Every principle in full, the case summary and the full judgment come with a Lawexa plan.');
+  assert.equal(caseEndBody('guest', null), 'The case summary and the full judgment come with a Lawexa plan. Start with a free account.');
 });
 
 test('the server’s first report entry draws as a principle with its caption and no link', () => {

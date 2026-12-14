@@ -47,7 +47,7 @@ import {
   principlesFadeIntoOffer,
 } from './guest-fade';
 import { PRINCIPLE_BADGE_LABELS, principleBadge } from './principle-badge';
-import { GuestOffer, ViewLimitNotice } from './states';
+import { CaseEnd, ViewLimitNotice } from './states';
 import { principleOpening, type PrincipleRef } from './judgment-panel/principle-panel';
 import { usePrincipleOpener } from './judgment-panel/principle-panel-context';
 import './case-masthead.css';
@@ -650,7 +650,7 @@ function FlatPrinciples({ text }: { text: string }) {
  * kind {@link guestPrinciplesSource} picks (Stay, 14:57 UTC: "only one piece
  * of text that should show and fade"). Its first entry in full (a report
  * principle with its passage and caption), the second fading out, then the
- * account offer inline under a thin rule. The rest are not drawn; the
+ * case's end, its one offer ({@link CaseEnd}). The rest are not drawn; the
  * heading's count says how many there are. A block with one entry shows it
  * fading. No tabs and no fold: there is nothing left to filter or unfold.
  */
@@ -690,7 +690,7 @@ function GuestPrinciples({
           </div>
         </NumberedPrinciple>
       </ol>
-      <GuestOffer reader={reader} />
+      <CaseEnd reader={reader} more={(total ?? entries.length) - entries.length} />
     </section>
   );
 }
