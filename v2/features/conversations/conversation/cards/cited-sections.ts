@@ -16,10 +16,19 @@ import { statuteLinkTarget } from '../markdown/document-links';
 /** Every link-like run in an answer: markdown targets and bare URLs, absolute or `/statutes/…`. */
 const LINK = /\]\(\s*<?([^)\s>]+)>?[^)]*\)|(https?:\/\/[^\s<>()[\]"']+|\/statutes\/[^\s<>()[\]"']+)/g;
 
-/** The key a cited section and a provision share: `{slug}/{provision segment}`. */
+/**
+ * The key a cited section and a provision share. A section is addressed one of
+ * two ways (Backend, eefb6919): `/statutes/{slug}/section-{n}` for the first
+ * section with that number in reading order, else the Act page with
+ * `#akn-{eId}` (a schedule section whose number the body also uses, a
+ * preamble, a Part's own words). Keys: `{slug}/{segment}` and `{slug}#{anchor}`.
+ * An Act page with no fragment is not a section.
+ */
 export function sectionKey(href: string): string | null {
   const target = statuteLinkTarget(href.replace(/[.,;:!?]+$/, ''), null);
-  return target?.provision ? `${target.slug}/${target.provision}` : null;
+  if (!target) return null;
+  if (target.provision) return `${target.slug}/${target.provision}`;
+  return target.anchor?.startsWith('akn-') ? `${target.slug}#${target.anchor}` : null;
 }
 
 /** The sections an answer's text links to, as keys; an Act's own page is not a section. */

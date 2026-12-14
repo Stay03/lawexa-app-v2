@@ -193,3 +193,27 @@ test('the list hands each chain its cited sections and the card reads them', () 
   assert.match(card, /const shown = citedProvisions\(data\.sections, cited\);\s*if \(shown\.length === 0\) return null;/);
   assert.doesNotMatch(card, /data\.sections\.map\(sectionRow\)/, 'never the whole search list');
 });
+
+test('a section with no page of its own is cited and opened by its #akn- fragment (Backend eefb6919)', () => {
+  const link = 'https://lawexa.com/statutes/test-data-criminal-code-act-1916#akn-sch_1__sec_1';
+  const scheduled = provision({
+    statute_slug: 'test-data-criminal-code-act-1916',
+    statute_title: 'Test Data Criminal Code Act 1916',
+    node_id: 500,
+    number: '1',
+    heading: 'Interpretation',
+    path: 'Schedule',
+    link,
+  });
+  assert.deepEqual(citedSectionKeys(`TEST DATA. See [the Code, s.1](${link}).`), [
+    'test-data-criminal-code-act-1916#akn-sch_1__sec_1',
+  ]);
+  assert.deepEqual(
+    citedProvisions([provision(), scheduled], citedSectionKeys(`TEST DATA. See ${link}.`)).map((p) => p.node_id),
+    [500],
+  );
+  assert.equal(sectionRow(scheduled).href, '/statutes/test-data-criminal-code-act-1916#akn-sch_1__sec_1');
+  // A fragment that is not an AKN anchor, and an Act page with none, cite nothing.
+  assert.deepEqual(citedSectionKeys('TEST DATA https://lawexa.com/statutes/x#top'), []);
+  assert.deepEqual(citedSectionKeys('TEST DATA https://lawexa.com/statutes/x'), []);
+});

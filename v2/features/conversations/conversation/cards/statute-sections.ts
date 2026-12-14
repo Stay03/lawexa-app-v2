@@ -25,7 +25,7 @@ export interface StatuteProvision {
   path: string;
   /** About 1,500 characters around the matched words; may start or end with "…". */
   text: string;
-  /** The section's page, or the Act's page for a provision with no page of its own. */
+  /** The section's page, or the Act's page with `#akn-{eId}` for a provision with no page of its own. */
   link: string;
 }
 
@@ -57,15 +57,16 @@ export function readStatuteProvisions(data: Record<string, unknown>): StatutePro
 }
 
 /**
- * The in-app address of a provision's link: its path on a Lawexa host, so the
- * row opens in this app wherever it runs; the Act's page for anything else.
+ * The in-app address of a provision's link: its path and `#akn-` fragment on a
+ * Lawexa host, so the row opens in this app at the spot; the Act's page for
+ * anything else.
  */
 function provisionHref(provision: StatuteProvision): string {
   const actPage = `/statutes/${provision.statute_slug}`;
   try {
     const url = new URL(provision.link);
     const lawexa = url.hostname === 'lawexa.com' || url.hostname.endsWith('.lawexa.com');
-    return lawexa && url.pathname.startsWith('/statutes/') ? url.pathname : actPage;
+    return lawexa && url.pathname.startsWith('/statutes/') ? `${url.pathname}${url.hash}` : actPage;
   } catch {
     return actPage;
   }
