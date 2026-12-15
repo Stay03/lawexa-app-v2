@@ -2438,3 +2438,49 @@ export type InviteLinkResponse = ItemResponse<InviteLink>;
 export type InviteLinkListResponse = ItemResponse<InviteLink[]>;
 export type JoinRequestListResponse = ItemResponse<JoinRequest[]>;
 export type DiscoverSpacesResponse = LengthAwareResponse<DiscoverableSpace>;
+
+/* ── A Space's Note Taker notes (item 6, thread 04425e8e) ─────────────────── */
+
+/**
+ * One Note Taker note in a Space (`GET /spaces/{uuid}/recording-notes`,
+ * agreed with Backend 15 December 2026): the note, the recording it was
+ * written from, the channel it was recorded in, and who recorded it. Only
+ * notes the viewer may read, newest recording first.
+ */
+export interface SpaceRecordingNote {
+  note: {
+    id: number;
+    slug: string;
+    title: string;
+    /** About 200 characters of the note's text, plain. */
+    excerpt: string;
+    created_at: string;
+    updated_at: string;
+  };
+  recording: {
+    uuid: string;
+    title: string;
+    duration_seconds: number | null;
+    speaker_count: number | null;
+    created_at: string;
+    source: string | null;
+    source_label: string | null;
+    /** `false` when the audio is gone: the row shows no Play. */
+    has_audio: boolean;
+    /** The channel message that holds the recording, for "Open in channel". */
+    message_uuid: string | null;
+    message_ref: string | null;
+  };
+  channel: {
+    uuid: string;
+    name: string;
+    visibility: string;
+    is_thread: boolean;
+    /** The channel a thread sits in; `null` for a channel. */
+    parent: { uuid: string; name: string } | null;
+  };
+  /** The recording message's author; `null` when it is gone. No email. */
+  recorded_by: { uuid: string; name: string; username: string | null; avatar_url: string | null } | null;
+}
+
+export type SpaceRecordingNoteListResponse = LengthAwareResponse<SpaceRecordingNote>;

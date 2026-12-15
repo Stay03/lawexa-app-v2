@@ -286,6 +286,20 @@ export const spacesQueries = {
 
   /** Every cached list of one space's Radars, live and archived. */
   radarsOf: (spaceUuid: string) => [...spacesQueries.allRadars(), spaceUuid] as const,
+  /** The Notes pill: the Space's Note Taker notes (item 6), newest recording first. */
+  recordingNotes: (spaceUuid: string, { viewerId }: ViewerScoped) =>
+    infiniteQueryOptions({
+      queryKey: [...spacesQueries.all, 'recording-notes', spaceUuid, { viewerId }] as const,
+      queryFn: ({ pageParam }) =>
+        spacesApi.getRecordingNotes(spaceUuid, { per_page: SPACE_CONTENT_PER_PAGE, page: pageParam }),
+      initialPageParam: 1,
+      getNextPageParam: (last) => {
+        const { current_page, last_page } = last.pagination;
+        return current_page < last_page ? current_page + 1 : undefined;
+      },
+      staleTime: STALE_TIMES.standard,
+      gcTime: GC_TIMES.list,
+    }),
 
   /**
    * The space's Radars (`GET /spaces/{uuid}/radars`, Radar in Spaces), each
