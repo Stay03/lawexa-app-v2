@@ -112,7 +112,15 @@ export function SpaceNotesPanel({ spaceUuid }: { spaceUuid: string }) {
                     >
                       {row.where}
                     </Link>
-                    {row.meta ? <span className="min-w-0 truncate">· {row.meta}</span> : null}
+                    {/* A phone gives it a line of its own, so no line starts with a dot. */}
+                    {row.meta ? (
+                      <span className="min-w-0 basis-full truncate sm:basis-auto">
+                        <span aria-hidden className="hidden sm:inline">
+                          ·{' '}
+                        </span>
+                        {row.meta}
+                      </span>
+                    ) : null}
                   </span>
                 </div>
               </div>
