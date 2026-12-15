@@ -46,9 +46,9 @@ export function SaveIndicator({
 }: Pick<AutosaveView, 'status' | 'savedAt' | 'failure' | 'retryScheduled'> & {
   onRetry: () => void;
   /**
-   * Keep the slot's floor. `false` where nothing sits to the indicator's left
-   * that could move (the draft sheet's header, whose title column only grows
-   * or shrinks), so the floor would only cut the line under the title.
+   * Keep the slot's floor. `false` where the slot is not always mounted (the
+   * draft sheet's header draws it only for a failed save), so there is no
+   * row to hold still and the floor would only cut the line under the title.
    */
   reserve?: boolean;
 }) {

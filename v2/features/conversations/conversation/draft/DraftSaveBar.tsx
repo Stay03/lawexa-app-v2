@@ -165,8 +165,8 @@ export function DraftSaveControl({ tools, note, autosave, space, onHistory }: Dr
 export function DraftHeaderActions({ tools, note, autosave, space, onHistory, editor, onFind }: DraftActionsProps & SheetTextTools) {
   return (
     <div className="flex shrink-0 items-center gap-0.5 xl:hidden">
-      {/* No floor: the title's second line ("Editing · saved as you type") keeps its room (screen 2). */}
-      {autosave ? <SaveIndicator {...autosave} reserve={false} /> : null}
+      {/* Only a failed save: the title's second line already says "Editing · saved as you type" (screen 2). */}
+      {autosave?.status === 'error' ? <SaveIndicator {...autosave} reserve={false} /> : null}
       <DraftDownloadMenu tools={tools} note={note} place="header" />
       {note ? (
         <NoteMenu
