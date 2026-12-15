@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { generateHTML } from '@tiptap/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -167,9 +167,14 @@ export function DraftCard({
             {draft.complete || !live ? null : (
               <Loader2 aria-hidden className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
             )}
-            <span className="min-w-0 truncate">
-              {versionLabel ? `${versionLabel} · ${status}` : status}
-              {edited ? ' · Edited' : null}
+            {/* Breaks only between its parts, so a narrow phone shows every word on two lines. */}
+            <span className="min-w-0">
+              {statusParts(versionLabel, status, edited).map((part, index) => (
+                <Fragment key={part}>
+                  {index > 0 ? ' ' : null}
+                  <span className="whitespace-nowrap">{index > 0 ? `· ${part}` : part}</span>
+                </Fragment>
+              ))}
               {older ? <span className="sr-only">, an older version</span> : null}
             </span>
           </span>
@@ -210,6 +215,11 @@ export function DraftCard({
       ) : null}
     </div>
   );
+}
+
+/** The card's second line in parts: "Version 2", "Draft", "75 words", "Edited". */
+function statusParts(versionLabel: string | null, status: string, edited: boolean): string[] {
+  return [...(versionLabel ? [versionLabel] : []), ...status.split(' · '), ...(edited ? ['Edited'] : [])];
 }
 
 /** The page's text lines, as wide as a paragraph's lines run. */

@@ -143,7 +143,9 @@ test('the card labels its version and greys an older one', () => {
   // The paper page goes grey, and so does the title (screen 5).
   assert.match(card, /older \? 'border-border bg-muted' : 'border-border bg-background'/);
   assert.match(card, /older \? 'text-muted-foreground' : 'text-foreground'/);
-  assert.match(card, /\{versionLabel \? `\$\{versionLabel\} · \$\{status\}` : status\}/);
+  assert.match(card, /\.\.\.\(versionLabel \? \[versionLabel\] : \[\]\), \.\.\.status\.split\(' · '\)/);
+  // The line breaks only between its parts, so a phone shows every word (screen 5).
+  assert.match(card, /<span className="whitespace-nowrap">\{index > 0 \? `· \$\{part\}` : part\}<\/span>/);
 });
 
 test('the panel switches versions in place, and downloads each under its own name', () => {

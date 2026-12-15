@@ -135,7 +135,7 @@ test('the newest version’s card says Edited once the reader changed it', () =>
   // The chat's id from its chat context, or from the admin view's source (it has no chat context).
   assert.match(card, /const conversationId = chat\?\.conversationId \?\? source\.conversationId \?\? undefined;/);
   assert.match(card, /useDraftCardNote\(conversationId, \{ key, ordinal \}, Boolean\(panel\) && draft\.complete && !older\)/);
-  assert.match(card, /\{edited \? ' · Edited' : null\}/);
+  assert.match(card, /\.\.\.\(edited \? \['Edited'\] : \[\]\)/);
   // The list is shared by the chat's cards: a card that does not ask never reads another's answer.
   const hook = read(...DRAFT, 'use-draft-notes.ts');
   assert.match(hook, /if \(!enabled\) return \{ edited: false, slug: null \};/);
