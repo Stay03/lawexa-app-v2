@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ConversationSpaceRef } from '@/types/chat';
 import { V2_SHELL_CONTENT_ID } from '@/v2/shell/shell-content';
@@ -11,6 +11,7 @@ import { draftStatus } from '@/v2/features/conversations/conversation/draft/draf
 import { draftGroupKey } from '@/v2/features/conversations/conversation/draft/draft-versions';
 import { DRAFT_DOCUMENT, DraftBar, DraftEditor } from '@/v2/features/conversations/conversation/draft/DraftEditor';
 import { DraftHeaderSlot } from '@/v2/features/conversations/conversation/draft/draft-header-slot';
+import { DraftSubtitle } from '@/v2/features/conversations/conversation/draft/DraftSubtitle';
 import { reportDraftAt } from './report-drafts';
 
 /**
@@ -41,8 +42,10 @@ export function ReportDraftPanel({
 }) {
   const panel = useSidePanel();
   const boxRef = useRef<HTMLDivElement | null>(null);
-  // The header's box the editor draws its download and ··· into on a phone (draft-header-slot.ts).
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  // The header's boxes the editor draws into on a phone: download and ···, and the line while typing (draft-header-slot.ts).
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [editingSlot, setEditingSlot] = useState<HTMLElement | null>(null);
+  const headerSlots = useMemo(() => ({ actions: actionsSlot, editing: editingSlot }), [actionsSlot, editingSlot]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -68,12 +71,12 @@ export function ReportDraftPanel({
         <ChatSidePanel
           label="Draft"
           title={draft.title}
-          subtitle={draftStatus(draft, false)}
+          subtitle={<DraftSubtitle reading={draftStatus(draft, false)} editingRef={setEditingSlot} />}
           closeAt="start"
-          actions={<div ref={setHeaderSlot} className="contents" />}
+          actions={<div ref={setActionsSlot} className="contents" />}
           bare
         >
-          <DraftHeaderSlot.Provider value={headerSlot}>
+          <DraftHeaderSlot.Provider value={headerSlots}>
             {draft.complete ? (
               <DraftEditor
                 key={target.ordinal}

@@ -98,7 +98,7 @@ test('the Word and PDF download sends real HTML: the editor is built by the same
   const editor = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8');
   assert.match(editor, /initial=\{markdownToDoc\(props\.markdown, props\.font\)\}/);
   const download = readFileSync(new URL('./use-draft-download.ts', import.meta.url), 'utf8');
-  assert.match(download, /fetchDraftFile\(exportApi\.document, \{ title, html: editor\.getHTML\(\), format \}\)/);
+  assert.match(download, /return useHtmlDownload\(title, \(\) => \(editor \? editor\.getHTML\(\) : null\)\);/);
   // And what the reader gives the editor for that line is three aligned paragraphs, with no tag as words.
   const line = '<p style="text-align: center"><strong>IN THE HIGH COURT OF LAGOS STATE</strong></p><p style="text-align: center"><strong>HOLDEN AT [JUDICIAL DIVISION]</strong></p><p style="text-align: right">SUIT NO: [SUIT NUMBER]</p>';
   const nodes = markdownToDoc(line).content ?? [];

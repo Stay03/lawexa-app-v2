@@ -92,7 +92,8 @@ import {
   useDraftTools,
   type DraftNoteRef,
 } from './DraftSaveBar';
-import { useDraftHeaderSlot } from './draft-header-slot';
+import { useDraftHeaderSlots } from './draft-header-slot';
+import { DraftPhoneTools } from './DraftPhoneTools';
 import { markdownToDoc, type DraftFont } from './markdown-to-doc';
 
 /**
@@ -573,7 +574,7 @@ function DraftEditorBody({
   // The history and restore need edit rights on the server (woz 6fcd3822): offered to an editor only, and to staff to read.
   const onHistory = savesToNote || (staff && record) ? () => setHistoryOpen(true) : null;
   const actions = { tools, note, autosave: saveState, space, onHistory };
-  const headerSlot = useDraftHeaderSlot();
+  const headerSlots = useDraftHeaderSlots();
 
   return (
     // THE DRAFT SCROLLS IN ITS OWN AREA, between the bars at the top and Save
@@ -591,14 +592,6 @@ function DraftEditorBody({
         // strip under the sheet's toolbar, or a card under the computer bar's
         // right end (placed against this box).
         <div className="relative z-10 shrink-0">
-          {/* While the reader types on a phone (draft-panel.css, Arthur's screen
-              2): the computer bar's tools, folded to one row (undo, font, B I,
-              ··· with the rest). Reading, the phone shows no toolbar. */}
-          {showTools ? (
-            <div className="v2-draft-typing-tools sticky top-0 z-10 hidden h-11 shrink-0 items-center border-b border-border/70 bg-popover px-2">
-              <DraftBarTools editor={editor} frameRef={frameRef} onFind={openFind} />
-            </div>
-          ) : null}
           <DraftBar
             tools={showTools ? <DraftBarTools editor={editor} frameRef={frameRef} onFind={openFind} /> : null}
             actions={<DraftSaveControl {...actions} />}
@@ -627,8 +620,12 @@ function DraftEditorBody({
         <DraftLineBar tone="alert" line={{ text: tools.downloads.failure, action: null }} />
       ) : null}
       {/* The phone header's download and ··· (screens 1 and 6), drawn into the sheet's header. */}
-      {headerSlot && editor
-        ? createPortal(<DraftHeaderActions {...actions} editor={editor} onFind={editable ? openFind : null} />, headerSlot)
+      {headerSlots.actions && editor
+        ? createPortal(<DraftHeaderActions {...actions} editor={editor} onFind={editable ? openFind : null} />, headerSlots.actions)
+        : null}
+      {/* The line under the title while the reader types (screen 2): what happens to their typing. */}
+      {headerSlots.editing && editable
+        ? createPortal(savesToNote ? 'Editing · saved as you type' : 'Editing · not saved as a note', headerSlots.editing)
         : null}
       {typingOffer && editor ? (
         <DraftTypingOffer
@@ -660,6 +657,10 @@ function DraftEditorBody({
           <EditorContent editor={editor} />
         </div>
       </div>
+      {/* While the reader types on a phone (draft-panel.css, Arthur's screens 2
+          and 4): the tools at the sheet's foot, on the keyboard. Reading, the
+          phone shows no toolbar. */}
+      {editor && showTools ? <DraftPhoneTools editor={editor} /> : null}
       {editor ? <DraftFolderPicker tools={tools} note={note} space={space} /> : null}
       {record ? (
         <DraftHistoryDialog

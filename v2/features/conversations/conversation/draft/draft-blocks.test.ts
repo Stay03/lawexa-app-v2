@@ -217,14 +217,15 @@ test('on a computer the draft panel has no title line and no foot: one bar holds
   assert.doesNotMatch(panel, /footer=/);
   assert.match(frame, /bare && 'xl:hidden',/);
   // The phone sheet keeps its header: the close first, the title and "Draft · 219 words", no tile.
-  assert.match(panel, /subtitle=\{draftStatus\(draft, Boolean\(streamingMessage\)\)\}/);
+  assert.match(panel, /subtitle=\{<DraftSubtitle reading=\{draftStatus\(draft, Boolean\(streamingMessage\)\)\} editingRef=\{setEditingSlot\} \/>\}/);
   assert.equal(panel.match(/closeAt="start"/g)?.length, 3);
   assert.doesNotMatch(panel, /icon=\{/);
   assert.match(frame, /\{closeAt === 'start' \? close : null\}/);
   // Its download and ··· are drawn by the editor into the header (draft-header-slot.ts).
-  assert.match(panel, /actions=\{<div ref=\{setHeaderSlot\} className="contents" \/>\}/);
-  assert.match(panel, /<DraftHeaderSlot\.Provider value=\{headerSlot\}>/);
-  assert.match(editor, /createPortal\(<DraftHeaderActions \{\.\.\.actions\} editor=\{editor\} onFind=\{editable \? openFind : null\} \/>, headerSlot\)/);
+  assert.match(panel, /actions=\{<div ref=\{setActionsSlot\} className="contents" \/>\}/);
+  assert.match(panel, /const headerSlots = useMemo\(\(\) => \(\{ actions: actionsSlot, editing: editingSlot \}\), \[actionsSlot, editingSlot\]\);/);
+  assert.match(panel, /<DraftHeaderSlot\.Provider value=\{headerSlots\}>/);
+  assert.match(editor, /createPortal\(<DraftHeaderActions \{\.\.\.actions\} editor=\{editor\} onFind=\{editable \? openFind : null\} \/>, headerSlots\.actions\)/);
   // One bar: the formatting (where the draft is edited), then the save state and menu, then the close.
   assert.match(editor, /<div className="flex min-w-0 flex-1 items-center">\{tools\}<\/div>\s*\{actions\}\s*<SidePanelCloseButton \/>/);
   assert.match(editor, /<DraftBar\s+tools=\{showTools \? <DraftBarTools editor=\{editor\} frameRef=\{frameRef\} onFind=\{openFind\} \/> : null\}\s+actions=\{<DraftSaveControl \{\.\.\.actions\} \/>\}\s+\/>/);
@@ -367,12 +368,17 @@ test('the caret stays in view as the keyboard rises: scrolled to on focus and on
   assert.match(editor, /scrollMargin: \{ top: CARET_MARGIN_TOP, bottom: CARET_MARGIN_BOTTOM, left: 0, right: 0 \},/);
 });
 
-test('while the reader types on a phone: the header stays and one row of tools shows under it (Arthur’s screen 2)', async () => {
+test('while the reader types on a phone: the header says Editing and the tools sit above the keyboard (Arthur’s screens 2 and 4)', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('./draft-panel.css', import.meta.url), 'utf8');
   // Typing: the editor has focus, or a menu from the folded row is open (its opening takes the focus).
   const typing = String.raw`\.v2-side-panel-bare:is\(:has\(\.ProseMirror-focused\), :has\(\.v2-draft-typing-tools \[aria-expanded='true'\]\)\)`;
   assert.match(css, new RegExp(`${typing} \\.v2-draft-typing-tools \\{\\s*display: flex;`));
+  // The header's second line swaps to the editor's "Editing · saved as you type" while it types.
+  assert.match(css, new RegExp(`${typing} \\.v2-draft-editing-line:not\\(:empty\\) \\{\\s*display: inline;`));
+  assert.match(css, new RegExp(`${typing} \\.v2-draft-reading-line:has\\(\\+ \\.v2-draft-editing-line:not\\(:empty\\)\\) \\{\\s*display: none;`));
+  const subtitle = readFileSync(new URL('./DraftSubtitle.tsx', import.meta.url), 'utf8');
+  assert.match(subtitle, /<span className="v2-draft-reading-line">\{reading\}<\/span>\s*<span ref=\{editingRef\} className="v2-draft-editing-line hidden" \/>/);
   // The header is not shrunk: screen 2 keeps the close, the title, download and ···.
   assert.doesNotMatch(css, /> header|v2-draft-sheet-tools|v2-draft-save-foot/);
   // Held by the trigger's aria-expanded, never its data-state: the font menu's tooltip writes its own
@@ -381,16 +387,22 @@ test('while the reader types on a phone: the header stays and one row of tools s
   assert.doesNotMatch(css, /v2-draft-typing-tools \[data-state/);
   // The phone's sticky rows are solid: in WebKit a blurred, see-through row showed the text scrolled under it
   // (keyboard-typed, 24 October 2026).
-  const rows = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./DraftSaveBar.tsx', import.meta.url), 'utf8');
+  const rows = readFileSync(new URL('./DraftPhoneTools.tsx', import.meta.url), 'utf8');
   for (const row of ['v2-draft-typing-tools']) {
     const className = rows.match(new RegExp(`className="${row} ([^"]*)"`))?.[1] ?? '';
     assert.match(className, /(^| )bg-popover( |$)/, row);
     assert.doesNotMatch(className, /backdrop-blur|bg-popover\//, row);
   }
-  // The folded row is the computer bar's own tools; reading, the phone shows no toolbar at all (screen 1).
+  // The phone's own rows, after the draft's scroll area: the sheet is as tall as the visible screen,
+  // so they sit on the keyboard (screen 4). Reading, the phone shows no toolbar at all (screen 1).
   const editor = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8');
-  // The typing row's tools open find too (find and replace, 24 October 2026).
-  assert.match(editor, /<div className="v2-draft-typing-tools sticky top-0 z-10 hidden [^"]*">\s*<DraftBarTools editor=\{editor\} frameRef=\{frameRef\} onFind=\{openFind\} \/>/);
+  assert.match(editor, /\{editor && showTools \? <DraftPhoneTools editor=\{editor\} \/> : null\}/);
+  assert.doesNotMatch(editor, /v2-draft-typing-tools/);
+  assert.match(rows, /<div className="v2-draft-typing-tools hidden shrink-0 flex-col border-t border-border\/70 bg-popover xl:hidden">/);
+  // Row one: undo, redo, the style, B I U and ···; ··· opens row two: font, size, lists, alignment.
+  assert.match(rows, /<StyleSelect editor=\{editor\} state=\{state\} mac=\{mac\} menuClassName=\{DRAFT_MENU\} \/>/);
+  assert.match(rows, /aria-label="More formatting"/);
+  assert.match(rows, /<FontMenu editor=\{editor\} compact \/>\s*<SizeStepper editor=\{editor\} \/>/);
   assert.doesNotMatch(editor, /v2-draft-sheet-tools|function DraftToolbar/);
   // Only the draft's sheet carries the class (ChatSidePanel's `bare`).
   const frame = readFileSync(new URL('../side-panel/ChatSidePanel.tsx', import.meta.url), 'utf8');

@@ -184,8 +184,19 @@ export function DraftHeaderActions({ tools, note, autosave, space, onHistory, ed
   );
 }
 
-/** Where a download or ··· button sits: the computer's bar or the phone's header. */
-type Place = 'bar' | 'header';
+/**
+ * Where a download or ··· button sits: the computer's bar, the phone's
+ * header, or the chat's draft card (screen 5: a square filled button, left of
+ * Open; download only).
+ */
+export type Place = 'bar' | 'header' | 'card';
+
+/** The chat card's download button: 40px square, filled, as tall as Open. */
+const CARD_BUTTON = cn(
+  'v2-interactive flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground transition-colors hover:bg-primary/15 hover:text-primary',
+  'disabled:pointer-events-none disabled:opacity-40',
+  FOCUS_RING,
+);
 
 /** The download button and its "Download as" menu (screen 3), for a note or the draft as it stands. */
 function DraftDownloadMenu({ tools, note, place }: { tools: DraftTools; note: DraftNoteRef | null; place: Place }) {
@@ -195,12 +206,12 @@ function DraftDownloadMenu({ tools, note, place }: { tools: DraftTools; note: Dr
 }
 
 /** A saved draft downloads as its note, which the server renders. */
-function NoteDownloadMenu({ slug, place }: { slug: string; place: Place }) {
+export function NoteDownloadMenu({ slug, place }: { slug: string; place: Place }) {
   const { download, exporting } = useNoteExport(slug);
   return <DownloadMenu place={place} busy={exporting} onDownload={(format) => void download(format)} />;
 }
 
-function DownloadMenu({
+export function DownloadMenu({
   place,
   busy,
   onDownload,
@@ -211,9 +222,9 @@ function DownloadMenu({
   onDownload: (format: DocumentExportFormat) => void;
 }) {
   const icon = busy ? (
-    <Loader2 aria-hidden className={cn(place === 'header' ? 'size-5' : 'size-[15px]', 'motion-safe:animate-spin')} />
+    <Loader2 aria-hidden className={cn(place === 'bar' ? 'size-[15px]' : 'size-5', 'motion-safe:animate-spin')} />
   ) : (
-    <Download aria-hidden className={place === 'header' ? 'size-5' : 'size-[15px]'} />
+    <Download aria-hidden className={place === 'bar' ? 'size-[15px]' : 'size-5'} />
   );
   return (
     <DropdownMenu>
@@ -222,7 +233,11 @@ function DownloadMenu({
           <DropdownMenuTrigger
             aria-label="Download"
             className={
-              place === 'header' ? HEADER_BUTTON : cn(PILL_TRIGGER, 'h-7.5 gap-1 px-2 text-[13px] font-medium', FOCUS_RING)
+              place === 'header'
+                ? HEADER_BUTTON
+                : place === 'card'
+                  ? CARD_BUTTON
+                  : cn(PILL_TRIGGER, 'h-7.5 gap-1 px-2 text-[13px] font-medium', FOCUS_RING)
             }
           >
             {icon}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -21,6 +21,7 @@ import { newestFinished } from './draft-note-state';
 import { DraftVersionSwitch } from './DraftVersionSwitch';
 import { useDraftNotesSource } from './draft-notes-source';
 import { DraftHeaderSlot } from './draft-header-slot';
+import { DraftSubtitle } from './DraftSubtitle';
 
 /**
  * "Show changes" as the reader last set it, kept while they step between a
@@ -90,8 +91,10 @@ export function DraftPanel({
   const space = panel?.space ?? null;
   // The reader's choice on this version, once they make one; until then the last one they made.
   const [showChangesChoice, setShowChanges] = useState<boolean | null>(null);
-  // The header's box the editor draws its download and ··· into (draft-header-slot.ts).
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  // The header's boxes the editor draws into: download and ···, and the line while typing (draft-header-slot.ts).
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [editingSlot, setEditingSlot] = useState<HTMLElement | null>(null);
+  const headerSlots = useMemo(() => ({ actions: actionsSlot, editing: editingSlot }), [actionsSlot, editingSlot]);
 
   const savedMessage = 'messageId' in place ? messages.find((candidate) => candidate.id === place.messageId) : undefined;
   // The answer holding the draft has ended, and so is saved: the server saves it before it
@@ -168,12 +171,12 @@ export function DraftPanel({
     <ChatSidePanel
       label="Draft"
       title={draft.title}
-      subtitle={draftStatus(draft, Boolean(streamingMessage))}
+      subtitle={<DraftSubtitle reading={draftStatus(draft, Boolean(streamingMessage))} editingRef={setEditingSlot} />}
       closeAt="start"
-      actions={<div ref={setHeaderSlot} className="contents" />}
+      actions={<div ref={setActionsSlot} className="contents" />}
       bare
     >
-      <DraftHeaderSlot.Provider value={headerSlot}>
+      <DraftHeaderSlot.Provider value={headerSlots}>
         {draft.complete && conversationId ? (
           <DraftEditor
             conversationId={conversationId}

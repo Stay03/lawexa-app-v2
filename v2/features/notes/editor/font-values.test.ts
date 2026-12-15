@@ -58,7 +58,10 @@ test('a finished draft opens in the editor with the font menus; one still being 
   assert.match(editor, /<FontSizeMenu editor=\{editor\} menuClassName=\{DRAFT_MENU\} \/>/);
   const menus = readFileSync(join(here, 'FontMenus.tsx'), 'utf8');
   assert.match(menus, /<span className=\{cn\('max-w-\[9\.5rem\] truncate', font && cn\(FONT_FACE\[font\], 'text-sm'\)\)\}>\{name\}<\/span>\s*\{size \? <span className="text-muted-foreground tabular-nums">\{size\}<\/span> : null\}/);
-  // The phone's typing row is the same bar's tools (Arthur's screen 2); no sideways-scrolling row.
-  assert.match(editor, /<div className="v2-draft-typing-tools sticky top-0 z-10 hidden [^"]*">\s*<DraftBarTools /);
+  // The phone's typing rows (Arthur's screen 4): "Font" and a − 12 + stepper; no sideways-scrolling row.
+  const phone = readFileSync(join(here, '..', '..', 'conversations', 'conversation', 'draft', 'DraftPhoneTools.tsx'), 'utf8');
+  assert.match(phone, /<FontMenu editor=\{editor\} compact \/>\s*<SizeStepper editor=\{editor\} \/>/);
+  assert.match(menus, /\{font \?\? \(compact \? 'Font' : HOUSE_FONT_LABEL\)\}/);
+  assert.match(menus, /export function SizeStepper\(\{ editor \}: \{ editor: Editor \}\)/);
   assert.doesNotMatch(editor, /overflow-x-auto border-b/);
 });

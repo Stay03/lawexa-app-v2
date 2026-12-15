@@ -68,9 +68,10 @@ test('the route posts the title, the html and the format, and reads a file', () 
   assert.match(api, /export type DocumentExportFormat = 'docx' \| 'pdf';/);
   // The editor's own HTML and the draft's title, through the mocked-above core.
   const hook = read('./use-draft-download.ts');
-  assert.match(hook, /fetchDraftFile\(exportApi\.document, \{ title, html: editor\.getHTML\(\), format \}\)/);
+  assert.match(hook, /return useHtmlDownload\(title, \(\) => \(editor \? editor\.getHTML\(\) : null\)\);/);
+  assert.match(hook, /fetchDraftFile\(exportApi\.document, \{ title, html, format \}\)/);
   // One at a time, and the URL revoked on the next task with the timer cleared on unmount.
-  assert.match(hook, /if \(!editor \|\| busyRef\.current\) return;/);
+  assert.match(hook, /if \(busyRef\.current\) return;\s*const html = readHtml\(\);\s*if \(html === null\) return;/);
   assert.match(hook, /URL\.revokeObjectURL\(url\);\s*\}, 0\);/);
   assert.match(hook, /if \(revokeRef\.current !== null\) window\.clearTimeout\(revokeRef\.current\);\s*\},\s*\[\],/);
   const bar = read('./DraftSaveBar.tsx');
