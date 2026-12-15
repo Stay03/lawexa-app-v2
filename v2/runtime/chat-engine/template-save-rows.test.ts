@@ -131,6 +131,9 @@ test('the card sits under an ordinary answer, for the owner only, and saves with
   assert.match(view, /<BookmarkPlus aria-hidden className="size-4" \/>\s*\)\}\s*\{\/\*[^*]*\*\/\}\s*Save template\s*<\/button>/);
   assert.match(view, /: 'Reuse this sample in future drafts'\}/);
   assert.doesNotMatch(view, /Keep it for later drafts|sm:hidden/);
+  // On a phone the button wraps to its own full-width row, so the file name is not cut to a few letters.
+  assert.match(view, /<div className="flex flex-wrap items-center gap-x-3 gap-y-2\.5">/);
+  assert.equal(view.match(/flex h-10 w-full shrink-0 items-center justify-center [^']* sm:w-auto'/g)?.length, 2);
   // A saved row opens the template; a 404 marks it deleted.
   assert.match(view, /if \(problem\.status === 404\) setDeleted/);
   const screen = readFileSync(join(root, 'ConversationScreen.tsx'), 'utf8');

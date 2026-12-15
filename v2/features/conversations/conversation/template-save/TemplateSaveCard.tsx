@@ -96,7 +96,8 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
         const saved = gone ? null : entry.template;
         return (
           <div key={entry.fileId} className="px-3.5 py-3">
-            <div className="flex items-center gap-3">
+            {/* On a phone the button takes its own row, so the file name keeps the card width. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
               <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <FileText className="size-5" />
               </span>
@@ -116,7 +117,7 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   aria-disabled={busy !== null}
                   aria-label={`Open the template made from ${entry.fileName}`}
                   className={cn(
-                    'v2-interactive flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60',
+                    'v2-interactive flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60 sm:w-auto',
                     FOCUS_RING,
                   )}
                 >
@@ -130,7 +131,7 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   aria-disabled={busy !== null}
                   aria-label={`Save ${entry.fileName} as my template`}
                   className={cn(
-                    'v2-interactive flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60',
+                    'v2-interactive flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60 sm:w-auto',
                     FOCUS_RING,
                   )}
                 >
