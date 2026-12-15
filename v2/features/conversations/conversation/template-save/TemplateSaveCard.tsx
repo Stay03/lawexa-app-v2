@@ -105,7 +105,7 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                 <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                   {saved ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
                   <span className="truncate">
-                    {gone ? 'Deleted from My templates' : saved ? 'Saved to My templates' : 'Keep it for later drafts'}
+                    {gone ? 'Deleted from My templates' : saved ? 'Saved to My templates' : 'Reuse this sample in future drafts'}
                   </span>
                 </span>
               </span>
@@ -139,9 +139,8 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   ) : (
                     <BookmarkPlus aria-hidden className="size-4" />
                   )}
-                  {/* A phone keeps the file's name in sight: the short word, the full one from sm up. */}
-                  <span className="sm:hidden">Save</span>
-                  <span className="hidden sm:inline">Save as my template</span>
+                  {/* One label on a phone and a computer (Arthur, 15 December 2026, thread ad187c98). */}
+                  Save template
                 </button>
               )}
             </div>

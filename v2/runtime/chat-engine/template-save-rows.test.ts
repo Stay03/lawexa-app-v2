@@ -127,6 +127,10 @@ test('the card sits under an ordinary answer, for the owner only, and saves with
   const view = readFileSync(join(root, 'template-save', 'TemplateSaveCard.tsx'), 'utf8');
   assert.match(view, /if \(!canActForSelf \|\| !chat\?\.ownsChat \|\| !chat\.conversationId\) return null;/);
   assert.match(view, /await myTemplatesApi\.fromFile\(entry\.fileId, conversationId\);\s*settleTemplateSave\(entry\.fileId, template\.uuid\);/);
+  // Arthur's copy (15 December 2026, thread ad187c98): one button label at every width, and the line under the name.
+  assert.match(view, /<BookmarkPlus aria-hidden className="size-4" \/>\s*\)\}\s*\{\/\*[^*]*\*\/\}\s*Save template\s*<\/button>/);
+  assert.match(view, /: 'Reuse this sample in future drafts'\}/);
+  assert.doesNotMatch(view, /Keep it for later drafts|sm:hidden/);
   // A saved row opens the template; a 404 marks it deleted.
   assert.match(view, /if \(problem\.status === 404\) setDeleted/);
   const screen = readFileSync(join(root, 'ConversationScreen.tsx'), 'utf8');
