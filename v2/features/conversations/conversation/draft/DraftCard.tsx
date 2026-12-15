@@ -165,11 +165,13 @@ export function DraftCard({
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
             {draft.complete || !live ? null : (
-              <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+              <Loader2 aria-hidden className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
             )}
-            {versionLabel ? `${versionLabel} · ${status}` : status}
-            {edited ? ' · Edited' : null}
-            {older ? <span className="sr-only">, an older version</span> : null}
+            <span className="min-w-0 truncate">
+              {versionLabel ? `${versionLabel} · ${status}` : status}
+              {edited ? ' · Edited' : null}
+              {older ? <span className="sr-only">, an older version</span> : null}
+            </span>
           </span>
         </span>
         {draft.complete ? (
@@ -194,7 +196,7 @@ export function DraftCard({
           className={cn(
             'v2-interactive flex h-10 shrink-0 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
             'after:absolute after:inset-0 after:rounded-2xl',
-            showing ? 'bg-primary/15 text-primary' : 'bg-primary text-primary-foreground hover:bg-primary/90',
+            showing ? 'bg-primary/15 text-primary' : 'bg-secondary text-foreground hover:bg-primary/15 hover:text-primary',
             FOCUS_RING,
           )}
         >

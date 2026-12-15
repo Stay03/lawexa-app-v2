@@ -147,7 +147,8 @@ test('on a phone the sheet’s header holds the save state, download and the not
   // No foot any more: the header's buttons, 40px and round, after the title.
   const header = bar.slice(bar.indexOf('export function DraftHeaderActions'), bar.indexOf('type Place'));
   assert.match(header, /<div className="flex shrink-0 items-center gap-0\.5 xl:hidden">/);
-  assert.match(header, /\{autosave \? <SaveIndicator \{\.\.\.autosave\} \/> : null\}\s*<DraftDownloadMenu tools=\{tools\} note=\{note\} place="header" \/>/);
+  // No width floor in the header: the title's second line keeps its room (screen 2).
+  assert.match(header, /\{autosave \? <SaveIndicator \{\.\.\.autosave\} reserve=\{false\} \/> : null\}\s*<DraftDownloadMenu tools=\{tools\} note=\{note\} place="header" \/>/);
   assert.match(header, /<NoteMenu\s+note=\{note\}\s+saving=\{autosave !== null\}\s+folder=\{folderLabel\(space\)\}\s+onFolder=\{\(\) => tools\.setFolderOpen\(true\)\}\s+onHistory=\{onHistory\}\s+text=\{\{ editor, onFind \}\}\s+place="header"\s+\/>/);
   assert.match(header, /<SheetMoreMenu editor=\{editor\} onFind=\{onFind\} onHistory=\{onHistory\} \/>/);
   assert.match(bar, /'v2-interactive flex size-10 shrink-0 items-center justify-center rounded-full /);

@@ -14,7 +14,8 @@ import { DRAFT_MENU } from './DraftSaveBar';
 
 const MARK_VERBS = TEXT_VERBS.filter((verb) => verb.verb === 'bold' || verb.verb === 'italic' || verb.verb === 'underline');
 const LIST_VERBS = BLOCK_VERBS.filter((verb) => verb.verb === 'bulletList' || verb.verb === 'orderedList');
-const ALIGNS = ALIGN_OPTIONS.filter((option) => option.align !== 'justify');
+/** Left and centre, as screen 4 has them: right and justify stay on the computer's bar. */
+const ALIGNS = ALIGN_OPTIONS.filter((option) => option.align === 'left' || option.align === 'center');
 
 /**
  * The phone's tools while the reader types (Arthur's screens 2 and 4, 10
