@@ -127,14 +127,19 @@ test('the card sits under an ordinary answer, for the owner only, and saves with
   const view = readFileSync(join(root, 'template-save', 'TemplateSaveCard.tsx'), 'utf8');
   assert.match(view, /if \(!canActForSelf \|\| !chat\?\.ownsChat \|\| !chat\.conversationId\) return null;/);
   assert.match(view, /await myTemplatesApi\.fromFile\(entry\.fileId, conversationId\);\s*settleTemplateSave\(entry\.fileId, template\.uuid\);/);
-  // Arthur's copy (15 December 2026, thread ad187c98): one button label at every width, and the line under the name.
-  assert.match(view, /<BookmarkPlus aria-hidden className="size-4" \/>\s*\)\}\s*\{\/\*[^*]*\*\/\}\s*Save template\s*<\/button>/);
-  assert.match(view, /: 'Reuse this sample in future drafts'\}/);
+  // Arthur's copy (15 December 2026, thread ad187c98): one button label at every width.
+  assert.match(view, /<BookmarkPlus aria-hidden className="hidden size-4 sm:block" \/>\s*\)\}\s*\{\/\*[^*]*\*\/\}\s*Save template\s*<\/button>/);
   assert.doesNotMatch(view, /Keep it for later drafts|sm:hidden/);
-  // On a phone the button wraps to its own full-width row and the name may take two lines, so it is not cut to a few letters.
-  assert.match(view, /<div className="flex flex-wrap items-center gap-x-3 gap-y-2\.5">/);
+  // Arthur's compact card (15 December 2026, thread b2cb6b2a): no line under an unsaved name, the button on the
+  // right at every width, and on a phone a smaller tile and button so the name keeps up to two lines.
+  assert.doesNotMatch(view, /Reuse this sample in future drafts|flex-wrap|w-full/);
+  assert.match(view, /\{gone \|\| saved \? \(\s*<span className="mt-0\.5 flex/);
+  assert.match(view, /\{gone \? 'Deleted from My templates' : 'Saved to My templates'\}/);
+  assert.match(view, /<div className="flex items-center gap-2\.5 sm:gap-3">/);
+  assert.match(view, /className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary\/15 text-primary sm:size-10 sm:rounded-xl"/);
   assert.match(view, /className="line-clamp-2 text-sm leading-snug font-semibold break-words text-foreground sm:line-clamp-1">\s*\{entry\.fileName\}/);
-  assert.equal(view.match(/flex h-10 w-full shrink-0 items-center justify-center [^']* sm:w-auto'/g)?.length, 2);
+  assert.match(view, /const ROW_BUTTON =\s*'v2-interactive flex h-9 shrink-0 [^']* px-3 [^']* sm:h-10 sm:px-3\.5';/);
+  assert.equal(view.match(/className=\{cn\(ROW_BUTTON, FOCUS_RING\)\}/g)?.length, 2);
   // A saved row opens the template; a 404 marks it deleted.
   assert.match(view, /if \(problem\.status === 404\) setDeleted/);
   const screen = readFileSync(join(root, 'ConversationScreen.tsx'), 'utf8');

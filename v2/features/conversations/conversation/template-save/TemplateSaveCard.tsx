@@ -17,6 +17,10 @@ import { FOCUS_RING } from '@/v2/shell/designs/modules';
 import { useV2ChatContext } from '../chat-context';
 import { useCanActForSelf } from '../read-only';
 
+/** The row's one button. On a phone it is shorter and drops its icon, so the file name keeps room. */
+const ROW_BUTTON =
+  'v2-interactive flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-secondary px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60 sm:h-10 sm:px-3.5';
+
 type Opened = { what: 'preview' | 'blanks' | 'use'; uuid: string; name: string };
 
 /**
@@ -95,22 +99,22 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
         const gone = entry.template !== null && deleted.has(entry.template);
         const saved = gone ? null : entry.template;
         return (
-          <div key={entry.fileId} className="px-3.5 py-3">
-            {/* On a phone the button takes its own row and the name may take two lines, so the name shows. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <FileText className="size-5" />
+          <div key={entry.fileId} className="px-3 py-2.5 sm:px-3.5">
+            {/* A compact row: name on the left, the button on its right at every width (Arthur, 15 December 2026, thread b2cb6b2a). */}
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary sm:size-10 sm:rounded-xl">
+                <FileText className="size-4 sm:size-5" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-foreground sm:line-clamp-1">
                   {entry.fileName}
                 </span>
-                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                  {saved ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
-                  <span className="truncate">
-                    {gone ? 'Deleted from My templates' : saved ? 'Saved to My templates' : 'Reuse this sample in future drafts'}
+                {gone || saved ? (
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                    {saved ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
+                    <span className="truncate">{gone ? 'Deleted from My templates' : 'Saved to My templates'}</span>
                   </span>
-                </span>
+                ) : null}
               </span>
               {gone ? null : saved ? (
                 <button
@@ -118,10 +122,7 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   onClick={() => void open(entry, saved)}
                   aria-disabled={busy !== null}
                   aria-label={`Open the template made from ${entry.fileName}`}
-                  className={cn(
-                    'v2-interactive flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60 sm:w-auto',
-                    FOCUS_RING,
-                  )}
+                  className={cn(ROW_BUTTON, FOCUS_RING)}
                 >
                   {running ? <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> : null}
                   Open
@@ -132,15 +133,12 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   onClick={() => void save(entry)}
                   aria-disabled={busy !== null}
                   aria-label={`Save ${entry.fileName} as my template`}
-                  className={cn(
-                    'v2-interactive flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary/70 aria-disabled:opacity-60 sm:w-auto',
-                    FOCUS_RING,
-                  )}
+                  className={cn(ROW_BUTTON, FOCUS_RING)}
                 >
                   {running ? (
                     <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
                   ) : (
-                    <BookmarkPlus aria-hidden className="size-4" />
+                    <BookmarkPlus aria-hidden className="hidden size-4 sm:block" />
                   )}
                   {/* One label on a phone and a computer (Arthur, 15 December 2026, thread ad187c98). */}
                   Save template
