@@ -621,15 +621,15 @@ function DraftEditorBody({
       ) : (
         <DraftBar />
       )}
-      {/* The phone header's download and ··· (screens 1 and 6), drawn into the sheet's header. */}
-      {headerSlot && editor
-        ? createPortal(<DraftHeaderActions {...actions} editor={editor} onFind={editable ? openFind : null} />, headerSlot)
-        : null}
       {versionSwitch}
       {line ? <DraftLineBar line={line} /> : null}
       {tools.downloads.failure ? (
         <DraftLineBar tone="alert" line={{ text: tools.downloads.failure, action: null }} />
       ) : null}
+      {/* The phone header's download and ··· (screens 1 and 6), drawn into the sheet's header. */}
+      {headerSlot && editor
+        ? createPortal(<DraftHeaderActions {...actions} editor={editor} onFind={editable ? openFind : null} />, headerSlot)
+        : null}
       {typingOffer && editor ? (
         <DraftTypingOffer
           savedAt={typingOffer.updated_at}
