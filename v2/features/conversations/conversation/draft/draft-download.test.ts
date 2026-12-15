@@ -68,56 +68,47 @@ test('the route posts the title, the html and the format, and reads a file', () 
   assert.match(api, /export type DocumentExportFormat = 'docx' \| 'pdf';/);
   // The editor's own HTML and the draft's title, through the mocked-above core.
   const hook = read('./use-draft-download.ts');
-  assert.match(hook, /fetchDraftFile\(exportApi\.document, \{ title, html: editor\.getHTML\(\), format \}\)/);
+  assert.match(hook, /return useHtmlDownload\(title, \(\) => \(editor \? editor\.getHTML\(\) : null\)\);/);
+  assert.match(hook, /fetchDraftFile\(exportApi\.document, \{ title, html, format \}\)/);
   // One at a time, and the URL revoked on the next task with the timer cleared on unmount.
-  assert.match(hook, /if \(!editor \|\| busyRef\.current\) return;/);
+  assert.match(hook, /if \(busyRef\.current\) return;\s*const html = readHtml\(\);\s*if \(html === null\) return;/);
   assert.match(hook, /URL\.revokeObjectURL\(url\);\s*\}, 0\);/);
   assert.match(hook, /if \(revokeRef\.current !== null\) window\.clearTimeout\(revokeRef\.current\);\s*\},\s*\[\],/);
   const bar = read('./DraftSaveBar.tsx');
   assert.match(bar, /const downloads = useDraftDownload\(editor, title\);/);
 });
 
-test('on a computer, where nothing is saved, a Download menu holds Word and PDF', () => {
+test('a download button on the computer bar and the phone header opens "Download as" Word or PDF (screen 3)', () => {
   const bar = read('./DraftSaveBar.tsx');
-  const control = bar.slice(bar.indexOf('export function DraftSaveControl'), bar.indexOf('export function DraftSaveBar'));
-  // An older version, a confidential chat, a deleted or unreached note: no note menu, the downloads.
-  assert.match(control, /\) : \(\s*<DownloadMenu downloads=\{tools\.downloads\} onHistory=\{onHistory\} \/>\s*\)\}/);
-  // A failed download says why under the control.
-  assert.match(control, /<p role="alert" className=\{FAILURE_BOX\}>\s*\{tools\.downloads\.failure\}\s*<\/p>/);
-  const menu = bar.slice(bar.indexOf('function DownloadMenu'));
+  // Both places draw it, before the ··· menu.
+  assert.match(bar, /<DraftDownloadMenu tools=\{tools\} note=\{note\} place="bar" \/>/);
+  assert.match(bar, /<DraftDownloadMenu tools=\{tools\} note=\{note\} place="header" \/>/);
+  // A saved draft downloads as its note, which the server renders; one with nothing saved
+  // (an older version, a confidential chat, a deleted or unreached note) as it stands on screen.
+  const pick = bar.slice(bar.indexOf('function DraftDownloadMenu'), bar.indexOf('function DownloadMenu'));
+  assert.match(pick, /if \(note\) return <NoteDownloadMenu slug=\{note\.slug\} place=\{place\} \/>;/);
+  assert.match(pick, /const \{ download, downloading \} = tools\.downloads;/);
+  assert.match(pick, /const \{ download, exporting \} = useNoteExport\(slug\);/);
+  const menu = bar.slice(bar.indexOf('function DownloadMenu'), bar.indexOf('function MoreTrigger'));
   assert.match(menu, /<DropdownMenuTrigger\s+aria-label="Download"/);
-  assert.match(menu, /\{downloading \? \(\s*<Loader2 /);
+  assert.match(menu, /const icon = busy \? \(\s*<Loader2 /);
   assert.match(menu, /<DropdownMenuContent align="end" className=\{DRAFT_MENU\}>/);
-  const order = ['Download Word', '.docx', 'Download PDF', '.pdf'];
+  const order = ['Download as', 'Word', '.docx', 'PDF', '.pdf'];
   let at = -1;
   for (const word of order) {
     const next = menu.indexOf(word, at + 1);
     assert.ok(next > at, word);
     at = next;
   }
-  assert.match(menu, /onSelect=\{\(\) => void download\('docx'\)\}>\s*<Download aria-hidden className="size-4 text-foreground\/62" \/>/);
-  assert.match(menu, /onSelect=\{\(\) => void download\('pdf'\)\}>\s*<Download aria-hidden className="size-4 text-foreground\/62" \/>/);
-  // The note's ··· menu exports the saved note.
-  const note = bar.slice(bar.indexOf('function NoteMenu'), bar.indexOf('export function DraftFolderPicker'));
-  assert.match(note, /aria-label="Draft note"/);
-  assert.match(note, /Export Word\s*<DropdownMenuShortcut>\.docx<\/DropdownMenuShortcut>/);
-});
-
-test('on the phone sheet, where nothing is saved, the foot has Download Word and Download PDF', () => {
-  const bar = read('./DraftSaveBar.tsx');
-  const foot = bar.slice(bar.indexOf('export function DraftSaveBar'), bar.indexOf('function DownloadPill'));
-  assert.match(
-    foot,
-    /\) : \(\s*\/\/[^\n]*\n\s*<div className="flex items-center gap-2">[\s\S]{0,420}?<DownloadPill downloads=\{tools\.downloads\} format="docx" label="Download Word" short="Word" \/>\s*<DownloadPill downloads=\{tools\.downloads\} format="pdf" label="Download PDF" short="PDF" \/>\s*<\/div>\s*\)\}/,
-  );
-  // Short words, so the row stays one row on a phone; the button's name is the full one.
-  assert.match(bar, /aria-label=\{label\}\s*className=\{cn\(ACTION_PILL, FOCUS_RING\)\}/);
-  // With a note, the foot is one row: the save state and the note's menu.
-  assert.match(foot, /\{note \? \(\s*<NoteMenu/);
-  assert.match(foot, /<p role="alert" className="mt-2 text-xs text-destructive">\s*\{tools\.downloads\.failure\}/);
-  const pill = bar.slice(bar.indexOf('function DownloadPill'));
-  assert.match(pill, /className=\{cn\(ACTION_PILL, FOCUS_RING\)\}/);
-  assert.match(pill, /\{downloads\.downloading === format \? \(\s*<Loader2 /);
+  assert.match(menu, /<DropdownMenuItem disabled=\{busy\} onSelect=\{\(\) => onDownload\('docx'\)\}>/);
+  assert.match(menu, /<DropdownMenuItem disabled=\{busy\} onSelect=\{\(\) => onDownload\('pdf'\)\}>/);
+  // The note's ··· menu keeps its name and no longer exports.
+  const note = bar.slice(bar.indexOf('function NoteMenu'), bar.indexOf('function SheetMoreMenu'));
+  assert.match(note, /<MoreTrigger place=\{place\} label="Draft note" \/>/);
+  assert.doesNotMatch(note, /Export/);
+  // A failed download says why, in a line under the bar or the header.
+  const editor = read('./DraftEditor.tsx');
+  assert.match(editor, /<DraftLineBar tone="alert" line=\{\{ text: tools\.downloads\.failure, action: null \}\} \/>/);
 });
 
 test('the route’s 422 is shown in its own words; a guest is asked to sign in (backend 2390231a)', async () => {

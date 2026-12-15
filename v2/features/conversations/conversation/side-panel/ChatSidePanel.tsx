@@ -63,6 +63,7 @@ export function ChatSidePanel({
   actions,
   footer,
   bare = false,
+  closeAt = 'end',
   children,
 }: {
   /** The panel's accessible name ("Draft", "File"). */
@@ -75,6 +76,11 @@ export function ChatSidePanel({
   footer?: ReactNode;
   /** On a computer: no header, no rule, the panel's own background (see the docblock). */
   bare?: boolean;
+  /**
+   * Where the header's close sits: after the actions, or first, before the
+   * title (the draft, Arthur's screens, 10 December 2026).
+   */
+  closeAt?: 'start' | 'end';
   children: ReactNode;
 }) {
   const panel = useSidePanel();
@@ -103,6 +109,20 @@ export function ChatSidePanel({
   if (!panel) return null;
 
   const requestClose = () => closePanel(panel);
+  const close = (
+    <button
+      type="button"
+      onClick={requestClose}
+      aria-label="Close"
+      className={cn(
+        'v2-interactive flex shrink-0 items-center justify-center rounded-full transition-colors hover:bg-secondary hover:text-foreground',
+        closeAt === 'start' ? '-ml-1.5 size-10 text-foreground/80' : '-mr-1.5 size-9 text-muted-foreground',
+        FOCUS_RING,
+      )}
+    >
+      <X aria-hidden className={closeAt === 'start' ? 'size-5' : 'size-4'} />
+    </button>
+  );
 
   return (
     <>
@@ -158,23 +178,14 @@ export function ChatSidePanel({
             bare && 'xl:hidden',
           )}
         >
+          {closeAt === 'start' ? close : null}
           {icon ? <span className="shrink-0">{icon}</span> : null}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[15px] leading-snug font-semibold text-foreground">{title}</h2>
             {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
           {actions}
-          <button
-            type="button"
-            onClick={requestClose}
-            aria-label="Close"
-            className={cn(
-              'v2-interactive -mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
-              FOCUS_RING,
-            )}
-          >
-            <X aria-hidden className="size-4" />
-          </button>
+          {closeAt === 'end' ? close : null}
         </header>
         <div className="v2-quiet-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">{children}</div>
         {footer ? (

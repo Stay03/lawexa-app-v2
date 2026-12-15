@@ -45,7 +45,9 @@ test('a finished draft opens in the editor with the font menus; one still being 
   const panel = readFileSync(join(here, '..', '..', 'conversations', 'conversation', 'draft', 'DraftPanel.tsx'), 'utf8');
   assert.match(panel, /\{draft\.complete && conversationId \? \(\s*<DraftEditor\s+conversationId=\{conversationId\}\s+ordinal=\{ordinal\}\s+title=\{draftVersionTitle\(draft\.title, version\)\}\s+markdown=\{draft\.body\}\s+font=\{\{ font: draft\.font, size: draft\.size \}\}\s+space=\{space\}\s+versionSwitch=\{versionSwitch\}[\s\S]*?\s+groupKey=\{groupKey\}\s+latestOrdinal=\{newestFinished\(version\?\.ordinals \?\? \[ordinal\], \(at\) => draftAt\(messages, at\)\?\.complete === true, ordinal\)\}\s+answerDone=\{answerDone\}\s+\/>/);
   const editor = readFileSync(join(here, '..', '..', 'conversations', 'conversation', 'draft', 'DraftEditor.tsx'), 'utf8');
-  assert.match(editor, /<FontMenu editor=\{editor\} \/>\s*<SizeMenu editor=\{editor\} \/>/);
+  // One font-and-size control on both screens (the phone's typing row is the bar's tools); the
+  // phone's own font and size menus went with its three-row toolbar (Arthur's screens, 10 December 2026).
+  assert.doesNotMatch(editor, /<FontMenu |<SizeMenu /);
   // The note (its saved fonts, any device); in a confidential chat this visit's edits, else Lawexa's text in its fonts.
   assert.match(editor, /initial=\{record\.content \?\? ''\}/);
   assert.match(editor, /initial=\{edited \?\? markdownToDoc\(props\.markdown, props\.font\)\}/);
@@ -56,7 +58,10 @@ test('a finished draft opens in the editor with the font menus; one still being 
   assert.match(editor, /<FontSizeMenu editor=\{editor\} menuClassName=\{DRAFT_MENU\} \/>/);
   const menus = readFileSync(join(here, 'FontMenus.tsx'), 'utf8');
   assert.match(menus, /<span className=\{cn\('max-w-\[9\.5rem\] truncate', font && cn\(FONT_FACE\[font\], 'text-sm'\)\)\}>\{name\}<\/span>\s*\{size \? <span className="text-muted-foreground tabular-nums">\{size\}<\/span> : null\}/);
-  // The phone sheet's bar wraps at every width, so size, bold and the rest are in sight on a phone too.
-  assert.match(editor, /role="toolbar"[\s\S]*?className="v2-draft-sheet-tools sticky top-0 z-10 flex shrink-0 flex-wrap /);
+  // The phone's typing rows (Arthur's screen 4): "Font" and a − 12 + stepper; no sideways-scrolling row.
+  const phone = readFileSync(join(here, '..', '..', 'conversations', 'conversation', 'draft', 'DraftPhoneTools.tsx'), 'utf8');
+  assert.match(phone, /<FontMenu editor=\{editor\} compact \/>\s*<SizeStepper editor=\{editor\} \/>/);
+  assert.match(menus, /\{font \?\? \(compact \? 'Font' : HOUSE_FONT_LABEL\)\}/);
+  assert.match(menus, /export function SizeStepper\(\{ editor \}: \{ editor: Editor \}\)/);
   assert.doesNotMatch(editor, /overflow-x-auto border-b/);
 });

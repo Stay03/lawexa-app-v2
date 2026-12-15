@@ -91,12 +91,21 @@ export function useDraftNoteState(conversationId: string, place: DraftPlace, ans
 }
 
 /**
- * Whether the reader has edited the newest version of a draft's group, for
- * its card ("Edited"): `edited` from the same list, one request per chat
- * however many cards ask. Only a finished draft asks; a confidential chat's
- * list is empty, so it never says so.
+ * What the chat's card needs from the chat's draft notes, one request per chat
+ * however many cards ask. Only a finished, newest version asks; a confidential
+ * chat's list is empty, so it finds nothing.
+ *
+ *   edited  the reader changed the newest version in its note ("Edited")
+ *   slug    that note, once it holds this version, so the card's download
+ *           (Arthur's screen 5) is the note with the reader's edits; `null`
+ *           before then, and always in the admin view, which never reads the
+ *           owner's note routes (the card downloads the text as Lawexa wrote it)
  */
-export function useDraftEdited(conversationId: string | undefined, key: string, enabled: boolean): boolean {
+export function useDraftCardNote(
+  conversationId: string | undefined,
+  place: { key: string; ordinal: number },
+  enabled: boolean,
+): { edited: boolean; slug: string | null } {
   const { userId: viewerId } = useV2Session();
   const source = useDraftNotesSource();
   const query = useQuery({
@@ -104,8 +113,13 @@ export function useDraftEdited(conversationId: string | undefined, key: string, 
     enabled: enabled && Boolean(conversationId),
   });
   // A disabled query still reads the chat's cached list: an older version's card never says Edited.
-  if (!enabled) return false;
-  return query.data?.data.documents.find((document) => document.key === key)?.edited === true;
+  if (!enabled) return { edited: false, slug: null };
+  const document = query.data?.data.documents.find((candidate) => candidate.key === place.key);
+  if (!document) return { edited: false, slug: null };
+  const caughtUp =
+    document.latest_ordinal === place.ordinal && (document.note_version ?? 0) >= document.lawexa_version;
+  const slug = caughtUp && !source.readOnly && document.note ? document.note.slug : null;
+  return { edited: document.edited === true, slug };
 }
 
 /** A save of the reader's edits landed: the document reads as edited in the cached list. */

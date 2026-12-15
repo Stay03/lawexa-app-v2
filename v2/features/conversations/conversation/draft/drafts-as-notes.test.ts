@@ -71,7 +71,7 @@ test('each state opens the right editor: the note, the page’s memory, or Lawex
   // Only the note, edited, and the page's memory where no note is kept take typing; the bar's formatting is drawn only then.
   assert.match(editor, /const editable = savesToNote \|\| mode\.kind === 'memory';/);
   assert.match(editor, /editable,\s*onUpdate:/);
-  assert.match(editor, /\{showTools \? <DraftToolbar editor=\{editor\} onFind=\{openFind\} \/> : null\}/);
+  assert.match(editor, /tools=\{showTools \? <DraftBarTools editor=\{editor\} frameRef=\{frameRef\} onFind=\{openFind\} \/> : null\}/);
   // The editor is drawn again only on Reload or a restore, never for its own saves or a refetch.
   assert.match(editor, /key=\{`\$\{record\.id\}:\$\{generation\}`\}/);
   // Only a read that succeeded opens the editor again.
@@ -134,11 +134,30 @@ test('the newest version’s card says Edited once the reader changed it', () =>
   const card = read(...DRAFT, 'DraftCard.tsx');
   // The chat's id from its chat context, or from the admin view's source (it has no chat context).
   assert.match(card, /const conversationId = chat\?\.conversationId \?\? source\.conversationId \?\? undefined;/);
-  assert.match(card, /useDraftEdited\(conversationId, key, Boolean\(panel\) && draft\.complete && !older\)/);
-  assert.match(card, /\{edited \? ' · Edited' : null\}/);
+  assert.match(card, /useDraftCardNote\(conversationId, \{ key, ordinal \}, Boolean\(panel\) && draft\.complete && !older\)/);
+  assert.match(card, /\.\.\.\(edited \? \['Edited'\] : \[\]\)/);
   // The list is shared by the chat's cards: a card that does not ask never reads another's answer.
   const hook = read(...DRAFT, 'use-draft-notes.ts');
-  assert.match(hook, /if \(!enabled\) return false;\s*return query\.data\?\.data\.documents\.find\(\(document\) => document\.key === key\)\?\.edited === true;/);
+  assert.match(hook, /if \(!enabled\) return \{ edited: false, slug: null \};/);
+  assert.match(hook, /return \{ edited: document\.edited === true, slug \};/);
+});
+
+test('the card downloads the note once it holds this version, otherwise the version as Lawexa wrote it (screen 5)', () => {
+  const card = read(...DRAFT, 'DraftCard.tsx');
+  const hook = read(...DRAFT, 'use-draft-notes.ts');
+  // Only the newest version's note, caught up with Lawexa, and never in the admin view.
+  assert.match(hook, /document\.latest_ordinal === place\.ordinal && \(document\.note_version \?\? 0\) >= document\.lawexa_version/);
+  assert.match(hook, /const slug = caughtUp && !source\.readOnly && document\.note \? document\.note\.slug : null;/);
+  assert.match(card, /\{note\.slug \? \(\s*<NoteDownloadMenu slug=\{note\.slug\} place="card" \/>/);
+  assert.match(card, /<DownloadMenu\s+place="card"\s+busy=\{htmlDownload\.downloading !== null\}/);
+  // The fallback reads the text as the panel reads it, under the version's own name.
+  assert.match(card, /useHtmlDownload\(draftVersionTitle\(draft\.title, version\), \(\) =>\s*generateHTML\(\s*markdownToDoc\(draft\.body, \{ font: draft\.font, size: draft\.size \}\),/);
+  // A finished draft only; Download sits above Open's cover, which makes the whole card open the draft.
+  assert.match(card, /\{draft\.complete \? \(\s*\/\/[^\n]*\n\s*<span className="relative z-10 flex shrink-0">/);
+  assert.match(card, /'after:absolute after:inset-0 after:rounded-2xl',/);
+  assert.match(card, /aria-pressed=\{showing\}/);
+  assert.match(card, /\{htmlDownload\.failure \? \(\s*<p role="alert"/);
+  assert.doesNotMatch(card, /PanelRight|FileText/);
 });
 
 test('My notes shows all, the notes written here, or the drafts from chats, and marks the ones from a chat', () => {

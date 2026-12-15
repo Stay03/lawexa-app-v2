@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Content } from '@tiptap/core';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -31,8 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FOCUS_RING, formatRelativeTime } from '@/v2/shell/designs/modules';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { AlignMenu } from '@/v2/features/notes/editor/AlignMenu';
-import { FontMenu, FontSizeMenu, SizeMenu } from '@/v2/features/notes/editor/FontMenus';
+import { FontSizeMenu } from '@/v2/features/notes/editor/FontMenus';
 import { createNoteExtensions } from '@/v2/features/notes/editor/extensions';
 import { FindBar } from '@/v2/features/notes/editor/FindBar';
 import { isFindShortcut, selectionSeed } from '@/v2/features/notes/editor/find-replace';
@@ -51,7 +51,7 @@ import type { NoteRecord } from '@/v2/features/notes/types';
 import { stripPastedPresentation } from '@/v2/features/notes/editor/paste-sanitizer';
 import { shortcutLabel, useIsMac } from '@/v2/features/notes/editor/shortcut-label';
 import { StyleSelect } from '@/v2/features/notes/editor/StyleSelect';
-import { PILL_TRIGGER, ToolbarButton, ToolbarDivider, ToolbarDot } from '@/v2/features/notes/editor/ToolbarButton';
+import { PILL_TRIGGER, ToolbarButton, ToolbarDot } from '@/v2/features/notes/editor/ToolbarButton';
 import {
   ALIGN_OPTIONS,
   BLOCK_VERBS,
@@ -86,11 +86,14 @@ import { findCardRoom } from './find-room';
 import {
   DRAFT_MENU,
   DraftFolderPicker,
-  DraftSaveBar,
+  DraftHeaderActions,
   DraftSaveControl,
+  useCopyText,
   useDraftTools,
   type DraftNoteRef,
 } from './DraftSaveBar';
+import { useDraftHeaderSlots } from './draft-header-slot';
+import { DraftPhoneTools } from './DraftPhoneTools';
 import { markdownToDoc, type DraftFont } from './markdown-to-doc';
 
 /**
@@ -123,8 +126,11 @@ import { markdownToDoc, type DraftFont } from './markdown-to-doc';
  *                   memory for this visit (draft-edits.ts), with the downloads.
  *
  * ── TWO SHAPES, ONE EDITOR ─────────────────────────────────────────────────
- * The phone sheet (below xl) has the wrapped toolbar on top and Save in the
- * foot. Beside the chat on a computer it is take B2 (Stay 24 October 2026):
+ * The phone sheet (below xl) is Arthur's screens (10 December 2026, thread
+ * a5deb9ab): its header holds the close, the title, download and ··· (drawn
+ * into the header from here, draft-header-slot.ts), and the draft reads with
+ * no toolbar; the formatting row shows while the reader types (draft-panel.css).
+ * Beside the chat on a computer it is take B2 (Stay 24 October 2026):
  * the panel has no header, and one bar across its top (`DraftBar`) holds the
  * formatting on the left and Save and the close on the right; under it the
  * document spans the panel's width with even margins, up to a reading width.
@@ -133,9 +139,9 @@ import { markdownToDoc, type DraftFont } from './markdown-to-doc';
  *
  * ── FIND AND REPLACE (Arthur asked; Stay said "Yes build", 24 October 2026)
  * Ctrl+F (⌘F on a Mac) while focus is in the panel, "Find and replace" in the
- * bar's ···, or the search button on the phone sheet's toolbar. The chat
+ * bar's ···, or "Find and replace" in the phone sheet's header ···. The chat
  * page's own Ctrl+F outside the panel stays the browser's. One find bar
- * (FindBar.tsx) for both shapes: a strip under the sheet's toolbar on a
+ * (FindBar.tsx) for both shapes: a strip under the sheet's header on a
  * phone, a card under the bar's right end on a computer.
  */
 export function DraftEditor({
@@ -345,7 +351,6 @@ export function DraftBar({ tools, actions }: { tools?: ReactNode; actions?: Reac
 function DraftEditorSkeleton({ versionSwitch }: { versionSwitch?: ReactNode }) {
   return (
     <div className="@container/draft flex min-h-full flex-col">
-      <div aria-hidden className="h-12 shrink-0 border-b border-border/70 xl:hidden" />
       <DraftBar />
       {versionSwitch}
       <div aria-hidden className={cn(DRAFT_DOCUMENT, 'flex flex-col gap-3')}>
@@ -569,6 +574,7 @@ function DraftEditorBody({
   // The history and restore need edit rights on the server (woz 6fcd3822): offered to an editor only, and to staff to read.
   const onHistory = savesToNote || (staff && record) ? () => setHistoryOpen(true) : null;
   const actions = { tools, note, autosave: saveState, space, onHistory };
+  const headerSlots = useDraftHeaderSlots();
 
   return (
     // THE DRAFT SCROLLS IN ITS OWN AREA, between the bars at the top and Save
@@ -586,15 +592,6 @@ function DraftEditorBody({
         // strip under the sheet's toolbar, or a card under the computer bar's
         // right end (placed against this box).
         <div className="relative z-10 shrink-0">
-          {showTools ? <DraftToolbar editor={editor} onFind={openFind} /> : null}
-          {/* While the reader types on a phone (draft-panel.css): the computer bar's
-              tools, folded to one row (undo, font, B I, ··· with the rest), in place
-              of the three-row toolbar above, so the draft keeps its lines. */}
-          {showTools ? (
-            <div className="v2-draft-typing-tools sticky top-0 z-10 hidden h-11 shrink-0 items-center border-b border-border/70 bg-popover px-2">
-              <DraftBarTools editor={editor} frameRef={frameRef} onFind={openFind} />
-            </div>
-          ) : null}
           <DraftBar
             tools={showTools ? <DraftBarTools editor={editor} frameRef={frameRef} onFind={openFind} /> : null}
             actions={<DraftSaveControl {...actions} />}
@@ -615,13 +612,21 @@ function DraftEditorBody({
           ) : null}
         </div>
       ) : (
-        <>
-          <div aria-hidden className="h-12 shrink-0 border-b border-border/70 xl:hidden" />
-          <DraftBar />
-        </>
+        <DraftBar />
       )}
       {versionSwitch}
       {line ? <DraftLineBar line={line} /> : null}
+      {tools.downloads.failure ? (
+        <DraftLineBar tone="alert" line={{ text: tools.downloads.failure, action: null }} />
+      ) : null}
+      {/* The phone header's download and ··· (screens 1 and 6), drawn into the sheet's header. */}
+      {headerSlots.actions && editor
+        ? createPortal(<DraftHeaderActions {...actions} editor={editor} onFind={editable ? openFind : null} />, headerSlots.actions)
+        : null}
+      {/* The line under the title while the reader types (screen 2): what happens to their typing. */}
+      {headerSlots.editing && editable
+        ? createPortal(savesToNote ? 'Editing · saved as you type' : 'Editing · not saved as a note', headerSlots.editing)
+        : null}
       {typingOffer && editor ? (
         <DraftTypingOffer
           savedAt={typingOffer.updated_at}
@@ -652,12 +657,11 @@ function DraftEditorBody({
           <EditorContent editor={editor} />
         </div>
       </div>
-      {editor ? (
-        <>
-          <DraftSaveBar {...actions} />
-          <DraftFolderPicker tools={tools} note={note} space={space} />
-        </>
-      ) : null}
+      {/* While the reader types on a phone (draft-panel.css, Arthur's screens 2
+          and 4): the tools at the sheet's foot, on the keyboard. Reading, the
+          phone shows no toolbar. */}
+      {editor && showTools ? <DraftPhoneTools editor={editor} /> : null}
+      {editor ? <DraftFolderPicker tools={tools} note={note} space={space} /> : null}
       {record ? (
         <DraftHistoryDialog
           open={historyOpen}
@@ -742,93 +746,9 @@ function DraftTypingOffer({ savedAt, content, onDiscard }: { savedAt: string; co
     </div>
   );
 }
+
 const LIST_VERBS = BLOCK_VERBS.filter((verb) => verb.verb === 'bulletList' || verb.verb === 'orderedList');
 const MARK_VERBS = TEXT_VERBS.filter((verb) => verb.verb === 'bold' || verb.verb === 'italic' || verb.verb === 'underline');
-
-/** Copy the draft as it now reads, as plain text, for pasting elsewhere; "Copied" for a moment after. */
-function useCopyText(editor: Editor) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard.writeText(editor.getText({ blockSeparator: '\n\n' })).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
-  };
-  return { copied, copy };
-}
-
-/**
- * The phone sheet's bar: it sticks to the panel's top while the draft scrolls.
- * It wraps onto more rows wherever it runs out of width, so every control is
- * in sight: on a phone a sideways row hid size, bold and the rest with no sign
- * they were there (Lucy's live check, 23 October 2026). Not drawn on a
- * computer, where the panel's one bar (`DraftBar`) takes its place.
- */
-function DraftToolbar({ editor, onFind }: { editor: Editor; onFind: () => void }) {
-  const state = useFormatState(editor);
-  const { copied, copy } = useCopyText(editor);
-  const mac = useIsMac();
-  const keys = (binding: string) => shortcutLabel(binding, mac);
-
-  return (
-    <div
-      role="toolbar"
-      aria-label="Formatting"
-      aria-orientation="horizontal"
-      className="v2-draft-sheet-tools sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border/70 bg-popover px-3 py-1.5 xl:hidden"
-    >
-      <ToolbarButton
-        compact
-        icon={Undo2}
-        label="Undo"
-        shortcut={keys(UNDO_KEYS)}
-        disabled={!state.canUndo}
-        onPress={() => editor.chain().focus().undo().run()}
-      />
-      <ToolbarButton
-        compact
-        icon={Redo2}
-        label="Redo"
-        shortcut={keys(REDO_KEYS)}
-        disabled={!state.canRedo}
-        onPress={() => editor.chain().focus().redo().run()}
-      />
-      <ToolbarDivider />
-      <StyleSelect editor={editor} state={state} mac={mac} />
-      <FontMenu editor={editor} />
-      <SizeMenu editor={editor} />
-      <ToolbarDivider />
-      {MARK_VERBS.map(({ verb, icon, label, keys: binding }) => (
-        <ToolbarButton
-          compact
-          key={verb}
-          icon={icon}
-          label={label}
-          shortcut={keys(binding)}
-          active={state[verb]}
-          disabled={state.inCodeBlock}
-          onPress={() => runFormat(editor, verb)}
-        />
-      ))}
-      <ToolbarDivider />
-      {LIST_VERBS.map(({ verb, icon, label, keys: binding }) => (
-        <ToolbarButton
-          compact
-          key={verb}
-          icon={icon}
-          label={label}
-          shortcut={keys(binding)}
-          active={state[verb]}
-          onPress={() => runFormat(editor, verb)}
-        />
-      ))}
-      <AlignMenu editor={editor} state={state} mac={mac} />
-      <ToolbarDivider />
-      <ToolbarButton compact icon={copied ? Check : Copy} label={copied ? 'Copied' : 'Copy text'} onPress={copy} />
-      <ToolbarButton compact icon={Search} label="Find and replace" shortcut={keys('Mod-f')} onPress={onFind} />
-    </div>
-  );
-}
 
 /**
  * Below this width of the panel (px), the bar folds Redo, Underline and the

@@ -1,8 +1,9 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { generateHTML } from '@tiptap/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileText, Loader2, PanelRight } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/v2/shell/designs/modules';
@@ -11,10 +12,15 @@ import { useSidePanel } from '../side-panel/SidePanelContext';
 import { DiffDocument } from './DraftChangesView';
 import { draftStatus, type DraftBlock } from './draft-blocks';
 import { markdownToDoc } from './markdown-to-doc';
-import { draftGroupKey, draftVersionLabel } from './draft-versions';
-import { useDraftEdited } from './use-draft-notes';
+import { draftGroupKey, draftVersionLabel, draftVersionTitle } from './draft-versions';
+import { useDraftCardNote } from './use-draft-notes';
 import { useDraftNotesSource } from './draft-notes-source';
+import { DownloadMenu, NoteDownloadMenu } from './DraftSaveBar';
+import { useHtmlDownload } from './use-draft-download';
 import { notesQueries } from '@/v2/features/notes/queries';
+import { createNoteExtensions } from '@/v2/features/notes/editor/extensions';
+import { createCaseMentionStore } from '@/v2/features/notes/editor/mention-store';
+import { useV2Session } from '@/v2/runtime/session-context';
 
 /**
  * The chat's message box is focused or has words in it: the shell's box on a
@@ -47,6 +53,14 @@ function readerIsTyping(): boolean {
  * EDITED (drafts saved as notes, thread 1e44eb39). Every draft is a note, and
  * the newest version's card adds "· Edited" once the reader has changed it,
  * so they know Lawexa will work from their text.
+ *
+ * LOOK (Arthur's screen 5, 10 December 2026, thread a5deb9ab): a small paper
+ * page, the title in bold, and two filled buttons on the right. Download (a
+ * square, finished drafts only) opens the panel's "Download as" Word or PDF
+ * menu: the note with the reader's edits once the note holds this version,
+ * otherwise the version as Lawexa wrote it. Open (text only) is the card's
+ * own control and covers the whole card, so a tap anywhere but Download opens
+ * the draft.
  */
 export function DraftCard({
   draft,
@@ -76,7 +90,16 @@ export function DraftCard({
   const source = useDraftNotesSource();
   const conversationId = chat?.conversationId ?? source.conversationId ?? undefined;
   const queryClient = useQueryClient();
-  const edited = useDraftEdited(conversationId, key, Boolean(panel) && draft.complete && !older);
+  const note = useDraftCardNote(conversationId, { key, ordinal }, Boolean(panel) && draft.complete && !older);
+  const edited = note.edited;
+  const { userId: viewerId } = useV2Session();
+  // The version as Lawexa wrote it, read as the panel reads it, made only at the press.
+  const htmlDownload = useHtmlDownload(draftVersionTitle(draft.title, version), () =>
+    generateHTML(
+      markdownToDoc(draft.body, { font: draft.font, size: draft.size }),
+      createNoteExtensions({ placeholder: '', mentionStore: createCaseMentionStore({ queryClient, viewerId }) }),
+    ),
+  );
 
   // A DRAFT OPENS ITSELF WHEN LAWEXA FINISHES IT (Stay, 24 October 2026: "auto
   // open when its done"). The card saw it being written, and its closing tag
@@ -123,53 +146,103 @@ export function DraftCard({
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => panel.open({ kind: 'draft', ordinal })}
-      aria-pressed={showing}
-      className={cn(
-        'v2-interactive group flex w-full items-center gap-3 rounded-2xl border bg-card px-3.5 py-3 text-left transition-colors',
-        showing ? 'border-primary/50 bg-primary/[0.06]' : 'border-border hover:border-primary/40',
-        FOCUS_RING,
-      )}
-    >
-      <span
-        aria-hidden
+    <div>
+      <div
         className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors',
-          older ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary',
+          'relative flex w-full items-center gap-3 rounded-2xl border bg-card px-3.5 py-3 transition-colors',
+          showing ? 'border-primary/50 bg-primary/[0.06]' : 'border-border hover:border-primary/40',
         )}
       >
-        <FileText className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span
+        <PaperPage older={older} />
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              'block truncate text-base leading-snug font-bold',
+              older ? 'text-muted-foreground' : 'text-foreground',
+            )}
+          >
+            {draft.title}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            {draft.complete || !live ? null : (
+              <Loader2 aria-hidden className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
+            )}
+            {/* Breaks only between its parts, so a narrow phone shows every word on two lines. */}
+            <span className="min-w-0">
+              {statusParts(versionLabel, status, edited).map((part, index) => (
+                <Fragment key={part}>
+                  {index > 0 ? ' ' : null}
+                  <span className="whitespace-nowrap">{index > 0 ? `· ${part}` : part}</span>
+                </Fragment>
+              ))}
+              {older ? <span className="sr-only">, an older version</span> : null}
+            </span>
+          </span>
+        </span>
+        {draft.complete ? (
+          // Above Open's cover, so a tap on it downloads and does not open.
+          <span className="relative z-10 flex shrink-0">
+            {note.slug ? (
+              <NoteDownloadMenu slug={note.slug} place="card" />
+            ) : (
+              <DownloadMenu
+                place="card"
+                busy={htmlDownload.downloading !== null}
+                onDownload={(format) => void htmlDownload.download(format)}
+              />
+            )}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => panel.open({ kind: 'draft', ordinal })}
+          aria-pressed={showing}
+          aria-label={`${showing ? 'Showing' : 'Open'} ${draft.title}`}
           className={cn(
-            'block truncate text-[15px] leading-snug font-semibold',
-            older ? 'text-muted-foreground' : 'text-foreground',
+            'v2-interactive flex h-10 shrink-0 items-center rounded-xl px-4 text-sm font-semibold transition-colors',
+            'after:absolute after:inset-0 after:rounded-2xl',
+            showing ? 'bg-primary/15 text-primary' : 'bg-secondary text-foreground hover:bg-primary/15 hover:text-primary',
+            FOCUS_RING,
           )}
         >
-          {draft.title}
-        </span>
-        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          {draft.complete || !live ? null : (
-            <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-          )}
-          {versionLabel ? `${versionLabel} · ${status}` : status}
-          {edited ? ' · Edited' : null}
-          {older ? <span className="sr-only">, an older version</span> : null}
-        </span>
-      </span>
-      <span
-        className={cn(
-          'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors',
-          showing ? 'bg-primary/15 text-primary' : 'bg-secondary text-foreground group-hover:bg-primary group-hover:text-primary-foreground',
-        )}
-      >
-        <PanelRight aria-hidden className="size-4" />
-        {showing ? 'Showing' : 'Open'}
-      </span>
-    </button>
+          {showing ? 'Showing' : 'Open'}
+        </button>
+      </div>
+      {htmlDownload.failure ? (
+        <p role="alert" className="mt-1.5 px-1 text-xs text-destructive">
+          {htmlDownload.failure}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The card's second line in parts: "Version 2", "Draft", "75 words", "Edited". */
+function statusParts(versionLabel: string | null, status: string, edited: boolean): string[] {
+  return [...(versionLabel ? [versionLabel] : []), ...status.split(' · '), ...(edited ? ['Edited'] : [])];
+}
+
+/** The page's text lines, as wide as a paragraph's lines run. */
+const PAPER_LINES = ['w-full', 'w-full', 'w-[85%]', 'w-full', 'w-3/5'] as const;
+
+/**
+ * The card's picture (screen 5): a small page of paper with grey lines of
+ * text, a heading line first. Grey all through on an older version.
+ */
+function PaperPage({ older }: { older: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex h-12 w-10 shrink-0 flex-col gap-[3px] rounded-md border px-[7px] pt-2 shadow-xs',
+        older ? 'border-border bg-muted' : 'border-border bg-background',
+      )}
+    >
+      <span className={cn('h-[3px] w-4/5 rounded-full', older ? 'bg-muted-foreground/30' : 'bg-foreground/45')} />
+      {PAPER_LINES.map((width, index) => (
+        <span key={index} className={cn('h-[2px] rounded-full bg-muted-foreground/30', width)} />
+      ))}
+    </span>
   );
 }
 

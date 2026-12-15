@@ -354,8 +354,9 @@ test('the phone menu, the computer bar and the draft panel each offer "Find and 
   const draft = read('v2', 'features', 'conversations', 'conversation', 'draft', 'DraftEditor.tsx');
   const barMenu = draft.slice(draft.indexOf('function BarMoreMenu('));
   assert.match(barMenu, /Find and replace\n/);
-  const sheetBar = draft.slice(draft.indexOf('function DraftToolbar('), draft.indexOf('function DraftBarTools('));
-  assert.match(sheetBar, /label="Find and replace"/);
+  // The phone sheet's header ··· (Arthur's screen 6).
+  const sheet = read('v2', 'features', 'conversations', 'conversation', 'draft', 'DraftSaveBar.tsx');
+  assert.match(sheet.slice(sheet.indexOf('function TextToolItems(')), /Find and replace\n/);
 });
 
 test('a read-only editor gets Find and no Replace', () => {
