@@ -1,11 +1,8 @@
 'use client';
 
-import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-
-import { indexRendered, locateAllQuotes } from '@/lib/utils/quote-locator';
 
 import { cn } from '@/lib/utils';
 import { extractViewLimitError, isNotFoundError } from '@/lib/utils/api-error';
@@ -24,6 +21,7 @@ import {
 import '../detail/case-masthead.css';
 import '../detail/case-document.css';
 import { shownCitation } from '@/lib/utils/display-citation';
+import { useJudgmentHighlight } from './use-judgment-highlight';
 
 /**
  * CaseReportScreen — the full judgment.
@@ -39,9 +37,6 @@ import { shownCitation } from '@/lib/utils/display-citation';
  * that had already drifted — the report's recognised more heading words than the
  * summary's, so the same paragraph rendered differently on the two pages.
  */
-/** The highlight the case page's "Read it in the judgment" link lands on. */
-const HIGHLIGHT_NAME = 'judgment-passage';
-
 export function CaseReportScreen({ slug }: { slug: string }) {
   const query = useQuery(casesQueries.report(slug));
   const detail = query.data?.data ?? null;
@@ -78,40 +73,8 @@ export function CaseReportScreen({ slug }: { slug: string }) {
       )
     : undefined;
   const quote = found?.verbatim_quote_key ?? found?.verbatim_quote ?? null;
-  const [located, setLocated] = useState<'idle' | 'hit' | 'miss'>('idle');
-
-  /**
-   * A callback ref, because the work needs the rendered DOM and setting state
-   * from an effect is banned here. React 19 runs the returned function on
-   * detach, so the highlight is cleaned up when the reader leaves.
-   *
-   * `CSS.highlights` paints without touching the DOM — no elements, no
-   * attributes, nothing for React to reconcile, and nothing written into
-   * judgment text that also feeds the search index.
-   */
-  const attachReport = useCallback(
-    (container: HTMLDivElement | null) => {
-      if (!container || !quote) return;
-      const registry = typeof CSS !== 'undefined' ? CSS.highlights : undefined;
-      const ranges = locateAllQuotes(indexRendered(container), quote);
-      if (ranges.length === 0) {
-        setLocated('miss');
-        return;
-      }
-      setLocated('hit');
-      registry?.set(HIGHLIGHT_NAME, new Highlight(...ranges));
-      /* Centred, not `start`: a Range carries no scroll-margin, so the passage
-         would otherwise sit under the sticky bar. */
-      ranges[0].startContainer.parentElement?.scrollIntoView({
-        block: 'center',
-        behavior: 'smooth',
-      });
-      return () => {
-        registry?.delete(HIGHLIGHT_NAME);
-      };
-    },
-    [quote],
-  );
+  // Found, painted and centred by the hook the case page's panel shares.
+  const { attach: attachReport, located } = useJudgmentHighlight(quote);
   const rawTitle = detail ? detail.display_title || detail.title : null;
   const title = rawTitle ? formatCaseName(rawTitle) : null;
 

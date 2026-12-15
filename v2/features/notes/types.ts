@@ -23,7 +23,7 @@ import type { PaginationLinks, PaginationMeta } from '@/types/case';
  *    explicitly sends a different `slug`. Auto-save must therefore never send
  *    `slug` — see `NoteUpdateInput`.
  *  - `GET /api/notes/by-id/{id}` exists and is the editor's canonical read.
- *  - Content caps at 5,242,880 characters (5MB). The old 65,535 figure is
+ *  - Content caps at 1,048,576 characters (1MB). The old 65,535 figure is
  *    stale v1 trivia — do not resurrect it.
  *  - Saves (create + update combined) are limited to 60/min per user, a
  *    notes-only bucket; a 429 WITH `Retry-After` is the rate limit, a 429
@@ -100,6 +100,13 @@ export interface NoteRecord {
   space?: { uuid: string; name: string } | null;
   /** Whether this viewer may edit: for a copy, the Space's Owner and Contributors. */
   can_edit?: boolean;
+  /**
+   * Save response only, on a recording's notes note: `true` when the HTML saved
+   * but the recording is gone or has no final notes, so its action items stay as
+   * they were. Otherwise the items update a few seconds later through a queued
+   * job and arrive as `.recording.notes.updated`. Absent on every other note.
+   */
+  items_not_updated?: boolean;
   /** The original a copy was made from, sent to the original's owner only. */
   copied_from?: { slug: string; title: string | null } | null;
   /**

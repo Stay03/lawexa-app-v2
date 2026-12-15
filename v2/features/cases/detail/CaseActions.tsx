@@ -74,8 +74,8 @@ export function CaseActions({
   );
 }
 
-/** Brings the account offer into view and puts focus on its first link, so a
- *  keyboard reader lands where a sighted one looks. */
+/** Brings the case's end, its one offer, into view and puts focus on its first
+ *  link, so a keyboard reader lands where a sighted one looks. */
 function showGuestOffer() {
   const offer = document.getElementById(GUEST_OFFER_ID);
   if (!offer) return;

@@ -33,10 +33,11 @@ test('the composer the reader taps is part of the case page itself', () => {
   assert.match(core, /import \{\s*ConversationComposer,/);
   for (const file of ['CaseAsk.tsx', 'CaseChatPanel.tsx', 'CaseScreen.tsx', 'use-document-chat.ts']) {
     const source = detail(file);
-    // CaseScreen's one lazy import is the ?kbdebug=1 readout (da7be8d), which renders
-    // only under that flag and never holds the composer; nothing else may be lazy.
+    // CaseScreen's lazy imports are the ?kbdebug=1 readout (da7be8d), which renders
+    // only under that flag, and a principle's judgment panel (11 December 2026),
+    // which loads on the first click; neither holds the composer. Nothing else may be lazy.
     const lazyTargets = [...source.matchAll(/dynamic\(\s*\(\) => import\('([^']+)'\)/g)].map((m) => m[1]);
-    const allowed = file === 'CaseScreen.tsx' ? ['./KeyboardDebugReadout'] : [];
+    const allowed = file === 'CaseScreen.tsx' ? ['./judgment-panel/PrinciplePanel', './KeyboardDebugReadout'] : [];
     assert.deepEqual(lazyTargets, allowed, `${file} loads nothing lazily but what is allowed`);
     assert.doesNotMatch(source, /\blazy\(/, `${file} uses no React.lazy`);
     // The screen hosts the chat through `useDocumentChat`, which carries the

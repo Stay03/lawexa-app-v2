@@ -59,9 +59,12 @@ import { ReferenceChips } from './ReferenceChips';
 import { TranscriptSkeleton } from './skeletons';
 import { openDefersBlocks } from './markdown/defer-plan';
 import { ScrollKeepContext, type ScrollKeep } from './markdown/scroll-keep-context';
+import { RecordingNotesHostProvider } from '@/v2/features/recording/notes-host';
+import { useChatNotesHost } from '@/v2/features/recording/use-chat-notes-host';
 import { followOnResize, nearBottom, readsAtBottom } from './scroll-pin';
 import { quoteTone, savedIdOf, type QuoteTone } from './reply-target';
 import { TurnActionsSheet, type HeldTurn } from './rows/TurnActionsSheet';
+import { CitedSectionsContext, citedSectionsByGroup } from './cards/cited-sections';
 
 /**
  * MessageList — the natively-virtualized, memoized transcript with chat scroll
@@ -398,6 +401,8 @@ export function MessageList({
     return true;
   }, []);
   const jumpFromQuote = useCallback((messageId: number) => void jumpToMessage(messageId), [jumpToMessage]);
+  // What a recording's notes card can do here: open its note, run a suggestion, jump to the answer.
+  const notesHost = useChatNotesHost(jumpToMessage);
   useEffect(
     () => () => {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
@@ -454,6 +459,8 @@ export function MessageList({
   // Keyed on the (structurally stable) messages reference — stable group objects
   // across token flushes and unrelated parent re-renders, so GroupRow's memo holds.
   const groups = useMemo(() => groupMessages(messages), [messages]);
+  // The statute sections each chain's answer links to (cited-sections.ts).
+  const citedSections = useMemo(() => citedSectionsByGroup(groups), [groups]);
   // Where each question's turn ends: the agents Lawexa messaged in it are drawn there (C1).
   const turnEnds = useMemo(() => turnEndPlaces(groups, savedIdOf), [groups]);
   // A space chat's date separators and Lawexa marks (space-marks.ts); a
@@ -774,6 +781,7 @@ export function MessageList({
               Its own `gap-6` keeps the column's rhythm unchanged by the extra
               element. */}
           {groups.length > 0 && (
+            <RecordingNotesHostProvider value={notesHost}>
             <ScrollKeepContext.Provider value={scrollKeep}>
               <div
                 className={cn(
@@ -789,6 +797,7 @@ export function MessageList({
                     )}
                     <GroupRow
                       group={group}
+                      citedSections={citedSections[gi]}
                       // The last few groups are never virtualized — see
                       // UNVIRTUALIZED_TAIL. They are the screenful the reader lands
                       // on, so they must be MEASURED, not estimated, or the view
@@ -835,6 +844,7 @@ export function MessageList({
                 )}
               </div>
             </ScrollKeepContext.Provider>
+            </RecordingNotesHostProvider>
           )}
 
           {/* The one case the in-list placements cannot cover: activity with no
@@ -934,6 +944,7 @@ function groupKey(group: MessageGroup, index: number): string {
  */
 const GroupRow = memo(function GroupRow({
   group,
+  citedSections,
   virtualize,
   isLastGroup,
   inLastAnswer,
@@ -956,6 +967,8 @@ const GroupRow = memo(function GroupRow({
   redacted,
 }: {
   group: MessageGroup;
+  /** The statute sections this chain's answer cites; its search card lists only those. */
+  citedSections: readonly string[];
   virtualize: boolean;
   isLastGroup: boolean;
   /** After the chat's last question: part of its last answer. */
@@ -1012,7 +1025,9 @@ const GroupRow = memo(function GroupRow({
     const recordingSteps = steps.filter(isRecordingStep);
     body = (
       <>
-        <CompactToolChain messages={steps} inLastAnswer={inLastAnswer} />
+        <CitedSectionsContext.Provider value={citedSections}>
+          <CompactToolChain messages={steps} inLastAnswer={inLastAnswer} />
+        </CitedSectionsContext.Provider>
         <CreatedQuizCards steps={steps} />
         {fileSteps.map((step) => (
           <ChatFileListCard key={step.id} message={step} />

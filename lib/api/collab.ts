@@ -1213,6 +1213,22 @@ export const messagesApi = {
     return response.data;
   },
 
+  /**
+   * One message, the same row the list returns. A recording's message is read
+   * this way when its notes move: the broadcasts no longer carry them (Reverb's
+   * 10,000-byte cap, Backend cb99dea6). 404 for a deleted message or one from
+   * another channel.
+   */
+  show: async (
+    channelUuid: string,
+    messageUuid: string
+  ): Promise<MessageResponse> => {
+    const response = await apiClient.get<MessageResponse>(
+      `/channels/${channelUuid}/messages/${messageUuid}`
+    );
+    return response.data;
+  },
+
   list: async (
     channelUuid: string,
     params: MessageListParams = {}

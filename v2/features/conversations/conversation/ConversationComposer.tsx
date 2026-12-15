@@ -9,7 +9,6 @@ import {
   FileText,
   FileUp,
   Loader2,
-  Mic,
   Paperclip,
   Plus,
   ShieldCheck,
@@ -63,7 +62,7 @@ import { MentionList, useMentionPicker } from './mention-picker';
 import { draftWithRefused, heldSendLabel, UNNAMED_ASKER, type SendRefused } from './space-turn';
 import { usePastedContent } from './usePastedContent';
 import { useV2Session } from '@/v2/runtime/session-context';
-import { RecordingConsent, RecordingPanel } from '@/v2/features/recording/RecorderPanel';
+import { ListeningBar, TakeNotesButton } from '@/v2/features/recording/TakeNotes';
 import { useRecorder } from '@/v2/features/recording/use-recorder';
 import { DictationCountdown, DictationHint, DictationPanel } from '@/v2/features/dictation/DictationPanel';
 import { DictateButton } from '@/v2/features/dictation/DictateButton';
@@ -295,14 +294,12 @@ export interface ConversationComposerProps {
    *  space (POST /spaces/{space}/files), so they are the space's files. */
   spaceUuid?: string | null;
   /**
-   * The chat a meeting recording belongs to (thread ac47b1df): the microphone
-   * beside Send records into it. Only the chat screen passes it; staff only
+   * The chat a meeting recording belongs to (thread ac47b1df): Take Notes
+   * (the audio icon beside Send) records into it. Only the chat screen passes it; staff only
    * (`user.can_record`), and never in a confidential chat, whose words the
    * server does not keep, nor in a redacted one.
    */
   recordInto?: string | null;
-  /** The chat's title, at the top of the phone's recording screen. */
-  recordingTitle?: string | null;
   /**
    * Whether a dictated message here keeps its voice. False where the send
    * cannot carry one (a document's first question, which starts a new chat):
@@ -340,7 +337,6 @@ export function ConversationComposer({
   quoteToneOf = null,
   spaceUuid = null,
   recordInto = null,
-  recordingTitle = null,
   dictationKeepsVoice = true,
 }: ConversationComposerProps) {
   // A card joined on top takes the jurisdiction row's place: nothing sits between the two.
@@ -1008,17 +1004,11 @@ export function ConversationComposer({
           </div>
         </div>
 
-        {recordable ? (
-          <>
-            <RecordingConsent state={recording} recorder={recorder} inSpace={spaceUuid !== null} />
-            <RecordingPanel state={recording} recorder={recorder} title={recordingTitle ?? 'Recording'} />
-          </>
-        ) : null}
+        {recordable ? <ListeningBar state={recording} recorder={recorder} /> : null}
 
         <DictationCountdown state={dictating} dictation={dictation} />
 
         {/* ── The pill: the PromptInput card holds ONLY the single input row (or a dictation). ── */}
-        {recordable && recorderOpen ? null : (
         <PromptInput
           value={input}
           onValueChange={(next) => {
@@ -1077,12 +1067,6 @@ export function ConversationComposer({
                       {attachmentHintIn(privateMode, uploadLimits, fileRule)}
                     </span>
                   </DropdownMenuItem>
-                  {recordable && canDictate ? (
-                    <DropdownMenuItem onSelect={recorder.ask}>
-                      <Mic className="text-muted-foreground" />
-                      <span className="flex-1">Record a meeting</span>
-                    </DropdownMenuItem>
-                  ) : null}
 
                   {(isRedacted || isConfidential) && (
                     <>
@@ -1142,18 +1126,8 @@ export function ConversationComposer({
                 onPasteFiles={(files) => void handleFilesAdded(files)}
               />
 
-              {recordable && !canDictate ? (
-                <PromptInputAction tooltip="Record a meeting">
-                  <button
-                    type="button"
-                    aria-label="Record a meeting"
-                    onClick={recorder.ask}
-                    disabled={ownTurnRunning || isSubmitting || disabled}
-                    className="v2-interactive text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Mic className="size-4" />
-                  </button>
-                </PromptInputAction>
+              {recordable && !recorderOpen ? (
+                <TakeNotesButton state={recording} recorder={recorder} disabled={ownTurnRunning || isSubmitting || disabled} />
               ) : null}
 
               {dictatePlace === 'beside' && !(isStreaming && canStop) ? (
@@ -1208,7 +1182,6 @@ export function ConversationComposer({
             </div>
           )}
         </PromptInput>
-        )}
 
         {dictationOpen ? <DictationHint state={dictating} /> : null}
 

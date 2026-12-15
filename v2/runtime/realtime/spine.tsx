@@ -33,7 +33,8 @@ import { SPACES_BASELINE_PARAMS, spacesQueries } from '@/v2/features/spaces/quer
 import { landUserBoxControl } from '@/v2/features/userbox/queries';
 import type { UserBoxControlEvent } from '@/types/user-box';
 import type { RecordingUpdatedEvent } from '@/types/recording';
-import { emitRecordingUpdated } from '@/v2/features/recording/recording-events';
+import { emitRecordingUpdated, onRecordingMessagePosted } from '@/v2/features/recording/recording-events';
+import { markNotesMoved, readNotesMoved } from '@/v2/features/recording/live-notes-store';
 import { useV2Session } from '@/v2/runtime/session-context';
 import { resetAppBadge, setAppMentionBadge } from './app-badge';
 import { dispatchChannelUnread, type ResolvedChannelContext } from './dispatcher';
@@ -52,6 +53,7 @@ import {
   EVT_PRIVATE_ITEM_REQUESTED,
   EVT_USERBOX_CONTROL,
   EVT_RECORDING_UPDATED,
+  EVT_RECORDING_NOTES_UPDATED,
   userChannelName,
   type ChannelUnreadEvent,
   type CollabBroadcastNotification,
@@ -300,6 +302,9 @@ export function RealtimeSpine() {
   // Restore title/favicon/OS badge completely when the v2 shell unmounts.
   useEffect(() => () => resetAppBadge(), []);
 
+  // Take Notes posted its message in a chat at Start: the chat reads it in.
+  useEffect(() => onRecordingMessagePosted((conversationUuid) => refreshNotifiedChat(queryClient, conversationUuid)), [queryClient]);
+
   const signedIn = session.signedIn;
 
   /* When the app last went out of sight, or `null` when it is here or the
@@ -361,6 +366,16 @@ export function RealtimeSpine() {
     channel.listen(EVT_RECORDING_UPDATED, (payload: RecordingUpdatedEvent) => {
       emitRecordingUpdated(payload);
       void queryClient.invalidateQueries({ queryKey: ['recordings'] });
+    });
+
+    // A chat's recording's notes moved: the event carries no notes (Backend
+    // cb99dea6), so the chat is read again and its message shows the newer
+    // ones. Only an open chat reads at once; any other is marked stale.
+    channel.listen(EVT_RECORDING_NOTES_UPDATED, (payload: unknown) => {
+      const event = readNotesMoved(payload);
+      if (!event || event.target.type !== 'conversation') return;
+      markNotesMoved(event.recording_uuid);
+      void queryClient.invalidateQueries({ queryKey: [...conversationsQueries.details(), event.target.uuid] });
     });
 
     // Own templates and skills (thread 9ae498ae): a request to use one in a

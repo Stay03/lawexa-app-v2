@@ -32,6 +32,9 @@ import {
   type ThreadStatusChoice,
   type ThreadStatusOption,
   waitsOnSomeoneElse,
+  workingByList,
+  workingByOf,
+  workingByWithViewer,
 } from '../thread-status-model';
 import { useMinuteNow } from '../use-minute-now';
 import { useSetThreadStatus } from './mutations';
@@ -49,13 +52,20 @@ import { moveRadioFocus } from './radio-focus';
  * nothing else. Everyone else sees the chip alone, or nothing when there is no
  * status.
  *
- * ── SIX CHOICES, NO WAY BACK TO NONE ───────────────────────────────────────
+ * ── SEVEN CHOICES, NO WAY BACK TO NONE ─────────────────────────────────────
  * A status, once set, cannot be cleared (the server refuses `null`), so the
- * menu offers the six and ticks the current one. A thread without a status
+ * menu offers the seven and ticks the current one. A thread without a status
  * shows "Set status".
  *
  * ── NEEDS ACTION ASKS FIRST ────────────────────────────────────────────────
- * The other four save on a tap. Needs Action opens a second step in the same
+ * The others save on a tap.
+ *
+ * ── WORKING ADDS WHOEVER CHOSE IT ──────────────────────────────────────────
+ * Choosing Working puts the viewer on its `working_by` list (Stay, 14
+ * December 2026: anyone setting Working may add themselves): alone when the
+ * thread was not Working, added to the list when it was. Choosing it while
+ * already on the list sends nothing. Any other status clears the list on the
+ * server. The menu's footer names everyone on it. Needs Action opens a second step in the same
  * surface ({@link NeedsActionStep}): who needs to act and a short note, both
  * optional, then Save.
  *
@@ -110,6 +120,7 @@ export function ThreadStatusControl({
           size={surface === 'sheet' ? 'sm' : 'md'}
           value={status.value}
           person={threadStatusHeaderPerson(status)}
+          personTitle={workingByList(workingByOf(status))}
           quiet={quiet}
           fit
           outline={waitsOnSomeoneElse(status, userUuid)}
@@ -143,7 +154,14 @@ function useStatusChoice(
   const viewerName = useAuthStore((state) => state.user?.name ?? null);
   const [error, setError] = useState<string | null>(null);
 
-  const choose = (choice: ThreadStatusChoice) => {
+  const viewer = viewerUuid && viewerName ? { uuid: viewerUuid, name: viewerName } : null;
+
+  const choose = (picked: ThreadStatusChoice) => {
+    // Working puts the viewer on its list (Stay, 14 December 2026).
+    const choice: ThreadStatusChoice =
+      picked.status === 'working' && picked.workingBy === undefined
+        ? { ...picked, workingBy: workingByWithViewer(status, viewer) }
+        : picked;
     // Choosing what the thread already holds changes nothing, so it sends
     // nothing and writes no "Set to … · just now" for a change nobody made.
     if (isSameThreadStatus(choice, status)) {
@@ -152,11 +170,7 @@ function useStatusChoice(
     }
     setError(null);
     mutation.mutate(
-      {
-        choice,
-        viewer:
-          viewerUuid && viewerName ? { uuid: viewerUuid, name: viewerName } : null,
-      },
+      { choice, viewer },
       {
         onSuccess: close,
         onError: (failure) => setError(threadStatusErrorText(extractApiError(failure))),
@@ -195,6 +209,7 @@ function TriggerFace({
         size={compact ? 'sm' : 'md'}
         value={status.value}
         person={threadStatusHeaderPerson(status)}
+        personTitle={workingByList(workingByOf(status))}
         quiet={quiet}
         fit
         outline={waitsOnSomeoneElse(status, userUuid)}
@@ -228,7 +243,8 @@ const TRIGGER = cn(TRIGGER_BASE, 'min-h-6');
 /** The phone's, in the subtitle line: no taller than the chip it holds. */
 const TRIGGER_COMPACT = cn(TRIGGER_BASE, 'min-h-5');
 
-/** The footer, the note, and a refusal — the same three lines on both surfaces. */
+/** The footer, who is on a Working thread, the note, and a refusal — the same
+ *  lines on both surfaces. */
 function StatusFooter({
   status,
   now,
@@ -239,10 +255,16 @@ function StatusFooter({
   error: string | null;
 }) {
   const note = status?.note?.trim() || null;
+  const onIt = workingByList(workingByOf(status));
   if (!status && !error) return null;
   return (
     <div className="space-y-1 px-3 py-2 text-xs text-muted-foreground">
       {status && <p>{threadStatusFooter(status, now)}</p>}
+      {onIt && (
+        <p>
+          On it: <span className="text-foreground/80">{onIt}</span>
+        </p>
+      )}
       {note && <p className="text-foreground/80">{note}</p>}
       {error && (
         <p role="alert" className="text-destructive">
@@ -280,7 +302,7 @@ function saveNeedsAction(choose: (choice: ThreadStatusChoice) => void) {
 }
 
 /**
- * The six statuses as ONE radio group: the checked option is the single tab
+ * The seven statuses as ONE radio group: the checked option is the single tab
  * stop (the first when there is no status), arrows move focus, and a click,
  * Enter or Space chooses. `aria-disabled`, not `disabled`, while a request is
  * out, so focus is not thrown off the option it is on.

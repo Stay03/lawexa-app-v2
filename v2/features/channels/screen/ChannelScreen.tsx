@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useBackTo } from '@/v2/runtime/back-to';
+import { RecordingNotesHostProvider } from '@/v2/features/recording/notes-host';
+import { RecordingNoteSheet } from '@/v2/features/recording/RecordingNoteSheet';
+import { useChannelNotesHost } from '@/v2/features/recording/use-channel-notes-host';
 import {
   Bell,
   Bookmark,
@@ -454,6 +457,8 @@ export function ChannelScreen({
           // phone it is what the identity cluster opens now that the bar is
           // one row (mobile overhaul, phase 3).
           about: canRead,
+          // A recording's notes (`notes:{slug}`): the note's own `can_edit` decides editing.
+          notes: canRead,
         }
       : undefined,
   });
@@ -465,6 +470,8 @@ export function ChannelScreen({
     ? panel.value.slice(AI_PANEL_PREFIX.length)
     : null;
   const aiOpen = panel.value === 'ai' || aiSessionUuid !== null;
+  /** `?panel=notes:{slug}`: a recording's notes, open on their sheet (RecordingNoteSheet). */
+  const notesSlug = panel.value?.startsWith(NOTES_PANEL_PREFIX) ? panel.value.slice(NOTES_PANEL_PREFIX.length) : null;
 
   /* ── Game mode (W6): `?game={uuid}` covers the channel with its live game.
         The adoption rules live in `useGameMode`, shared with a Space's page
@@ -571,6 +578,9 @@ export function ChannelScreen({
     (nextSessionUuid: string) => showPanel(`${AI_PANEL_PREFIX}${nextSessionUuid}`),
     [showPanel],
   );
+  const openNotes = useCallback((slug: string) => showPanel(`${NOTES_PANEL_PREFIX}${slug}`), [showPanel]);
+  // What a recording's notes card can do in this channel (notes-host.tsx).
+  const notesHost = useChannelNotesHost({ channel, canParticipate, openNote: openNotes, jumpToMessage });
   /** Move between the sheet's list and one transcript WITHOUT a history entry —
    *  the whole sheet is one stop, so Back leaves it rather than walking up. */
   const selectAiSession = useCallback(
@@ -1054,6 +1064,7 @@ export function ChannelScreen({
               tab !== 'chat' && 'invisible',
             )}
           >
+            <RecordingNotesHostProvider value={notesHost}>
             <ChannelFeed
               ref={feedRef}
               channel={channel}
@@ -1155,6 +1166,7 @@ export function ChannelScreen({
                 )
               }
             />
+            </RecordingNotesHostProvider>
           </div>
 
           {tab === 'lists' && (
@@ -1304,6 +1316,13 @@ export function ChannelScreen({
           {...panel.bind('saved')}
         />
       )}
+
+      <RecordingNoteSheet
+        slug={notesSlug}
+        onOpenChange={(next) => {
+          if (!next) panel.close();
+        }}
+      />
 
       {/* Not `bind`: this sheet answers to TWO values (`ai` and `ai:{uuid}`),
           so its open test is a prefix rather than an equality. Reading the
@@ -1457,6 +1476,9 @@ export function ChannelScreen({
 /** `?panel=ai` is the Lawexa session list; `?panel=ai:{uuid}` is one transcript
  *  inside it. A uuid never contains `:`, so the split is unambiguous. */
 const AI_PANEL_PREFIX = 'ai:';
+
+/** `?panel=notes:{slug}`: a recording's notes, by the note's slug. */
+const NOTES_PANEL_PREFIX = 'notes:';
 
 /** One frozen empty roster, so a channel whose members have not arrived hands
  *  the header and the intro the SAME array every render (a fresh `[]` would

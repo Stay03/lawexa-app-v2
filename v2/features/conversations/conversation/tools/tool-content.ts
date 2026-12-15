@@ -432,7 +432,8 @@ export function detectEmptyResult(message: ToolMessage): string | null {
   const searchSpecs: Array<{ names: string[]; keys: string[]; empty: string }> = [
     { names: ['search_cases'], keys: ['cases'], empty: 'No cases matched' },
     { names: ['search_notes'], keys: ['notes'], empty: 'No notes matched' },
-    { names: ['search_statutes'], keys: ['statutes'], empty: 'No statutes matched' },
+    // Section search on: `provisions`, and no `statutes`; off: the Act list.
+    { names: ['search_statutes'], keys: ['provisions', 'statutes'], empty: 'No statutes matched' },
     {
       names: ['web_search'],
       keys: ['results', 'items', 'web', 'sources'],

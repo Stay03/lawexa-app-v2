@@ -12,6 +12,7 @@ import type {
   ThreadStatus,
   ThreadStatusValue,
 } from '@/types/collab';
+import { keepRecordingNotes } from '@/v2/features/recording/recording-message-merge';
 import type { SpaceRollupDeltas } from '@/v2/features/spaces/cache';
 import { channelsQueries } from './queries';
 import { channelDisplayName } from './thread-model';
@@ -202,6 +203,9 @@ export function applyMessageCreated(
  *
  * Also the one path a message-edit MUTATION should settle through, for exactly
  * the same reason: the edit response omits those fields too.
+ *
+ * A recording's message keeps its cached notes when the payload has none or
+ * older ones (`keepRecordingNotes`): broadcasts leave the notes out.
  */
 export function applyMessageUpdated(
   queryClient: QueryClient,
@@ -215,7 +219,7 @@ export function applyMessageUpdated(
       const rows = page.data.map((row) => {
         if (row.uuid !== message.uuid) return row;
         pageChanged = true;
-        return mergeViewerFields(row, message);
+        return keepRecordingNotes(row, mergeViewerFields(row, message));
       });
       if (!pageChanged) return page;
       changed = true;

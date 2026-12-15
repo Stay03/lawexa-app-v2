@@ -16,3 +16,19 @@ export function onRecordingUpdated(listener: (event: RecordingUpdatedEvent) => v
 export function emitRecordingUpdated(event: RecordingUpdatedEvent): void {
   for (const listener of listeners) listener(event);
 }
+
+/**
+ * The recording's message was posted at Start (Arthur's spec f1204b64): a chat
+ * must read its messages again to show it. A Space channel needs nothing, its
+ * `.message.created` broadcast brings the message.
+ */
+const posted = new Set<(conversationUuid: string) => void>();
+
+export function onRecordingMessagePosted(listener: (conversationUuid: string) => void): () => void {
+  posted.add(listener);
+  return () => posted.delete(listener);
+}
+
+export function emitRecordingMessagePosted(conversationUuid: string): void {
+  for (const listener of posted) listener(conversationUuid);
+}

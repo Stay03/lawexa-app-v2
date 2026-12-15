@@ -2577,6 +2577,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(convId && options.replyTo && { reply_to_message_id: options.replyTo.id }),
         // A voice held on the device goes up after the send, linked to the saved message.
         ...(voiceClip && !voiceClip.pending && { voice_clip_id: voiceClip.id }),
+        // A recording's suggested action: the server links this turn's answer to it.
+        ...(convId && options.recordingSuggestion && { recording_suggestion: options.recordingSuggestion }),
         // Answers to the open question card, one per question in order. A
         // confidential chat's card has no saved id: its answers are the message.
         ...(convId &&

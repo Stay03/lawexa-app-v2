@@ -6,6 +6,7 @@ import { MachinePanel } from '@/v2/features/userbox/MachinePanel';
 import { DraftPanel } from '../draft/DraftPanel';
 import { FilePanel } from '../files/FilePanel';
 import { AgentConversationPanel } from '../agents/AgentConversationPanel';
+import { RecordingNotePanel } from '@/v2/features/recording/RecordingNotePanel';
 import { useSidePanel } from './SidePanelContext';
 
 /**
@@ -33,6 +34,9 @@ export function SidePanelSlot({
       return <DraftPanel key={target.ordinal} ordinal={target.ordinal} messages={messages} streamingText={streamingText} />;
     case 'file':
       return <FilePanel key={target.id} fileId={target.id} />;
+    // A recording's finished notes, to read or edit (RecordingNotePanel).
+    case 'note':
+      return <RecordingNotePanel key={target.slug} slug={target.slug} />;
     case 'machine':
       return <MachinePanel onResumed={onMachineResumed} />;
     // An agent conversation Lawexa opened with another agent (sub-agents).

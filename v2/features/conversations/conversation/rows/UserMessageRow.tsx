@@ -20,6 +20,8 @@ import { ReplyQuote } from './ReplyQuote';
 import { withoutAttachmentMarks } from './attachment-markers';
 import { SentAttachments } from './SentAttachments';
 import { RecordingCard } from '@/v2/features/recording/RecordingCard';
+import { RecordingNotesCard } from '@/v2/features/recording/RecordingNotesCard';
+import { useDrawsAsNotes } from '@/v2/features/recording/live-notes-store';
 import { VoiceClipLine } from '@/v2/features/dictation/VoiceClipLine';
 import { RedactionNote } from './RedactionNote';
 import { SpaceTurn } from './SpaceTurn';
@@ -180,8 +182,12 @@ export function UserMessageRow({
   // each question and its answer, in place of the saved text, which is the
   // list as the model reads it. In a space chat it is the member's turn as any
   // other, with their name and colour.
+  // Take Notes' message (Arthur's spec f1204b64): the notes in place of its placeholder text.
+  const notesMessage = useDrawsAsNotes(message.recording);
   const cardBubble = message.cardAnswers ? (
     <CardAnswersBubble answers={message.cardAnswers} content={displayContent} ground={BUBBLE_GROUND[tint]} />
+  ) : notesMessage && message.recording ? (
+    <RecordingNotesCard recording={message.recording} />
   ) : null;
 
   // The owner's yes to an ask-first card (thread 9ae498ae): a quiet line in
@@ -237,7 +243,7 @@ export function UserMessageRow({
           />
         )}
         {attachments.length > 0 && <SentAttachments attachments={attachments} keepable={turnSide(message, viewerId) === 'mine'} />}
-        {message.recording && <RecordingCard recording={message.recording} />}
+        {message.recording && !notesMessage && <RecordingCard recording={message.recording} />}
         {message.voiceClip && (
           <VoiceClipLine clip={message.voiceClip} align={turnSide(message, viewerId) === 'mine' ? 'end' : 'start'} />
         )}
@@ -297,7 +303,7 @@ export function UserMessageRow({
       )}
 
       {attachments.length > 0 && <SentAttachments attachments={attachments} keepable={turnSide(message, viewerId) === 'mine'} />}
-      {message.recording && <RecordingCard recording={message.recording} />}
+      {message.recording && !notesMessage && <RecordingCard recording={message.recording} />}
       {message.voiceClip && <VoiceClipLine clip={message.voiceClip} align="end" />}
       {showsRedaction && <RedactionNote summary={message.redaction} align="end" hasFiles={hasFiles} />}
       {message.held && <HeldMarkLine mark={message.held} />}

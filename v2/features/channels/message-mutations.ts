@@ -1,5 +1,6 @@
 'use client';
 
+import type { RecordingSuggestionLink } from '@/types/recording';
 import { useCallback } from 'react';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
@@ -151,6 +152,8 @@ export interface SendMessageVariables {
   content: string;
   /** Reply target — becomes `reply_to_uuid` on the wire (3b). */
   replyToUuid?: string | null;
+  /** A recording's suggested action this message runs — `recording_suggestion` on the wire. */
+  recordingSuggestion?: RecordingSuggestionLink;
   /** The quoted context for the OPTIMISTIC row, so a reply renders its quote
    *  before the server echoes it back. Derived by the composer from the
    *  target message it is replying to. */
@@ -180,7 +183,7 @@ export function useSendChannelMessage(channelUuid: string) {
   const queryClient = useQueryClient();
 
   return useMutation<SendMessageResponse, Error, SendMessageVariables, { localUuid: string }>({
-    mutationFn: ({ content, replyToUuid, attachments }) =>
+    mutationFn: ({ content, replyToUuid, attachments, recordingSuggestion }) =>
       messagesApi.send(channelUuid, {
         // NO CAPTION ⇒ NO `content` KEY. `content: ""` posts too (both forms
         // measured 2026-08-05), but an empty string is a caption that says
@@ -192,6 +195,7 @@ export function useSendChannelMessage(channelUuid: string) {
         ...(attachments && attachments.length > 0
           ? { attachment_ids: attachments.map((file) => file.id) }
           : {}),
+        ...(recordingSuggestion ? { recording_suggestion: recordingSuggestion } : {}),
       }),
     meta: { silentError: true },
 

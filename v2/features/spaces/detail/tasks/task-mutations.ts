@@ -53,10 +53,16 @@ function useBoardCache(spaceUuid: string) {
   return { board, reread, threadOf, rereadThreads, failed };
 }
 
-export function useCreateTask(spaceUuid: string) {
+/**
+ * `silentError` for a caller that shows every failure itself (the notes
+ * card's Add to board dialog), so the global toast does not say it twice.
+ * The New task box keeps the toast: it puts only a 422's fields inline.
+ */
+export function useCreateTask(spaceUuid: string, { silentError = false }: { silentError?: boolean } = {}) {
   const { board, reread, rereadThreads } = useBoardCache(spaceUuid);
   return useMutation({
     mutationFn: (payload: CreateSpaceTaskPayload) => spaceTasksApi.create(spaceUuid, payload),
+    meta: silentError ? { silentError: true } : undefined,
     onSuccess: (response) => {
       board.put(response.data);
       rereadThreads([response.data.thread?.uuid]);

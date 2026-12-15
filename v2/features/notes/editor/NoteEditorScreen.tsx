@@ -592,8 +592,8 @@ export function NoteEditorScreen({
       {overLimit ? (
         <EditorNotice tone="alert" title="This note is too long to save">
           A note holds up to {NOTE_CONTENT_LIMIT.toLocaleString()} characters.
-          Saving is paused until this one is shorter — nothing you have already
-          saved is affected.
+          Saving is paused until this note is shorter. Anything already saved is
+          not affected.
         </EditorNotice>
       ) : null}
 

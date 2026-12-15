@@ -26,6 +26,7 @@ import {
   applyReactionToggled,
   applyThreadStub,
   cachedThreadParentUuid,
+  findCachedMessage,
   noteChannelMembershipChanged,
   noteThreadStatusChange,
 } from './cache';
@@ -47,6 +48,10 @@ import { noteChannelFileRemoved } from './removed-files';
 import { relayQuizGameEvents } from './quiz/game-bus';
 import { channelQuizQueries } from './quiz/queries';
 import { channelRoom } from './quiz/quiz-room';
+import { markNotesMoved, readNotesMoved } from '@/v2/features/recording/live-notes-store';
+import { notesMovedPast } from '@/v2/features/recording/recording-message-merge';
+import { refreshRecordingMessage } from './recording-refresh';
+import { EVT_RECORDING_NOTES_UPDATED } from '@/v2/runtime/realtime/protocol';
 
 /**
  * useChannelRoom — the ONE presence-room subscription for an open channel
@@ -353,10 +358,23 @@ export function useChannelRoom(
       // Broadcasts omit `is_bookmarked` + `reactions` by design (digest §F.2);
       // the writer merges the cached row's values back in, so a stranger's edit
       // cannot wipe the viewer's saves or reaction state.
+      // A recording's message comes without its notes and with `notes_version`
+      // (Backend cb99dea6): the writer keeps the cached notes, and a newer
+      // version reads the message again.
+      const held = findCachedMessage(queryClient, payload.channel_uuid, payload.uuid);
       applyMessageUpdated(queryClient, payload);
+      if (notesMovedPast(held, payload)) refreshRecordingMessage(queryClient, payload.channel_uuid, payload.uuid);
     });
     room.listen('.message.deleted', (payload: { uuid: string; channel_uuid: string }) => {
       applyMessageDeleted(queryClient, channelUuid, payload.uuid);
+    });
+    // Lawexa taking notes here noted more: every member reads the message again and its card shows them.
+    room.listen(EVT_RECORDING_NOTES_UPDATED, (payload: unknown) => {
+      const event = readNotesMoved(payload);
+      if (!event || event.target.type !== 'space') return;
+      markNotesMoved(event.recording_uuid);
+      if (typeof event.message_ref !== 'string') return;
+      refreshRecordingMessage(queryClient, event.target.channel_uuid ?? channelUuid, event.message_ref);
     });
 
     room.listen('.member.joined', () => {

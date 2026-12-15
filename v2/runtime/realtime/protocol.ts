@@ -32,6 +32,12 @@ export const EVT_CHANNEL_UNREAD = '.channel.unread';
 export const EVT_USERBOX_CONTROL = '.userbox.control';
 /** A recorded meeting moved a stage after Stop (recorder, thread ac47b1df). */
 export const EVT_RECORDING_UPDATED = '.recording.updated';
+/**
+ * The live notes of a recording moved (RecordingNotesUpdated, Arthur's spec
+ * f1204b64): on `users.{uuid}` for a chat and on the presence channel
+ * `channels.{uuid}` in a Space. The payload carries the whole set and a version.
+ */
+export const EVT_RECORDING_NOTES_UPDATED = '.recording.notes.updated';
 
 /**
  * Own templates and skills (thread 9ae498ae; Backend's contract, 19 November

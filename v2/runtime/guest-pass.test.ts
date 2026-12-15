@@ -89,8 +89,9 @@ test('a locked case offers a guest an account and a member the plans; a reader o
   assert.match(doc, /const role = useV2Session\(\)\.role;\s*const lockReader = caseLockReader\(detail, role\);/);
   assert.match(doc, /<ViewLimitNotice message=\{detail\.limit_message\} reader=\{lockReader\} \/>/);
   const states = read('v2', 'features', 'cases', 'detail', 'states.tsx');
-  assert.match(states, /if \(reader\) return <LockedSummaryNotice reader=\{reader\} \/>;/);
-  assert.match(states, /\{reader === 'member' \? <SeePlansButton \/> : <AccountOfferButtons \/>\}/);
+  assert.match(states, /if \(reader\) return <CaseEnd reader=\{reader\} more=\{null\} \/>;/);
+  assert.match(states, /href=\{reader === 'member' \? '\/pricing' : '\/register'\}/);
+  assert.match(states, /\{reader === 'member' \? 'See plans' : 'Create a free account'\}/);
   const buttons = read('v2', 'shell', 'AccountOfferButtons.tsx');
   assert.match(buttons, /href="\/register"[\s\S]*?Create an account[\s\S]*?href=\{signInHref\(pathname\)\}[\s\S]*?Sign in/);
   assert.match(buttons, /href="\/pricing"[\s\S]*?See plans/);

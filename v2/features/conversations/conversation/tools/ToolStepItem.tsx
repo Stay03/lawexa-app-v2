@@ -257,6 +257,12 @@ export function formatToolMessage(
     case RECORD_START_TOOL:
     case RECORD_STOP_TOOL:
       return { action: recordingStepAction(toolName, isComplete) ?? toolName };
+    // Lawexa starting Take Notes when asked in chat (Arthur's spec, 8 December 2026).
+    case 'take_notes':
+      return {
+        action: isComplete ? 'Started taking notes' : 'Starting to take notes',
+        detail: parameters.source === 'meeting_tab' ? 'from the meeting tab' : 'through your microphone',
+      };
     // A long reply's earlier reading was summarised (context-compacted.ts).
     case CONTEXT_COMPACTED_STEP:
       return { action: COMPACTED_LABEL };

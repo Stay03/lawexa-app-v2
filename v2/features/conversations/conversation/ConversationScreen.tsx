@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { useV2Session } from '@/v2/runtime/session-context';
+import type { RecordingSuggestionLink } from '@/types/recording';
 import type { MessageReplyTo, QuestionCardAnswer } from '@/types/chat';
 import { answersLine, answersMessage, labeledAnswers } from '@/lib/utils/question-card';
 import { openCardOf } from './question-card/open-card';
@@ -358,6 +359,18 @@ export function ConversationScreen({
     },
     [canSend, submit, conversationId],
   );
+  // A suggested action under a recording's notes: the same send, carrying the
+  // suggestion so the server links this turn's answer to it (notes-host.tsx).
+  const sendSuggestion = useCallback(
+    // Settles when the send does, so the card's double-tap guard holds until then.
+    async (message: string, link: RecordingSuggestionLink) => {
+      if (!canSend) return;
+      const outcome = await submit(message, [], null, null, null, link);
+      if (!outcome) return;
+      reportFollowUpRefusal({ conversationId, text: message, sentence: outcome.refused });
+    },
+    [canSend, submit, conversationId],
+  );
 
   // Replies (Stay, 14 October 2026): in a space chat where the reader may
   // send, a message's Reply stages its quote in this screen's composer. Not in a
@@ -578,6 +591,7 @@ export function ConversationScreen({
         <LiveQuizRoomProvider value={quizRoomValue}>
           <V2ChatProvider
             sendMessage={sendFollowUp}
+            sendSuggestion={sendSuggestion}
             isStreaming={isStreaming}
             canSend={canSend}
             conversationId={conversationId}

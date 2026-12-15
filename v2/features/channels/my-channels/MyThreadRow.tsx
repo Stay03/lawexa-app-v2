@@ -26,6 +26,8 @@ import {
   isClosedThread,
   knownThreadStatus,
   threadStatusPerson,
+  workingByList,
+  workingByOf,
   threadStatusQuiet,
   waitsOnSomeoneElse,
 } from '../thread-status-model';
@@ -197,6 +199,7 @@ export const MyThreadRow = memo(function MyThreadRow({
                 <ThreadStatusChip
                   value={status.value}
                   person={threadStatusPerson(status)}
+                  personTitle={workingByList(workingByOf(status))}
                   quiet={quiet}
                   fold
                   outline={waitsOnSomeoneElse(status, userUuid)}

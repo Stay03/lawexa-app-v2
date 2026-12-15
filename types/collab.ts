@@ -18,6 +18,7 @@ import type { ConversationListItem, ListConversationsParams } from '@/types/chat
 import type { FileCategory, UserFile } from '@/types/file';
 import type { IBlockedReason } from '@/types/message-pack';
 import type { Radar, RadarStatus, ScanWorkflowStatus } from '@/types/radar';
+import type { RecordingSuggestionLink } from '@/types/recording';
 
 /******************************************************************************
                               Shared primitives
@@ -571,16 +572,32 @@ export interface Channel {
  * The five values a thread's status can hold (Arthur, 16 October 2026, the
  * revised set). `null` (no status) is not one of them on the wire; it is the
  * absence of a status, and once a status is set it cannot go back to `null`.
- * A value outside these six must draw no chip, never crash. `queued`: the work
+ * A value outside these seven must draw no chip, never crash. `queued`: the work
  * is agreed and waits for someone to start it (backend, 16 October 2026).
+ * `running`: something runs on its own (Stay, 14 December 2026).
  */
 export type ThreadStatusValue =
   | 'queued'
   | 'working'
+  /** Something runs or loads on its own, with no person or agent on it
+   *  (Stay, 14 December 2026, thread cb0b4135). */
+  | 'running'
   | 'needs_action'
   | 'on_hold'
   | 'completed'
   | 'closed';
+
+/**
+ * One of who is on a Working thread now (Stay, 14 December 2026, thread
+ * cb0b4135): a member or an agent by name, or an agent's subagent. At most 8;
+ * `user_uuid` is the Lawexa account behind a member or an agent, `null` for a
+ * subagent or a name with no account.
+ */
+export interface ThreadWorkingByEntry {
+  name: string;
+  kind: 'member' | 'agent' | 'subagent';
+  user_uuid: string | null;
+}
 
 /** A person a status names: who changed it, or who needs to act. */
 export interface ThreadStatusPerson {
@@ -604,12 +621,15 @@ export interface ThreadStatus {
    *  once that account is gone. */
   changed_by: ThreadStatusPerson | null;
   via: 'app' | 'agent';
-  /** A Working or Needs Action thread nobody has spoken in for a while. */
+  /** A Working, Running or Needs Action thread nobody has spoken in for a while. */
   is_stale: boolean;
   /** Needs Action only: who needs to act. `null` on every other status, and on
    *  a Needs Action set without a person. Optional for a payload that
    *  predates the field. */
   needs_action_from?: ThreadStatusPerson | null;
+  /** Working only: who is on it now; `[]` on every other status and when
+   *  nobody is named. Optional for a payload that predates the field. */
+  working_by?: ThreadWorkingByEntry[];
 }
 
 export type ThreadStatusCounts = Record<ThreadStatusValue, number>;
@@ -624,6 +644,9 @@ export interface SetThreadStatusPayload {
   /** The user uuid of who needs to act; Needs Action only. */
   needs_action_from?: string;
   note?: string | null;
+  /** Working only (any other status is a 422): the whole list of who is on
+   *  it, at most 8. Left out, a thread already Working keeps its list. */
+  working_by?: ThreadWorkingByEntry[];
 }
 
 /**
@@ -775,6 +798,16 @@ export interface MessageMetadata {
   /** The AI session behind an AI bubble (same 2026-08-03 null rules) — feed it
    *  to `GET /channels/{uuid}/ai/sessions/{session}` for the full transcript. */
   session_uuid?: string | null;
+  /**
+   * A recording's message (`type` "recording"): its notes while listening and
+   * after Stop, as the list and `GET /channels/{c}/messages/{m}` return them.
+   * Read through `readRecordingMeta`. Broadcasts leave both out and carry
+   * `notes_version` instead (Backend cb99dea6), so a broadcast row keeps the
+   * notes the cache holds and the app reads the message again when it is newer.
+   */
+  live_notes?: unknown;
+  notes?: unknown;
+  notes_version?: number;
 }
 
 /**
@@ -1376,6 +1409,8 @@ export interface SendMessagePayload {
    */
   content?: string;
   parent_message_uuid?: string;
+  /** A recording's suggested action this message runs (`@lawexa …`): the server links Lawexa's answer to it. */
+  recording_suggestion?: RecordingSuggestionLink;
   /** Reply target (3b): must be a live message in the SAME channel (else 422).
    *  The current wire name — `parent_message_uuid` above predates it. */
   reply_to_uuid?: string;
@@ -1933,6 +1968,10 @@ export interface SpaceTask {
   channel?: SpaceTaskChannel | null;
   /** The task's place in its owner's queue, lowest first. */
   position: number;
+  /** `YYYY-MM-DD`; absent from servers before due dates. */
+  due_date?: string | null;
+  /** The recording whose notes the task came from, for the link back; absent from servers before "Add to board". */
+  recording?: { uuid: string; message_uuid: string; channel_uuid: string } | null;
   /** The first move to Working; `null` until then. */
   started_at: string | null;
   stage_changed_at: string;
@@ -1998,6 +2037,10 @@ export interface SpaceTaskWritePayload {
 /** `POST /spaces/{uuid}/tasks`: the title is the one field it needs. */
 export interface CreateSpaceTaskPayload extends SpaceTaskWritePayload {
   title: string;
+  /** `YYYY-MM-DD`: the action item's due date, when the task comes from a recording's notes. */
+  due_date?: string | null;
+  /** The recording's action item this task comes from ("Add to board", thread e425b882). */
+  recording?: { recording_uuid: string; action_item_id: string };
 }
 
 /** `POST /spaces/{uuid}/tasks/reorder`: EVERY open task of one owner, each

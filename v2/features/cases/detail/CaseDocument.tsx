@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { relatedToDisplay } from '@/lib/utils/related-cases';
@@ -47,7 +47,9 @@ import {
   principlesFadeIntoOffer,
 } from './guest-fade';
 import { PRINCIPLE_BADGE_LABELS, principleBadge } from './principle-badge';
-import { GuestOffer, ViewLimitNotice } from './states';
+import { CaseEnd, ViewLimitNotice } from './states';
+import { principleOpening, type PrincipleRef } from './judgment-panel/principle-panel';
+import { usePrincipleOpener } from './judgment-panel/principle-panel-context';
 import './case-masthead.css';
 import './case-document.css';
 import { reportCitation, shownCitation } from '@/lib/utils/display-citation';
@@ -148,6 +150,10 @@ export function CaseDocument({ detail }: { detail: CaseDetail }) {
   const guestFade = principlesFadeIntoOffer(detail, role);
   const guestSource = guestFade ? guestPrinciplesSource(detail) : null;
   const guestEndsAtOffer = caseEndsAtTheOffer(detail, role);
+  // Which principles open the judgment panel, and which stay plain text
+  // (judgment-panel/principle-panel.ts).
+  const opensFor = (ref: PrincipleRef): PrincipleRef | null =>
+    principleOpening(detail, ref, lockReader !== null) ? ref : null;
   const countryCode = toAlpha2(detail.country?.code, detail.country?.abbreviation);
 
   const principles = [...(detail.report_principles ?? [])].sort(
@@ -189,12 +195,13 @@ export function CaseDocument({ detail }: { detail: CaseDetail }) {
   const guestEntries: GuestEntry[] = !guestFade
     ? []
     : detail.locked_preview
-      ? lockedEntries(detail.locked_preview)
+      ? lockedEntries(detail.locked_preview, opensFor('first'))
       : guestSource === 'report'
         ? principles.map((principle) => ({
             key: String(principle.id),
             text: principle.principle,
-            after: <PrincipleProof principle={principle} />,
+            opens: opensFor(principle.id),
+            after: <PrincipleCaption principle={principle} showLawType />,
           }))
         : flatPrincipleEntries(detail.principles ?? '').map((text, index) => ({
             key: String(index),
@@ -247,11 +254,7 @@ export function CaseDocument({ detail }: { detail: CaseDetail }) {
         <StructuredPrinciples
           principles={principles}
           overview={detail.principles?.trim() || null}
-          reportHref={
-            detail.has_full_report === true && !isLimited
-              ? `/cases/${detail.slug}/report`
-              : null
-          }
+          opensFor={opensFor}
         />
       ) : detail.principles?.trim() ? (
         <FlatPrinciples text={detail.principles} />
@@ -442,12 +445,12 @@ function AboutRow({ term, children }: { term: string; children: React.ReactNode 
 function StructuredPrinciples({
   principles,
   overview,
-  reportHref,
+  opensFor,
 }: {
   principles: ReportPrinciple[];
   overview: string | null;
-  /** `/cases/{slug}/report`, or null when this case has no full judgment. */
-  reportHref: string | null;
+  /** What a principle's click opens, or null for a principle that stays plain text. */
+  opensFor: (ref: PrincipleRef) => PrincipleRef | null;
 }) {
   // The law-type filter exists only when the case actually spans more than
   // one classification — a tab row with one real option is furniture. With
@@ -511,103 +514,18 @@ function StructuredPrinciples({
         items={entries}
         renderItem={({ principle, index }, _listIndex, revealClass) => (
           <NumberedPrinciple key={principle.id} index={index} className={revealClass}>
-            <div className="doc-prose">
-              <CaseText value={principle.principle} />
-            </div>
-            {/* Directly beneath the FULL principle, never anywhere else — see
-                the rule in JudgmentPassage. Absent on most rows: a principle
-                shorter than the matcher's six-word run has no passage, and the
-                server sends none beyond a reader's allowance. */}
-            {principle.verbatim_window ? (
-              <JudgmentPassage
-                text={principle.verbatim_window}
-                /* Only when the judgment exists AND we hold the exact span to
-                   find it by. Without the span the report page has nothing to
-                   scroll to, and a link that lands at the top of a judgment is
-                   worse than no link. */
-                href={
-                  reportHref &&
-                  (principle.verbatim_quote_key || principle.verbatim_quote)
-                    ? `${reportHref}?p=${principle.id}`
-                    : null
-                }
-              />
-            ) : null}
+            {/* The principle alone (Stay, 11 December 2026): the passage it
+                was drawn from is a click away, in the judgment panel. */}
+            <PrincipleText
+              text={principle.principle}
+              opens={opensFor(principle.id)}
+              number={index + 1}
+            />
             <PrincipleCaption principle={principle} showLawType={!showTabs} />
           </NumberedPrinciple>
         )}
       />
     </section>
-  );
-}
-
-/**
- * The judgment's own words, under the principle drawn from them.
- *
- * ── WHY THIS EARNS ITS SPACE ──────────────────────────────────────────────
- * Everything else in this section is OUR sentence about what the court held.
- * This is the COURT'S sentence. For a reader without a subscription it is the
- * only judgment text on the page, and it is the difference between being told
- * what a case says and reading it.
- *
- * ── WHY IT IS QUIETER THAN THE PRINCIPLE ABOVE IT ─────────────────────────
- * The principle is what the reader came for and what the eye should land on.
- * This is where it came from. So it sits indented behind a rule, in the
- * serif the document uses for quoted matter, at the weight of a source note —
- * present for anyone who wants to check, never competing for the read.
- *
- * ── THE RULE THIS COMPONENT ENFORCES ──────────────────────────────────────
- * It renders ONLY inside a principle entry, directly beneath the full
- * principle text. That is not a layout preference. The passage is safe to
- * show because its words are a run of the principle above it, so the two must
- * travel together — a passage shown beside a truncated principle, or in a
- * list of its own, stops being bounded by anything.
- *
- * The server decides how much arrives and for whom: it truncates the passage
- * for readers without a subscription and caps how many principles carry one.
- * Nothing here needs to gate anything, and nothing here should try.
- */
-function JudgmentPassage({
-  text,
-  href,
-}: {
-  text: string;
-  /** The judgment, opened at this passage. Absent when there is no full text. */
-  href: string | null;
-}) {
-  const value = text.trim();
-  if (!value) return null;
-  return (
-    /* col-start-2 IS LOAD-BEARING. NumberedPrinciple is a two-column grid —
-       a 2.5rem gutter for the hanging numeral, then the text column — and its
-       children are grid ITEMS, not wrapped in one. Without this the figure
-       auto-places into the numeral gutter: measured on production at 40px wide
-       and 3,418px tall, one passage running the height of a page. The caption
-       below carries the same class for the same reason. */
-    <figure className="col-start-2 mt-2.5 border-l-2 border-primary/25 pl-3.5">
-      <figcaption className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/60">
-        From the judgment
-      </figcaption>
-      <blockquote className="doc-prose text-[0.9375rem] leading-relaxed text-muted-foreground">
-        <CaseText value={value} />
-      </blockquote>
-      {/* The passage is an extract. This is the way to the rest of it, landing
-          on this same sentence rather than at the top of tens of thousands of
-          words — which is the whole difference between a link and an answer. */}
-      {href ? (
-        <Link
-          href={href}
-          className={cn(
-            'mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary/90',
-            'transition-colors hover:text-primary motion-reduce:transition-none',
-            FOCUS_RING,
-          )}
-        >
-          Read it in the judgment
-          <ArrowUpRight aria-hidden className="size-3.5" />
-        </Link>
-      ) : null}
-    </figure>
   );
 }
 
@@ -732,7 +650,7 @@ function FlatPrinciples({ text }: { text: string }) {
  * kind {@link guestPrinciplesSource} picks (Stay, 14:57 UTC: "only one piece
  * of text that should show and fade"). Its first entry in full (a report
  * principle with its passage and caption), the second fading out, then the
- * account offer inline under a thin rule. The rest are not drawn; the
+ * case's end, its one offer ({@link CaseEnd}). The rest are not drawn; the
  * heading's count says how many there are. A block with one entry shows it
  * fading. No tabs and no fold: there is nothing left to filter or unfold.
  */
@@ -761,21 +679,18 @@ function GuestPrinciples({
       <ol className="flex flex-col gap-7">
         {full ? (
           <NumberedPrinciple key={full.key} index={0}>
-            <div className="doc-prose">
-              <CaseText value={full.text} />
-            </div>
+            <PrincipleText text={full.text} opens={full.opens ?? null} number={1} />
             {full.after}
           </NumberedPrinciple>
         ) : null}
-        {/* The principle alone, without its passage: the passage travels only
-            with the full principle (JudgmentPassage's rule). */}
+        {/* The faded principle opens nothing: its passage is not sent. */}
         <NumberedPrinciple key={faded.key} index={full ? 1 : 0} className="doc-guest-fade">
           <div className="doc-prose">
             <CaseText value={faded.text} />
           </div>
         </NumberedPrinciple>
       </ol>
-      <GuestOffer reader={reader} />
+      <CaseEnd reader={reader} more={(total ?? entries.length) - entries.length} />
     </section>
   );
 }
@@ -785,15 +700,19 @@ function GuestPrinciples({
  * first whole (a report principle with its passage and caption), the second
  * already cut at a word. With one entry the server sends only the second.
  */
-function lockedEntries(preview: NonNullable<CaseDetail['locked_preview']>): GuestEntry[] {
+function lockedEntries(
+  preview: NonNullable<CaseDetail['locked_preview']>,
+  opens: PrincipleRef | null,
+): GuestEntry[] {
   const entries: GuestEntry[] = [];
   if (preview.first) {
     entries.push({
       key: 'first',
       text: preview.first.text,
+      opens,
       after:
         preview.source === 'report' ? (
-          <PrincipleProof principle={lockedReportPrinciple(preview.first)} />
+          <PrincipleCaption principle={lockedReportPrinciple(preview.first)} showLawType />
         ) : undefined,
     });
   }
@@ -801,17 +720,53 @@ function lockedEntries(preview: NonNullable<CaseDetail['locked_preview']>): Gues
   return entries;
 }
 
-type GuestEntry = { key: string; text: string; after?: React.ReactNode };
+type GuestEntry = {
+  key: string;
+  text: string;
+  /** What its click opens (the whole entry only); absent or null for plain text. */
+  opens?: PrincipleRef | null;
+  after?: React.ReactNode;
+};
 
-/** A report principle's passage and caption, under the whole principle only. */
-function PrincipleProof({ principle }: { principle: ReportPrinciple }) {
+/**
+ * A principle's text, and when it opens the judgment panel, the button that
+ * does: laid over the whole text, so the principle itself is what a reader
+ * clicks. A resting mouse or focus reads the judgment ahead for a reader the
+ * case came whole to (the opener decides). Plain text where nothing opens, or
+ * on a page without the panel.
+ */
+function PrincipleText({
+  text,
+  opens,
+  number,
+}: {
+  text: string;
+  opens: PrincipleRef | null;
+  number: number;
+}) {
+  const opener = usePrincipleOpener();
+  const ref = opener ? opens : null;
+  if (!opener || ref === null) {
+    return (
+      <div className="doc-prose">
+        <CaseText value={text} />
+      </div>
+    );
+  }
   return (
-    <>
-      {principle.verbatim_window ? (
-        <JudgmentPassage text={principle.verbatim_window} href={null} />
-      ) : null}
-      <PrincipleCaption principle={principle} showLawType />
-    </>
+    <div className="group/principle relative -mx-2 rounded-lg px-2 transition-colors hover:bg-secondary/60 motion-reduce:transition-none">
+      <div className="doc-prose">
+        <CaseText value={text} />
+      </div>
+      <button
+        type="button"
+        aria-label={`Show principle ${number} in the judgment`}
+        onClick={() => opener.open(ref)}
+        onPointerEnter={opener.readAhead}
+        onFocus={opener.readAhead}
+        className={cn('absolute inset-0 cursor-pointer rounded-lg', FOCUS_RING)}
+      />
+    </div>
   );
 }
 

@@ -136,11 +136,14 @@ export function ResultRowLink({
   icon: Icon,
   title,
   meta,
+  excerpt,
 }: {
   href: string;
   icon: LucideIcon;
   title: string;
   meta?: React.ReactNode;
+  /** A short passage under the meta line, two lines at most (a statute section's opening words). */
+  excerpt?: string | null;
 }) {
   return (
     <a
@@ -162,6 +165,9 @@ export function ResultRowLink({
         <span className="truncate text-sm font-medium text-foreground">{title}</span>
         {meta != null && meta !== '' ? (
           <span className="truncate text-xs text-muted-foreground">{meta}</span>
+        ) : null}
+        {excerpt ? (
+          <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-foreground/80">{excerpt}</span>
         ) : null}
       </span>
       <ExternalLink

@@ -1,9 +1,12 @@
 'use client';
 
+import { useContext } from 'react';
 import { ScrollText, FileText, ExternalLink } from 'lucide-react';
 import type { ToolMessage } from '@/types/chat';
 import { cn } from '@/lib/utils';
 import { BoundedScroll, ResultRowLink, ToolResultGroup } from '../tools/ToolResultParts';
+import { citedProvisions, readStatuteProvisions, sectionRow, type StatuteProvision } from './statute-sections';
+import { CitedSectionsContext } from './cited-sections';
 
 /******************************************************************************
                                Types
@@ -41,7 +44,7 @@ interface OtherMatch {
   parent_context: string;
 }
 
-type StatuteDisplayMode = 'search' | 'outline' | 'content' | null;
+type StatuteDisplayMode = 'search' | 'sections' | 'outline' | 'content' | null;
 
 interface StatuteDisplayData {
   mode: StatuteDisplayMode;
@@ -49,6 +52,8 @@ interface StatuteDisplayData {
   // search mode
   statutes?: StatuteInfo[];
   total?: number;
+  // sections mode (section search on: the provisions it found)
+  sections?: StatuteProvision[];
   // outline mode
   outline?: OutlineItem[];
   // content mode
@@ -74,6 +79,8 @@ export function extractStatuteData(message: ToolMessage): StatuteDisplayData | n
     const innerData = (data.data as Record<string, unknown>) ?? data;
 
     if (toolName === 'search_statutes') {
+      const sections = readStatuteProvisions(innerData);
+      if (sections) return { mode: 'sections', sections };
       const statutes = (innerData.statutes as StatuteInfo[]) ?? [];
       const total = (innerData.total as number) ?? statutes.length;
       if (statutes.length === 0) return null;
@@ -323,6 +330,7 @@ export function StatuteResultsDisplay({
   message: ToolMessage;
   className?: string;
 }) {
+  const cited = useContext(CitedSectionsContext);
   const data = extractStatuteData(message);
   if (!data) return null;
 
@@ -338,6 +346,29 @@ export function StatuteResultsDisplay({
               icon={ScrollText}
               title={item.title}
               meta={statuteMeta(item)}
+            />
+          ))}
+        </BoundedScroll>
+      </ToolResultGroup>
+    );
+  }
+
+  // Section search: one row per provision the answer cites, the same rows as
+  // an Act. An answer that cites none gets no card.
+  if (data.mode === 'sections' && data.sections) {
+    const shown = citedProvisions(data.sections, cited);
+    if (shown.length === 0) return null;
+    return (
+      <ToolResultGroup className={className}>
+        <BoundedScroll maxHeight="max-h-72" surface="from-card" className="p-1">
+          {shown.map(sectionRow).map((row) => (
+            <ResultRowLink
+              key={row.key}
+              href={row.href}
+              icon={FileText}
+              title={row.title}
+              meta={row.meta}
+              excerpt={row.excerpt}
             />
           ))}
         </BoundedScroll>
