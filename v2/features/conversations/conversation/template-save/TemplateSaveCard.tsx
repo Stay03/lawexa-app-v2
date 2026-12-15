@@ -96,13 +96,15 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
         const saved = gone ? null : entry.template;
         return (
           <div key={entry.fileId} className="px-3.5 py-3">
-            {/* On a phone the button takes its own row, so the file name keeps the card width. */}
+            {/* On a phone the button takes its own row and the name may take two lines, so the name shows. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
               <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <FileText className="size-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm leading-snug font-semibold text-foreground">{entry.fileName}</span>
+                <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-foreground sm:line-clamp-1">
+                  {entry.fileName}
+                </span>
                 <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                   {saved ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
                   <span className="truncate">
