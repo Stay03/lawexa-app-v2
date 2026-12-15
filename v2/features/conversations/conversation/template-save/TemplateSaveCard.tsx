@@ -102,9 +102,11 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm leading-snug font-semibold text-foreground">{entry.fileName}</span>
-                <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
+                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                   {saved ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
-                  {gone ? 'Deleted from My templates' : saved ? 'Saved to My templates' : 'Keep it for later drafts'}
+                  <span className="truncate">
+                    {gone ? 'Deleted from My templates' : saved ? 'Saved to My templates' : 'Keep it for later drafts'}
+                  </span>
                 </span>
               </span>
               {gone ? null : saved ? (
@@ -137,7 +139,9 @@ export function TemplateSaveCardView({ saves }: { saves: readonly TemplateSaveEn
                   ) : (
                     <BookmarkPlus aria-hidden className="size-4" />
                   )}
-                  Save as my template
+                  {/* A phone keeps the file's name in sight: the short word, the full one from sm up. */}
+                  <span className="sm:hidden">Save</span>
+                  <span className="hidden sm:inline">Save as my template</span>
                 </button>
               )}
             </div>
