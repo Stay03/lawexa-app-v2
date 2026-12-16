@@ -11,7 +11,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 test('the recording message may carry the transcript as a note', () => {
   const types = read('../../../types/recording.ts');
-  assert.match(types, /export interface RecordingMessageMeta \{[^}]*transcript_note\?: \{ slug: string; uuid\?: string \} \| null;/s);
+  assert.match(types, /export interface RecordingMessageMeta \{[^}]*transcript_note\?: \{ id\?: number; uuid\?: string; slug: string \} \| null;/s);
 });
 
 test('Open the transcript goes to the Note view in the same tab when the transcript is a note, else opens the Word file', () => {
