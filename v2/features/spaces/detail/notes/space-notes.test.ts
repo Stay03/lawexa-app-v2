@@ -27,13 +27,13 @@ const ENTRY: SpaceRecordingNote = {
     duration_seconds: 724,
     speaker_count: 3,
     created_at: '2026-12-15T09:00:00Z',
-    source: 'channel',
-    source_label: 'Channel',
+    source: 'room',
+    source_label: 'Room',
     has_audio: true,
     message_uuid: '77777777-7777-4777-8777-777777777777',
-    message_ref: null,
+    message_ref: '77777777-7777-4777-8777-777777777777',
   },
-  channel: { uuid: '88888888-8888-4888-8888-888888888888', name: 'General', visibility: 'public', is_thread: false, parent: null },
+  channel: { uuid: '88888888-8888-4888-8888-888888888888', name: 'General', visibility: 'space_public', is_thread: false, parent: null },
   recorded_by: { uuid: '99999999-9999-4999-8999-999999999999', name: 'TEST DATA Ada Obi', username: 'testada', avatar_url: null },
 };
 
@@ -53,7 +53,7 @@ test('where it was recorded opens the channel at the recording, or the channel w
   const thread = spaceNoteRow({
     ...ENTRY,
     channel: { ...ENTRY.channel, name: 'Filing plan', is_thread: true, parent: { uuid: 'p', name: 'General' } },
-    recording: { ...ENTRY.recording, message_uuid: null },
+    recording: { ...ENTRY.recording, message_uuid: null, message_ref: null },
   });
   assert.equal(thread.where, 'In General › Filing plan');
   assert.equal(thread.whereHref, '/channels/88888888-8888-4888-8888-888888888888');

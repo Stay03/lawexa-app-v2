@@ -18,7 +18,7 @@ import type { ConversationListItem, ListConversationsParams } from '@/types/chat
 import type { FileCategory, UserFile } from '@/types/file';
 import type { IBlockedReason } from '@/types/message-pack';
 import type { Radar, RadarStatus, ScanWorkflowStatus } from '@/types/radar';
-import type { RecordingSuggestionLink } from '@/types/recording';
+import type { RecordingSource, RecordingSuggestionLink } from '@/types/recording';
 
 /******************************************************************************
                               Shared primitives
@@ -2463,18 +2463,23 @@ export interface SpaceRecordingNote {
     duration_seconds: number | null;
     speaker_count: number | null;
     created_at: string;
-    source: string | null;
+    /** Where it was recorded: a Room or a call (Backend b5607bf9). */
+    source: RecordingSource | null;
+    /** "Room" or "Call". */
     source_label: string | null;
     /** `false` when the audio is gone: the row shows no Play. */
     has_audio: boolean;
     /** The channel message that holds the recording, for "Open in channel". */
     message_uuid: string | null;
+    /** Equals `message_uuid` when there is a channel message, else `null`. */
     message_ref: string | null;
   };
   channel: {
     uuid: string;
+    /** A thread's own title; `parent` names its channel. */
     name: string;
-    visibility: string;
+    /** A thread carries its parent channel's value. */
+    visibility: ChannelVisibility;
     is_thread: boolean;
     /** The channel a thread sits in; `null` for a channel. */
     parent: { uuid: string; name: string } | null;
