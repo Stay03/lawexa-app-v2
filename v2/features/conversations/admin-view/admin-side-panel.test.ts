@@ -143,7 +143,9 @@ test('the admin view hosts the owner’s draft and file panels beside its column
   assert.match(editor, /const note: DraftNoteRef \| null = record && !staff \? \{ id: record\.id, slug: record\.slug \} : null;/);
   assert.match(editor, /const onHistory = savesToNote \|\| \(staff && record\) \? \(\) => setHistoryOpen\(true\) : null;/);
   const bar = read('..', 'conversation', 'draft', 'DraftSaveBar.tsx');
-  assert.match(bar, /<DownloadMenu downloads=\{tools\.downloads\} onHistory=\{onHistory\} \/>/);
+  // No note: the download as it stands on screen, and the history under its own button (bar) or the ··· (phone).
+  assert.match(bar, /\) : onHistory \? \(\s*\/\/ Staff in the admin view read the owner's history here/);
+  assert.match(bar, /<SheetMoreMenu editor=\{editor\} onFind=\{onFind\} onHistory=\{onHistory\} \/>/);
   // The owner's history names the owner (the view is drawn as the owner, so "You" would mean the staff member).
   const history = read('..', 'conversation', 'draft', 'DraftHistoryDialog.tsx');
   assert.match(history, /const words = staff \? STAFF_HISTORY_WORDS : HISTORY_WORDS\[of\];/);

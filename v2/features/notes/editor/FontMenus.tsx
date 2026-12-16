@@ -1,7 +1,7 @@
 'use client';
 
 import { useEditorState, type Editor } from '@tiptap/react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import {
@@ -31,6 +31,9 @@ import { HOUSE_FONT_LABEL, NOTE_FONTS, NOTE_SIZES, noteFont, noteSize, type Note
  * FontSizeMenu is the two in one control, for the draft panel's bar
  * (take B, Stay 24 October 2026): the trigger reads "Times New Roman 14", the
  * name in its own face, and one menu holds both lists.
+ *
+ * The draft's phone row (Arthur's screen 4, 10 December 2026) has FontMenu
+ * `compact` ("Font" until one is set) and SizeStepper, − 12 +.
  */
 
 const TRIGGER = cn(
@@ -64,7 +67,7 @@ function useFontState(editor: Editor): { font: NoteFont | null; size: NoteSize |
   );
 }
 
-export function FontMenu({ editor }: { editor: Editor }) {
+export function FontMenu({ editor, compact = false }: { editor: Editor; compact?: boolean }) {
   const { font, disabled } = useFontState(editor);
   return (
     <DropdownMenu>
@@ -72,11 +75,11 @@ export function FontMenu({ editor }: { editor: Editor }) {
         disabled={disabled}
         aria-label={`Font: ${font ?? HOUSE_FONT_LABEL}`}
         onMouseDown={(event) => event.preventDefault()}
-        // 9.5rem holds "Times New Roman" without an ellipsis.
-        className={cn(TRIGGER, 'w-[9.5rem]')}
+        // 9.5rem holds "Times New Roman" without an ellipsis; the phone row's is as wide as its word.
+        className={cn(TRIGGER, compact ? 'h-9 max-w-[7.5rem] text-[15px]' : 'w-[9.5rem]')}
       >
         <span className={cn('truncate', font && FONT_FACE[font])}>
-          {font ?? HOUSE_FONT_LABEL}
+          {font ?? (compact ? 'Font' : HOUSE_FONT_LABEL)}
         </span>
         <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -214,5 +217,55 @@ export function FontSizeMenu({ editor, menuClassName }: { editor: Editor; menuCl
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * The size as − 12 +, one step along NOTE_SIZES a tap. The house size has no
+ * number of its own (it carries no attribute), so it reads "–" and steps out
+ * from 12, the size most documents use: + gives 14, − gives 11.
+ */
+export function SizeStepper({ editor }: { editor: Editor }) {
+  const { size, disabled } = useFontState(editor);
+  const at = size === null ? null : NOTE_SIZES.indexOf(size);
+  const middle = NOTE_SIZES.indexOf(12);
+  const smaller = at === null ? NOTE_SIZES[middle - 1] : at > 0 ? NOTE_SIZES[at - 1] : null;
+  const larger = at === null ? NOTE_SIZES[middle + 1] : at < NOTE_SIZES.length - 1 ? NOTE_SIZES[at + 1] : null;
+  const step = (to: NoteSize | null) => {
+    if (to !== null) editor.chain().focus().setNoteSize(to).run();
+  };
+  const button = cn(
+    'v2-interactive flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors',
+    'hover:bg-background/70 disabled:pointer-events-none disabled:opacity-40',
+    FOCUS_RING,
+  );
+  return (
+    <div role="group" aria-label="Font size" className="flex h-9 shrink-0 items-center rounded-xl bg-secondary">
+      <button
+        type="button"
+        aria-label={smaller ? `Smaller, ${smaller} point` : 'Smaller'}
+        disabled={disabled || smaller === null}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => step(smaller)}
+        className={button}
+      >
+        <Minus aria-hidden className="size-4" />
+      </button>
+      <span aria-live="polite" className="min-w-7 text-center text-[15px] tabular-nums">
+        <span className="sr-only">Size </span>
+        {size ?? '–'}
+        {size === null ? <span className="sr-only">{HOUSE_FONT_LABEL}</span> : null}
+      </span>
+      <button
+        type="button"
+        aria-label={larger ? `Larger, ${larger} point` : 'Larger'}
+        disabled={disabled || larger === null}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => step(larger)}
+        className={button}
+      >
+        <Plus aria-hidden className="size-4" />
+      </button>
+    </div>
   );
 }

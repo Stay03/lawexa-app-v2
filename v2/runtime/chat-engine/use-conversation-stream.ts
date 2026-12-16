@@ -100,6 +100,7 @@ export interface UseConversationStreamResult {
   removeEvent: ChatEngine['removeEvent'];
   setSkillDraftStatus: ChatEngine['setSkillDraftStatus'];
   setTemplateDraftStatus: ChatEngine['setTemplateDraftStatus'];
+  setTemplateSaved: ChatEngine['setTemplateSaved'];
   releaseHeld: ChatEngine['releaseHeld'];
 }
 
@@ -185,6 +186,7 @@ export function useConversationStream(
     removeEvent: engine.removeEvent,
     setSkillDraftStatus: engine.setSkillDraftStatus,
     setTemplateDraftStatus: engine.setTemplateDraftStatus,
+    setTemplateSaved: engine.setTemplateSaved,
     releaseHeld: engine.releaseHeld,
   };
 }

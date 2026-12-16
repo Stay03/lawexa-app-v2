@@ -42,8 +42,15 @@ export function SaveIndicator({
   failure,
   retryScheduled,
   onRetry,
+  reserve = true,
 }: Pick<AutosaveView, 'status' | 'savedAt' | 'failure' | 'retryScheduled'> & {
   onRetry: () => void;
+  /**
+   * Keep the slot's floor. `false` where the slot is not always mounted (the
+   * draft sheet's header draws it only for a failed save), so there is no
+   * row to hold still and the floor would only cut the line under the title.
+   */
+  reserve?: boolean;
 }) {
   const [seenSavedAt, setSeenSavedAt] = useState(savedAt);
   const [faded, setFaded] = useState(false);
@@ -85,7 +92,7 @@ export function SaveIndicator({
     // mounting a fresh live region per state is the classic way to get silence.
     <span
       role="status"
-      className="inline-flex min-h-6 min-w-[4.75rem] items-center justify-end gap-1.5 text-xs"
+      className={cn('inline-flex min-h-6 items-center justify-end gap-1.5 text-xs', reserve && 'min-w-[4.75rem]')}
     >
       {content}
     </span>

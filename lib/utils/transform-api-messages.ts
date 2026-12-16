@@ -14,6 +14,7 @@ import { draftEditBases, resolveDraftEdits } from './draft-edits';
 import { readCardAnswers, readQuestionCard } from './question-card';
 import { readSkillDraftCard } from './skill-draft';
 import { readTemplateDraftCard } from './template-draft';
+import { readTemplateSaveCard } from './template-save';
 import type { UsedPrivateItem } from '@/types/private-items';
 import { isRedactionSummary } from './redaction-summary';
 import { heldMarkOf } from './held-mark';
@@ -502,8 +503,11 @@ export function transformApiMessages(
     else if (apiMsg.role === 'assistant' && !apiMsg.metadata?.type && narrationApiIds.has(apiMsg.id)) {
       continue;
     }
-    // Regular assistant message (final response)
-    else if (apiMsg.role === 'assistant' && !apiMsg.metadata?.type) {
+    // Regular assistant message (final response). "template_save" is one too:
+    // an answer whose only card offers to keep the samples it used (thread
+    // b2cb6b2a); the card comes from `metadata.template_saves` on this and any
+    // other kind of answer (withTemplateSaves).
+    else if (apiMsg.role === 'assistant' && (!apiMsg.metadata?.type || apiMsg.metadata.type === 'template_save')) {
       messages.push({
         id: `msg_${apiMsg.id}`,
         role: 'assistant',
@@ -526,7 +530,27 @@ export function transformApiMessages(
     }
   }
 
-  return withPrivateItems(messages, apiMessages);
+  return withTemplateSaves(withPrivateItems(messages, apiMessages), apiMessages);
+}
+
+/**
+ * The samples an answer offers to keep as templates (thread b2cb6b2a option
+ * B), on whichever kind of answer carries them: `metadata.template_saves`
+ * rides beside other cards, or alone (`type` "template_save"). Answers without
+ * a readable list come back as they were.
+ */
+function withTemplateSaves<Row extends { id: string }>(messages: Row[], apiMessages: ApiMessage[]): Row[] {
+  const byId = new Map<string, NonNullable<ChatMessage['templateSaves']>>();
+  for (const apiMsg of apiMessages) {
+    if (apiMsg.role !== 'assistant') continue;
+    const templateSaves = readTemplateSaveCard(apiMsg.metadata);
+    if (templateSaves) byId.set(`msg_${apiMsg.id}`, templateSaves);
+  }
+  if (byId.size === 0) return messages;
+  return messages.map((message) => {
+    const templateSaves = byId.get(message.id);
+    return templateSaves ? { ...message, templateSaves } : message;
+  });
 }
 
 /**
@@ -551,7 +575,7 @@ function withPrivateItems<Row extends { id: string }>(messages: Row[], apiMessag
     if (own) currentTurn = own;
     if (apiMsg.role !== 'assistant') continue;
     const type = apiMsg.metadata?.type;
-    const isReply = !type || type === 'skill_draft' || type === 'template_draft' || type === 'question_card' || type === 'draft_edit';
+    const isReply = !type || type === 'skill_draft' || type === 'template_draft' || type === 'question_card' || type === 'draft_edit' || type === 'template_save';
     const turn = own ?? currentTurn;
     if (turn && isReply) lastOfTurn.set(turn, apiMsg.id);
     const used = apiMsg.used_private_items?.filter((item) => item && typeof item.owner?.name === 'string');

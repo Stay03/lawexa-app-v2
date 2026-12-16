@@ -20,6 +20,7 @@ import { AskedQuestions } from '../question-card/CardMarks';
 import { ReasoningTrace } from '../reasoning/ReasoningTrace';
 import { SkillDraftCardView } from '../skill-draft/SkillDraftCard';
 import { TemplateDraftCardView } from '../template-draft/TemplateDraftCard';
+import { TemplateSaveCardView } from '../template-save/TemplateSaveCard';
 import { PrivateItemAsk, UsedItemsLine } from '@/v2/features/private-items/PrivateItemAsk';
 import { MachineInUseCard, MachineWaitEndedNote } from '@/v2/features/userbox/MachineChatNotes';
 import { replyTargetOf, type ReplyableRow } from '../reply-target';
@@ -98,6 +99,9 @@ export const AssistantMessageRow = memo(function AssistantMessageRow({
   const questionCard = isStreaming ? undefined : (message as ChatMessage).questionCard;
   const skillDraft = isStreaming || draining ? undefined : (message as ChatMessage).skillDraft;
   const templateDraft = isStreaming || draining ? undefined : (message as ChatMessage).templateDraft;
+  // Samples the reader uploaded that the answer used (thread b2cb6b2a option B),
+  // once the turn is over; never beside a template draft, which already offers to keep one.
+  const templateSaves = isStreaming || draining || templateDraft ? undefined : (message as ChatMessage).templateSaves;
   // Own templates and skills in a Space (thread 9ae498ae), once the turn is over.
   const turnId = isStreaming || draining ? undefined : (message as ChatMessage).turnId;
   const usedItems = isStreaming || draining ? undefined : (message as ChatMessage).usedPrivateItems;
@@ -204,6 +208,8 @@ export const AssistantMessageRow = memo(function AssistantMessageRow({
           {skillDraft && <SkillDraftCardView card={skillDraft} />}
           {/* A template Lawexa drafted in this turn (the draft_template tool), the same way. */}
           {templateDraft && <TemplateDraftCardView card={templateDraft} />}
+          {/* "Save as my template" for the uploaded samples the answer used; not on a stopped or failed turn. */}
+          {templateSaves && !partial && <TemplateSaveCardView saves={templateSaves} />}
           {/* Lawexa's machine (thread 38ad195b): held by another chat, or the wait ended. */}
           {machineInUse && <MachineInUseCard holder={machineInUse} />}
           {machineWaitEnded && <MachineWaitEndedNote />}

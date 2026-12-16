@@ -4,6 +4,7 @@ import type { JurisdictionChoice } from './jurisdiction';
 import type { IBlockedReason } from './message-pack';
 import type { SkillDraftCard } from './skill-draft';
 import type { TemplateDraftCard } from './template-draft';
+import type { TemplateSaveEntry } from './template-save';
 import type { RedactionCategory } from './redaction';
 import type { VoiceClip } from './dictation';
 
@@ -134,6 +135,12 @@ export interface ChatMessage {
    * the person keeps as their own, sends to an admin, or sets aside.
    */
   templateDraft?: TemplateDraftCard;
+  /**
+   * Samples the reader uploaded that this answer used (`metadata.template_saves`,
+   * thread b2cb6b2a option B), beside any other card: the card under the
+   * answer with one "Save as my template" row per file, at most three.
+   */
+  templateSaves?: readonly TemplateSaveEntry[];
   /**
    * The turn this answer ended (`metadata.execution_id`), on the last answer
    * of each turn only: in a Space chat the owner's ask-first card sits under
@@ -599,6 +606,12 @@ export interface CompletedEvent {
    * `readTemplateDraftCard`.
    */
   template_draft?: Record<string, unknown> | null;
+  /**
+   * Samples the turn used that the reader may keep as templates, beside any
+   * other card: the same list the saved answer carries. Read by
+   * `readTemplateSaves`.
+   */
+  template_saves?: unknown[] | null;
 }
 
 // Terminal event emitted by backend when a streaming execution is cancelled
@@ -1035,6 +1048,8 @@ export interface ApiMessage {
       | 'question_answers'
       | 'skill_draft'
       | 'template_draft'
+      // Samples to keep as templates, as the answer's only card (thread b2cb6b2a).
+      | 'template_save'
       | 'quiz_game_live'
       | 'quiz_game_finished'
       // A long reply's earlier reading was summarised (context-compacted.ts).

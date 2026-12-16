@@ -140,8 +140,12 @@ test('the card labels its version and greys an older one', () => {
   assert.match(card, /panel\?\.draftVersion\(ordinal, key\)/);
   // Greyed once a newer FINISHED version follows; a cut-off one does not grey it.
   assert.match(card, /const older = version !== null && version\.superseded;/);
-  assert.match(card, /older \? 'bg-muted text-muted-foreground' : 'bg-primary\/15 text-primary'/);
-  assert.match(card, /\{versionLabel \? `\$\{versionLabel\} · \$\{status\}` : status\}/);
+  // The paper page goes grey, and so does the title (screen 5).
+  assert.match(card, /older \? 'border-border bg-muted' : 'border-border bg-background'/);
+  assert.match(card, /older \? 'text-muted-foreground' : 'text-foreground'/);
+  assert.match(card, /\.\.\.\(versionLabel \? \[versionLabel\] : \[\]\), \.\.\.status\.split\(' · '\)/);
+  // The line breaks only between its parts, so a phone shows every word (screen 5).
+  assert.match(card, /<span className="whitespace-nowrap">\{index > 0 \? `· \$\{part\}` : part\}<\/span>/);
 });
 
 test('the panel switches versions in place, and downloads each under its own name', () => {

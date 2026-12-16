@@ -141,14 +141,19 @@ test('a draft saves into its note as it is typed, with the note editor’s own a
   assert.match(queries, /draftNoteOpen: \(\{ id, viewerId \}: \{ id: number \} & ViewerScoped\) =>\s*queryOptions\(\{\s*queryKey: \[\.\.\.notesQueries\.all, 'draft-note-open', id, \{ viewerId \}\] as const,\s*queryFn: \(\) => notesApi\.byId\(id\),\s*staleTime: 0,\s*gcTime: 0,/);
 });
 
-test('the panel’s note menu: Open note, both exports, Version history and Save to folder, on a phone too', async () => {
+test('on a phone the sheet’s header holds the save state, download and the note’s ··· (Arthur’s screens 1 and 6)', async () => {
   const { readFileSync } = await import('node:fs');
   const bar = readFileSync(new URL('./DraftSaveBar.tsx', import.meta.url), 'utf8');
-  // The phone sheet's foot is one row: the save state and the note's ··· menu, 40px to tap
-  // (Arthur's iPhone recording, 24 October 2026: four pills wrapped onto two rows).
-  const foot = bar.slice(bar.indexOf('export function DraftSaveBar'), bar.indexOf('function DownloadPill'));
-  assert.match(foot, /\{autosave \? <SaveIndicator \{\.\.\.autosave\} \/> : <span \/>\}/);
-  assert.match(foot, /<NoteMenu\s+note=\{note\}\s+saving=\{autosave !== null\}\s+folder=\{folderLabel\(space\)\}\s+onFolder=\{\(\) => tools\.setFolderOpen\(true\)\}\s+onHistory=\{onHistory\}\s+triggerClassName="size-10"\s+\/>/);
+  // No foot any more: the header's buttons, 40px and round, after the title.
+  const header = bar.slice(bar.indexOf('export function DraftHeaderActions'), bar.indexOf('type Place'));
+  assert.match(header, /<div className="flex shrink-0 items-center gap-0\.5 xl:hidden">/);
+  // Only a failed save shows in the header: its second line says "Editing · saved as you type" (screen 2).
+  assert.match(header, /\{autosave\?\.status === 'error' \? <SaveIndicator \{\.\.\.autosave\} reserve=\{false\} \/> : null\}\s*<DraftDownloadMenu tools=\{tools\} note=\{note\} place="header" \/>/);
+  assert.match(header, /<NoteMenu\s+note=\{note\}\s+saving=\{autosave !== null\}\s+folder=\{folderLabel\(space\)\}\s+onFolder=\{\(\) => tools\.setFolderOpen\(true\)\}\s+onHistory=\{onHistory\}\s+text=\{\{ editor, onFind \}\}\s+place="header"\s+\/>/);
+  assert.match(header, /<SheetMoreMenu editor=\{editor\} onFind=\{onFind\} onHistory=\{onHistory\} \/>/);
+  assert.match(bar, /'v2-interactive flex size-10 shrink-0 items-center justify-center rounded-full /);
+  assert.match(bar, /<CircleEllipsis aria-hidden className="size-\[22px\]" \/>/);
+  assert.doesNotMatch(bar, /v2-draft-save-foot|function DownloadPill|export function DraftSaveBar/);
   assert.match(bar, /target=\{\{ type: 'note', contentId: note\.id \}\}/);
   assert.match(bar, /space=\{space \?\? undefined\}/);
   // No Save button: the note saves itself.
@@ -198,8 +203,8 @@ test('the draft tag may carry the whole draft\'s font and size; other values are
 /* Take B2 on a computer (Stay, 24 October 2026: "find a way to add save to that
  * toolbar and still remove that heading text and word count at the top"): no
  * header, one bar with the formatting, Save and the close, the document across
- * the panel's width, no outlines. The phone sheet keeps its header, its
- * wrapped bar and its foot. */
+ * the panel's width, no outlines. The phone sheet keeps its header, which holds
+ * the close, the title, download and ··· (Arthur's screens, 10 December 2026). */
 
 test('on a computer the draft panel has no title line and no foot: one bar holds the save state and the close', async () => {
   const { readFileSync } = await import('node:fs');
@@ -212,16 +217,24 @@ test('on a computer the draft panel has no title line and no foot: one bar holds
   assert.equal(panel.match(/\bbare\b\s*(>|\n)/g)?.length, 3);
   assert.doesNotMatch(panel, /footer=/);
   assert.match(frame, /bare && 'xl:hidden',/);
-  // The phone sheet keeps its header: the title, "Draft · 219 words" and the tile.
-  assert.match(panel, /subtitle=\{draftStatus\(draft, Boolean\(streamingMessage\)\)\}/);
+  // The phone sheet keeps its header: the close first, the title and "Draft · 219 words", no tile.
+  assert.match(panel, /subtitle=\{<DraftSubtitle reading=\{draftStatus\(draft, Boolean\(streamingMessage\)\)\} editingRef=\{setEditingSlot\} \/>\}/);
+  assert.equal(panel.match(/closeAt="start"/g)?.length, 3);
+  assert.doesNotMatch(panel, /icon=\{/);
+  assert.match(frame, /\{closeAt === 'start' \? close : null\}/);
+  // Its download and ··· are drawn by the editor into the header (draft-header-slot.ts).
+  assert.match(panel, /actions=\{<div ref=\{setActionsSlot\} className="contents" \/>\}/);
+  assert.match(panel, /const headerSlots = useMemo\(\(\) => \(\{ actions: actionsSlot, editing: editingSlot \}\), \[actionsSlot, editingSlot\]\);/);
+  assert.match(panel, /<DraftHeaderSlot\.Provider value=\{headerSlots\}>/);
+  assert.match(editor, /createPortal\(<DraftHeaderActions \{\.\.\.actions\} editor=\{editor\} onFind=\{editable \? openFind : null\} \/>, headerSlots\.actions\)/);
   // One bar: the formatting (where the draft is edited), then the save state and menu, then the close.
   assert.match(editor, /<div className="flex min-w-0 flex-1 items-center">\{tools\}<\/div>\s*\{actions\}\s*<SidePanelCloseButton \/>/);
   assert.match(editor, /<DraftBar\s+tools=\{showTools \? <DraftBarTools editor=\{editor\} frameRef=\{frameRef\} onFind=\{openFind\} \/> : null\}\s+actions=\{<DraftSaveControl \{\.\.\.actions\} \/>\}\s+\/>/);
   assert.equal(panel.match(/<DraftBar \/>/g)?.length, 3);
   assert.match(frame, /export function SidePanelCloseButton\(\)/);
-  // The sheet's foot is not drawn on a computer; the bar's control is drawn only there.
-  assert.match(bar, /<div className="v2-draft-save-foot sticky bottom-0 z-10 [^"]* xl:hidden">/);
-  assert.match(bar, /<div className="relative hidden shrink-0 items-center gap-1 xl:flex">/);
+  // The header's buttons are not drawn on a computer; the bar's control is drawn only there.
+  assert.match(bar, /<div className="flex shrink-0 items-center gap-0\.5 xl:hidden">/);
+  assert.match(bar, /<div className="hidden shrink-0 items-center gap-1 xl:flex">/);
   assert.match(editor, /className="v2-draft-bar sticky top-0 z-10 hidden h-12 shrink-0 items-center [^"]*xl:flex"/);
   // One set of tools and one folder picker serve both places.
   assert.equal(editor.match(/useDraftTools\(/g)?.length, 1);
@@ -236,30 +249,30 @@ test('the panel stays quiet: no gold fill, and the note editor’s transient sav
   assert.doesNotMatch(bar, /\bbg-primary\b(?!\/)/);
   assert.doesNotMatch(editor, /\bbg-primary\b(?!\/)/);
   // The save state is the note editor's SaveIndicator: silent while saved, a short "Saved", a chip with Retry.
-  const control = bar.slice(bar.indexOf('export function DraftSaveControl'), bar.indexOf('export function DraftSaveBar'));
+  const control = bar.slice(bar.indexOf('export function DraftSaveControl'), bar.indexOf('export function DraftHeaderActions'));
   assert.match(control, /\{autosave \? <SaveIndicator \{\.\.\.autosave\} \/> : null\}/);
   assert.match(editor, /const saveState = savesToNote \? \{ \.\.\.autosave, onRetry: autosave\.retry \} : null;/);
-  // A failed download still says why, under the control.
-  assert.match(control, /role="alert"[\s\S]*?\{tools\.downloads\.failure\}/);
+  // A failed download says why, in a line under the bar or the header, on either screen.
+  assert.match(editor, /\{tools\.downloads\.failure \? \(\s*<DraftLineBar tone="alert" line=\{\{ text: tools\.downloads\.failure, action: null \}\} \/>/);
 });
 
-test('the note menu lists, in order: what saving does, Open note, Export Word and PDF, Version history, Save to folder', async () => {
+test('the note menu lists, in order: what saving does, Open note, Version history, Save to folder (screen 6)', async () => {
   const { readFileSync } = await import('node:fs');
   const bar = readFileSync(new URL('./DraftSaveBar.tsx', import.meta.url), 'utf8');
-  const control = bar.slice(bar.indexOf('export function DraftSaveControl'), bar.indexOf('export function DraftSaveBar'));
-  // Where there is a note, its menu; where there is none, the downloads.
-  assert.match(control, /\{note \? \(\s*<NoteMenu[\s\S]*?\) : \(\s*<DownloadMenu downloads=\{tools\.downloads\} onHistory=\{onHistory\} \/>\s*\)\}/);
-  const menu = bar.slice(bar.indexOf('function NoteMenu'), bar.indexOf('export function DraftFolderPicker'));
-  const order = ['In your notes', 'Open note', 'Export Word', '.docx', 'Export PDF', '.pdf', 'Version history', '{folder}'];
+  const control = bar.slice(bar.indexOf('export function DraftSaveControl'), bar.indexOf('export function DraftHeaderActions'));
+  // The download button first; then, where there is a note, its menu.
+  assert.match(control, /<DraftDownloadMenu tools=\{tools\} note=\{note\} place="bar" \/>\s*\{note \? \(\s*<NoteMenu[\s\S]*?text=\{null\}\s*place="bar"/);
+  const menu = bar.slice(bar.indexOf('function NoteMenu'), bar.indexOf('function SheetMoreMenu'));
+  const order = ['In your notes', 'Open note', 'Version history', '{folder}', '<TextToolItems'];
   let at = -1;
   for (const word of order) {
     const next = menu.indexOf(word, at + 1);
     assert.ok(next > at, word);
     at = next;
   }
-  assert.match(menu, /'Your edits save as you type, and Lawexa sees them\.'/);
-  assert.match(menu, /onSelect=\{\(\) => void download\('docx'\)\}/);
-  assert.match(menu, /onSelect=\{\(\) => void download\('pdf'\)\}/);
+  assert.match(menu, /'Edits save as you type, and Lawexa sees them\.'/);
+  // Word and PDF are the download button's, not the menu's.
+  assert.doesNotMatch(menu, /download\(|Export/);
   assert.match(menu, /<Link href=\{`\/notes\/\$\{note\.slug\}`\}>/);
   assert.match(menu, /<DropdownMenuItem onSelect=\{onHistory\}>/);
   assert.match(menu, /<DropdownMenuContent align="end" className=\{DRAFT_MENU\}>/);
@@ -356,39 +369,48 @@ test('the caret stays in view as the keyboard rises: scrolled to on focus and on
   assert.match(editor, /scrollMargin: \{ top: CARET_MARGIN_TOP, bottom: CARET_MARGIN_BOTTOM, left: 0, right: 0 \},/);
 });
 
-test('while the reader types on a phone: the title row down to ×, one row of tools, no Save foot (WebKit at a 420px visible height)', async () => {
+test('while the reader types on a phone: the header says Editing and the tools sit above the keyboard (Arthur’s screens 2 and 4)', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('./draft-panel.css', import.meta.url), 'utf8');
   // Typing: the editor has focus, or a menu from the folded row is open (its opening takes the focus).
   const typing = String.raw`\.v2-side-panel-bare:is\(:has\(\.ProseMirror-focused\), :has\(\.v2-draft-typing-tools \[aria-expanded='true'\]\)\)`;
-  assert.match(css, new RegExp(`${typing} > header \\{\\s*justify-content: flex-end;`));
-  assert.match(css, new RegExp(`${typing} > header > :not\\(:last-child\\),\\s*${typing} \\.v2-draft-sheet-tools,\\s*${typing} \\.v2-draft-save-foot \\{\\s*display: none;`));
   assert.match(css, new RegExp(`${typing} \\.v2-draft-typing-tools \\{\\s*display: flex;`));
+  // The header's second line swaps to the editor's "Editing · saved as you type" while it types.
+  assert.match(css, new RegExp(`${typing} \\.v2-draft-editing-line:not\\(:empty\\) \\{\\s*display: inline;`));
+  assert.match(css, new RegExp(`${typing} \\.v2-draft-reading-line:has\\(\\+ \\.v2-draft-editing-line:not\\(:empty\\)\\) \\{\\s*display: none;`));
+  const subtitle = readFileSync(new URL('./DraftSubtitle.tsx', import.meta.url), 'utf8');
+  assert.match(subtitle, /<span className="v2-draft-reading-line">\{reading\}<\/span>\s*<span ref=\{editingRef\} className="v2-draft-editing-line hidden" \/>/);
+  // The header is not shrunk: screen 2 keeps the close, the title, download and ···.
+  assert.doesNotMatch(css, /> header|v2-draft-sheet-tools|v2-draft-save-foot/);
   // Held by the trigger's aria-expanded, never its data-state: the font menu's tooltip writes its own
   // data-state on the same button and wins, so a data-state rule never held, and the menu closed as the
   // row swapped back under the reader's finger (WebKit, 24 October 2026).
   assert.doesNotMatch(css, /v2-draft-typing-tools \[data-state/);
   // The phone's sticky rows are solid: in WebKit a blurred, see-through row showed the text scrolled under it
   // (keyboard-typed, 24 October 2026).
-  const rows = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./DraftSaveBar.tsx', import.meta.url), 'utf8');
-  for (const row of ['v2-draft-typing-tools', 'v2-draft-sheet-tools', 'v2-draft-save-foot']) {
+  const rows = readFileSync(new URL('./DraftPhoneTools.tsx', import.meta.url), 'utf8');
+  for (const row of ['v2-draft-typing-tools']) {
     const className = rows.match(new RegExp(`className="${row} ([^"]*)"`))?.[1] ?? '';
     assert.match(className, /(^| )bg-popover( |$)/, row);
     assert.doesNotMatch(className, /backdrop-blur|bg-popover\//, row);
   }
-  // The folded row is the computer bar's own tools; the three-row toolbar carries its class.
+  // The phone's own rows, after the draft's scroll area: the sheet is as tall as the visible screen,
+  // so they sit on the keyboard (screen 4). Reading, the phone shows no toolbar at all (screen 1).
   const editor = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8');
-  // The typing row's tools open find too (find and replace, 24 October 2026).
-  assert.match(editor, /<div className="v2-draft-typing-tools sticky top-0 z-10 hidden [^"]*">\s*<DraftBarTools editor=\{editor\} frameRef=\{frameRef\} onFind=\{openFind\} \/>/);
-  assert.match(editor, /className="v2-draft-sheet-tools sticky top-0 z-10 flex shrink-0 flex-wrap /);
-  const bar = readFileSync(new URL('./DraftSaveBar.tsx', import.meta.url), 'utf8');
-  assert.match(bar, /<div className="v2-draft-save-foot sticky bottom-0 z-10/);
+  assert.match(editor, /\{editor && showTools \? <DraftPhoneTools editor=\{editor\} \/> : null\}/);
+  assert.doesNotMatch(editor, /v2-draft-typing-tools/);
+  assert.match(rows, /<div className="v2-draft-typing-tools hidden shrink-0 flex-col border-t border-border\/70 bg-popover xl:hidden">/);
+  // Row one: undo, redo, the style, B I U and ···; ··· opens row two: font, size, lists, alignment.
+  assert.match(rows, /<StyleSelect editor=\{editor\} state=\{state\} mac=\{mac\} menuClassName=\{DRAFT_MENU\} \/>/);
+  assert.match(rows, /aria-label="More formatting"/);
+  assert.match(rows, /<FontMenu editor=\{editor\} compact \/>\s*<SizeStepper editor=\{editor\} \/>/);
+  assert.doesNotMatch(editor, /v2-draft-sheet-tools|function DraftToolbar/);
   // Only the draft's sheet carries the class (ChatSidePanel's `bare`).
   const frame = readFileSync(new URL('../side-panel/ChatSidePanel.tsx', import.meta.url), 'utf8');
   assert.match(frame, /bare && 'v2-side-panel-bare /);
 });
 
-test('the draft scrolls in its own area: the bars and the find box sit above it, Save below it', async () => {
+test('the draft scrolls in its own area: the bars and the find box sit above it', async () => {
   const { readFileSync } = await import('node:fs');
   const editor = readFileSync(new URL('./DraftEditor.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   // Arthur's iPhone, 25 October 2026: a find box inside the scroller made iOS scroll the draft back to its top.
@@ -397,9 +419,9 @@ test('the draft scrolls in its own area: the bars and the find box sit above it,
   const find = editor.indexOf('<FindBar', bars);
   const scroll = editor.indexOf('<div\n        data-v2-draft-scroll\n        className="v2-quiet-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain', find);
   const content = editor.indexOf('<EditorContent editor={editor} />', scroll);
-  const save = editor.indexOf('<DraftSaveBar', content);
+  const save = editor.indexOf('<DraftFolderPicker', content);
   assert.ok(frame > 0 && frame < bars && bars < find && find < scroll && scroll < content && content < save);
-  // The find box is not inside the scroll area: the area closes before Save, and opens after the find bar.
+  // The find box is not inside the scroll area: the area opens after the find bar.
   assert.ok(editor.slice(scroll, save).indexOf('<FindBar') === -1);
   // The bars no longer stick inside a scroller: they are outside it.
   assert.doesNotMatch(editor.slice(frame, scroll), /<div className="sticky top-0 z-10 shrink-0">/);

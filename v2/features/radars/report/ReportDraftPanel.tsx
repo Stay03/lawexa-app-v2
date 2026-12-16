@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { FileText } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ConversationSpaceRef } from '@/types/chat';
 import { V2_SHELL_CONTENT_ID } from '@/v2/shell/shell-content';
@@ -11,6 +10,8 @@ import { useSidePanel } from '@/v2/features/conversations/conversation/side-pane
 import { draftStatus } from '@/v2/features/conversations/conversation/draft/draft-blocks';
 import { draftGroupKey } from '@/v2/features/conversations/conversation/draft/draft-versions';
 import { DRAFT_DOCUMENT, DraftBar, DraftEditor } from '@/v2/features/conversations/conversation/draft/DraftEditor';
+import { DraftHeaderSlot } from '@/v2/features/conversations/conversation/draft/draft-header-slot';
+import { DraftSubtitle } from '@/v2/features/conversations/conversation/draft/DraftSubtitle';
 import { reportDraftAt } from './report-drafts';
 
 /**
@@ -41,6 +42,10 @@ export function ReportDraftPanel({
 }) {
   const panel = useSidePanel();
   const boxRef = useRef<HTMLDivElement | null>(null);
+  // The header's boxes the editor draws into on a phone: download and ···, and the line while typing (draft-header-slot.ts).
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [editingSlot, setEditingSlot] = useState<HTMLElement | null>(null);
+  const headerSlots = useMemo(() => ({ actions: actionsSlot, editing: editingSlot }), [actionsSlot, editingSlot]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -63,44 +68,45 @@ export function ReportDraftPanel({
       className="xl:sticky xl:top-0 xl:h-[var(--v2-report-draft-h,100dvh)] xl:w-[min(50%,52rem)] xl:shrink-0 xl:py-3 xl:pr-3"
     >
       {draft ? (
-        <ChatSidePanel label="Draft" title={draft.title} subtitle={draftStatus(draft, false)} icon={<DraftIcon />} bare>
-          {draft.complete ? (
-            <DraftEditor
-              key={target.ordinal}
-              conversationId={conversationUuid}
-              ordinal={target.ordinal}
-              title={draft.title}
-              markdown={draft.body}
-              font={{ font: draft.font, size: draft.size }}
-              space={space}
-              groupKey={draftGroupKey(draft)}
-              latestOrdinal={target.ordinal}
-              answerDone
-            />
-          ) : (
-            // A report that stopped inside its draft: it reads, it does not edit.
-            <div className="@container/draft">
-              <DraftBar />
-              <article className={DRAFT_DOCUMENT}>
-                <MarkdownText content={draft.body} />
-              </article>
-            </div>
-          )}
+        <ChatSidePanel
+          label="Draft"
+          title={draft.title}
+          subtitle={<DraftSubtitle reading={draftStatus(draft, false)} editingRef={setEditingSlot} />}
+          closeAt="start"
+          actions={<div ref={setActionsSlot} className="contents" />}
+          bare
+        >
+          <DraftHeaderSlot.Provider value={headerSlots}>
+            {draft.complete ? (
+              <DraftEditor
+                key={target.ordinal}
+                conversationId={conversationUuid}
+                ordinal={target.ordinal}
+                title={draft.title}
+                markdown={draft.body}
+                font={{ font: draft.font, size: draft.size }}
+                space={space}
+                groupKey={draftGroupKey(draft)}
+                latestOrdinal={target.ordinal}
+                answerDone
+              />
+            ) : (
+              // A report that stopped inside its draft: it reads, it does not edit.
+              <div className="@container/draft">
+                <DraftBar />
+                <article className={DRAFT_DOCUMENT}>
+                  <MarkdownText content={draft.body} />
+                </article>
+              </div>
+            )}
+          </DraftHeaderSlot.Provider>
         </ChatSidePanel>
       ) : (
-        <ChatSidePanel label="Draft" title="Draft" icon={<DraftIcon />} bare>
+        <ChatSidePanel label="Draft" title="Draft" closeAt="start" bare>
           <DraftBar />
           <p className="px-5 py-8 text-sm text-muted-foreground xl:px-12">This draft is not in this report.</p>
         </ChatSidePanel>
       )}
     </div>
-  );
-}
-
-function DraftIcon() {
-  return (
-    <span aria-hidden className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
-      <FileText className="size-[18px]" />
-    </span>
   );
 }

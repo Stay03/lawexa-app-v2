@@ -434,6 +434,12 @@ export interface ChatEngine {
    * it became, at once on every row showing that draft. Returns whether rows changed.
    */
   setTemplateDraftStatus(draft: string, status: TemplateDraftStatus, template?: string | null): boolean;
+  /**
+   * The reader saved an uploaded sample as a template on this screen (thread
+   * b2cb6b2a): every row offering that file shows it saved, as the template
+   * it became. Returns whether rows changed.
+   */
+  setTemplateSaved(fileId: number, template: string): boolean;
 
   /**
    * The turn answering these held messages (saved ids) started (chain view):

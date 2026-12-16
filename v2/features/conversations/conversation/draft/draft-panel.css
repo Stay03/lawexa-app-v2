@@ -159,36 +159,27 @@
   }
 }
 
-/* WHILE THE READER TYPES ON A PHONE THE DRAFT HAS THE ROOM. With the keyboard up
-   a phone has little height, and the sheet's title row, three rows of tools and
-   the Save foot left about two lines of the draft to edit (WebKit at a 420px
-   visible height, 24 October 2026). While the editor has focus:
-   - the title row shrinks to its close button (the grab line stays above it);
-   - the three-row toolbar gives way to one row, the computer bar's tools folded
-     (undo, font, B I, and ··· with redo, underline, the text style, the lists,
-     alignment and Copy text);
-   - the Save foot is put away.
-   All come back when the keyboard goes down (Done) and the editor lets go. A
-   menu opened from the folded row holds them too: opening it takes focus from
-   the editor, and the row must not swap back under the reader's finger. It is
-   read from the trigger's aria-expanded: the font menu's tooltip writes its
-   own data-state on the same button, so data-state never reads "open" there.
-   `.v2-side-panel-bare` is the draft's own sheet (ChatSidePanel's `bare`, which
-   only the draft passes). */
+/* WHILE THE READER TYPES ON A PHONE (Arthur's screens 2 and 4). The sheet's
+   header stays, its line under the title reads "Editing · saved as you type"
+   (the editor draws it into `.v2-draft-editing-line`; an empty one, for a
+   draft that cannot be edited, leaves "Draft · N words"), and the tools show
+   at the sheet's foot, on the keyboard (DraftPhoneTools). All go back when the
+   keyboard goes down (Done) and the editor lets go. A menu opened from the
+   tools holds them too: opening it takes focus from the editor, and the row
+   must not vanish under the reader's finger. It is read from the trigger's
+   aria-expanded: the font menu's tooltip writes its own data-state on the same
+   button, so data-state never reads "open" there. `.v2-side-panel-bare` is the
+   draft's own sheet (ChatSidePanel's `bare`, which only the draft passes). */
 @media (max-width: 79.999rem) {
-  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) > header {
-    justify-content: flex-end;
-    padding-block: 0.25rem;
-    border-bottom-width: 0;
-  }
-
-  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) > header > :not(:last-child),
-  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) .v2-draft-sheet-tools,
-  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) .v2-draft-save-foot {
-    display: none;
-  }
-
   .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) .v2-draft-typing-tools {
     display: flex;
+  }
+
+  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) .v2-draft-editing-line:not(:empty) {
+    display: inline;
+  }
+
+  .v2-side-panel-bare:is(:has(.ProseMirror-focused), :has(.v2-draft-typing-tools [aria-expanded='true'])) .v2-draft-reading-line:has(+ .v2-draft-editing-line:not(:empty)) {
+    display: none;
   }
 }
