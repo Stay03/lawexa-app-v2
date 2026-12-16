@@ -237,7 +237,7 @@ export interface RecordingMessageMeta {
    * its export and download (Arthur, 16 December 2026, thread 04425e8e).
    * `null` or absent for a recording without one: the Word file stays.
    */
-  transcript_note?: { slug: string; uuid?: string } | null;
+  transcript_note?: { id?: number; uuid?: string; slug: string } | null;
   /** Absent on messages from before f1204b64, which were posted only when done. */
   stage?: RecordingStage;
   live_notes?: RecordingLiveNotes | null;
