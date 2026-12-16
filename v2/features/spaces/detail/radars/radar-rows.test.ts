@@ -125,7 +125,7 @@ test('a report row in the feed is a Radar row that links inside the space, and t
   assert.match(rows, /render=\{roomLink\(row\.href\)\}/);
   const panel = read('../content/SpaceContentPanel.tsx');
   // Radars, People and Tasks draw their own lists (`OWN_LIST_TABS`).
-  assert.match(panel, /new Set<SpaceTab>\(\['people', 'radars', 'tasks', 'notes'\]\)/);
+  assert.match(panel, /new Set<SpaceTab>\(\['people', 'radars', 'tasks', 'transcripts'\]\)/);
   assert.match(panel, /enabled: enabled && !ownList,/);
   assert.match(panel, /tab === 'radars' \? \(\s*<SpaceRadarsPanel spaceUuid=\{space\.uuid\} canAdd=\{access\.canAdd\} \/>/);
   // New Radar is for whoever may add; nothing is dropped onto Radars.

@@ -105,8 +105,8 @@ test('the pills are the same for every kind and role; channels stay in the rail 
   // No Files pill (Stay, 22 October 2026, 23:58Z). Radars before People
   // (Radar in Spaces, 26 October 2026). Tasks after Conversations (the task
   // board, thread 7aa0c6d8, 28 October 2026).
-  // Notes after Folders (Arthur's option 1, 15 December 2026, thread 04425e8e).
-  assert.deepEqual(SPACE_TABS, ['all', 'conversations', 'tasks', 'folders', 'notes', 'radars', 'people']);
+  // Transcripts after Folders (Arthur's option 1, 15 December 2026, thread 04425e8e; Notes until 16 December).
+  assert.deepEqual(SPACE_TABS, ['all', 'conversations', 'tasks', 'folders', 'transcripts', 'radars', 'people']);
   // Channels still show where they did, in the rail.
   const shows = (kind: SpaceKind, viewer: V2SessionSnapshot) => spaceShowsChannels({ kind }, viewer);
   assert.equal(shows('team', researcher), true);

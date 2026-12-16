@@ -40,8 +40,8 @@ import { spaceEmptyCopy, type SpaceContentTab } from '../../content-model';
 
 export type { SpaceContentTab };
 
-/** Every pill that is a list with these states: the feed's, Radars, Tasks and Notes. */
-export type SpaceListTab = SpaceContentTab | 'radars' | 'tasks' | 'notes';
+/** Every pill that is a list with these states: the feed's, Radars, Tasks and Transcripts. */
+export type SpaceListTab = SpaceContentTab | 'radars' | 'tasks' | 'transcripts';
 
 /** One feed row at its real geometry (`feed-rows`' `Line`; no row has a menu column). */
 function FeedRowSkeleton() {
@@ -150,7 +150,7 @@ const FAILURE_TITLE: Readonly<Record<SpaceListTab, string>> = {
   folders: 'Couldn’t load the folders',
   radars: 'Couldn’t load the Radars',
   tasks: 'Couldn’t load the tasks',
-  notes: 'Couldn’t load the notes',
+  transcripts: 'Couldn’t load the transcripts',
 };
 
 /**

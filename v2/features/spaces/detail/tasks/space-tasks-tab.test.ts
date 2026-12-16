@@ -13,7 +13,7 @@ test('the Tasks pill draws the task board, with no feed read, no file drop and n
     panel,
     /tab === 'tasks' \? \(\s*<SpaceTasksPanel spaceUuid=\{space\.uuid\} canEdit=\{access\.canAdd\} rooms=\{rooms\} \/>/,
   );
-  assert.match(panel, /const OWN_LIST_TABS: ReadonlySet<SpaceTab> = new Set<SpaceTab>\(\['people', 'radars', 'tasks', 'notes'\]\);/);
+  assert.match(panel, /const OWN_LIST_TABS: ReadonlySet<SpaceTab> = new Set<SpaceTab>\(\['people', 'radars', 'tasks', 'transcripts'\]\);/);
   assert.match(panel, /enabled: enabled && !ownList,/);
   assert.match(panel, /access\.canAdd && !ownList \?/);
   // The message box is for chats, folders and Radars, not for the board.

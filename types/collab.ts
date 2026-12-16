@@ -2442,12 +2442,19 @@ export type DiscoverSpacesResponse = LengthAwareResponse<DiscoverableSpace>;
 /* ── A Space's Note Taker notes (item 6, thread 04425e8e) ─────────────────── */
 
 /**
- * One Note Taker note in a Space (`GET /spaces/{uuid}/recording-notes`,
- * agreed with Backend 15 December 2026): the note, the recording it was
- * written from, the channel it was recorded in, and who recorded it. Only
- * notes the viewer may read, newest recording first.
+ * One Note Taker session in a Space's Transcripts pill (`GET
+ * /spaces/{uuid}/recording-notes`, agreed with Backend 15 December 2026): its
+ * title, the note, the recording it was written from, the channel it was
+ * recorded in, and who recorded it. Only notes the viewer may read, newest
+ * recording first.
  */
 export interface SpaceRecordingNote {
+  /**
+   * The meeting or lecture's own title, without the note's "Notes:" prefix;
+   * it follows a rename of the note (Backend 115f442a, Arthur 16 December
+   * 2026). Absent from servers before it.
+   */
+  title?: string;
   note: {
     id: number;
     slug: string;
