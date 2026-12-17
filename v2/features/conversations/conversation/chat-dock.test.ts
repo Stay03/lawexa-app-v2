@@ -127,6 +127,7 @@ const surfaceFor = (conversationId: string): RouteComposerSurface => ({
   submit: async () => undefined,
   stop: () => {},
   questionCard: null,
+  sentFileIds: [],
   answerCard: async () => null,
   mentionOptions: null,
   lawexaTagOnly: false,

@@ -100,7 +100,7 @@ test('holdSend holds Send and Enter only: the textarea stays live', () => {
   assert.match(composer, /!disabled &&\s*!holdSend;/);
   assert.match(
     composer,
-    /const sendHeld = isStreaming \|\| isUploading \|\| hasFailedUpload \|\| disabled \|\| holdSend;/,
+    /const sendHeld = isStreaming \|\| uploadHolds \|\| hasFailedUpload \|\| disabled \|\| holdSend \|\| filesHold;/,
   );
   // A typed send and a dictated one both wait on it.
   assert.match(composer, /const handleSubmit = async \(\) => \{\s*if \(sendHeld \|\| isSubmitting\) return;/);

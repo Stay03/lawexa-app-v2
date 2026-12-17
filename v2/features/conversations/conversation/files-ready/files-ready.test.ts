@@ -9,7 +9,7 @@ import {
   pageBeingRead,
   stillReadingQuestion,
   type WatchedFile,
-} from './files-ready.ts';
+} from './files-ready';
 
 const ready: WatchedFile = { facts: { upload_status: 'completed', extraction_status: 'done', ocr_status: null } };
 const reading = (pages_read: number, page_count: number): WatchedFile => ({

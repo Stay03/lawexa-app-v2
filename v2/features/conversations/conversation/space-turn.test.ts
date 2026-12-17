@@ -343,7 +343,7 @@ test('submit drops the old status first, and a refusal by role re-reads the reco
 test('the composer gives a refused message back, with its pasted cards and files, and says why', () => {
   const composer = readHere('ConversationComposer.tsx');
   assert.match(composer, /const draft = \{ input: typed, pasted: pastedItems\.map\(\(i\) => i\.text\), uploads, reply: replyTo \};/);
-  assert.match(composer, /outcome = await onSubmit\(fullMessage, attachmentsSnapshot, draft\.reply, voiceClip\);/);
+  assert.match(composer, /outcome = await onSubmit\(fullMessage, attachmentsSnapshot, draft\.reply, voiceClip, send\);/);
   assert.match(
     composer,
     /updateInput\(\(current\) => \(current\.trim\(\) === '' \? draft\.input : current\)\);\s*for \(const text of draft\.pasted\) addPasted\(text\);\s*setUploads\(\(current\) => \[\.\.\.draft\.uploads, \.\.\.current\]\);\s*(\/\/[^\n]*\n\s*)*if \(draft\.reply && !outcome\.dropReply\) updateReply\(\(current\) => current \?\? draft\.reply\);\s*(\/\/[^\n]*\n\s*)*if \(outcome\.refused\) showError\(outcome\.refused, outcome\.limit \? 'error' : 'notice', outcome\.limit\?\.plans === true\);/,

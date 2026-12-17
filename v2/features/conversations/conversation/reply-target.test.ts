@@ -123,7 +123,7 @@ test('the engine sends reply_to_message_id, on a retry too, and draws the quote 
   assert.match(types, /reply_to_message_id\?: number;\n[\s\S]{0,300}?voice_clip_id\?: number;\n\}/);
   assert.match(types, /reply_to\?: MessageReplyTo \| null;/);
   const controller = readHere('useConversationController.ts');
-  assert.match(controller, /\.\.\.\(replyTo && \{ replyTo \}\),\n( {8}\.\.\.\(voiceClip && \{ voiceClip \}\),\n)?( {8}\.\.\.\(recordingSuggestion && \{ recordingSuggestion \}\),\n)? {6}\}\);/);
+  assert.match(controller, /\.\.\.\(replyTo && \{ replyTo \}\),\n( {8}\.\.\.\(voiceClip && \{ voiceClip \}\),\n)?( {8}\.\.\.\(recordingSuggestion && \{ recordingSuggestion \}\),\n)?( {8}\.\.\.\(files\?\.proceedWithReadyFiles && \{ proceedWithReadyFiles: true \}\),\n)? {6}\}\);/);
 });
 
 test('?m= is a positive whole number or nothing', () => {
