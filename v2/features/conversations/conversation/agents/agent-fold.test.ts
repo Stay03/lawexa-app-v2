@@ -65,6 +65,8 @@ test('one agent shows in full beside the turn that asked it; a second folds them
   // In an agent's own panel there is no asking turn: its agents alone count.
   assert.equal(foldsAway(rowsOf(spotter('waiting'), checker('running')), false), false);
   assert.equal(foldsAway([], true), false);
+  // In the chat the asking turn counts even when its prose keeps it above the fold: two agents fold there too.
+  assert.match(here('agents', 'AgentRoster.tsx'), /const collapsible = foldsAway\(rows, parent === undefined\);/);
 });
 
 test('the most recent agent is in front: the helper just brought in, then the agent that replied last', () => {

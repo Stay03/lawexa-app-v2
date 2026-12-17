@@ -332,7 +332,7 @@ test('the agents fold like the tool calls, with the most recent in front (Stay, 
   const deck = here('agents', 'AgentRoster.tsx');
   // The tool chain's own fold, lifted as it was: one structure, earlier items kept mounted, the front keyed.
   assert.match(deck, /<FoldChain[\s\S]*?collapsible=\{collapsible\}[\s\S]*?label=\{showAll \? 'Collapse agents' : foldLabel\(rows\)\}/);
-  assert.match(deck, /const collapsible = foldsAway\(rows, withHandoff\);/);
+  assert.match(deck, /const collapsible = foldsAway\(rows, parent === undefined\);/);
   assert.match(deck, /const front = collapsible && !showAll \? frontAgent\(rows\) : null;/);
   // The turn that asked them is the chain's first item.
   assert.match(deck, /\{handoff \? <div key="handoff">\{handoff\}<\/div> : null\}/);

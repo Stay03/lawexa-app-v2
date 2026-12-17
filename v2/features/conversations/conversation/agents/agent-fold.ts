@@ -45,13 +45,15 @@ function calledAt(row: TreeRow): number {
 }
 
 /**
- * The tool chain's rule: two items show in full, more fold. The items are the
- * line where Lawexa asked and each agent, so one agent shows with that line,
- * and a second agent folds the line and the first agent behind the summary.
- * In an agent's own panel there is no such line, and its agents alone count.
+ * The tool chain's rule: two items show in full, more fold. In the chat the
+ * items are the turn where Lawexa asked and each agent, so one agent shows
+ * beside that turn and a second agent folds. The turn counts whether it folds
+ * in (a one-line handoff note) or stays above with its prose (Techlead, 17
+ * December 2026): either way the chat folds from two agents (Stay). In an
+ * agent's own panel there is no asking turn, and its agents alone count.
  */
-export function foldsAway(rows: readonly ChainNode[], withHandoff: boolean): boolean {
-  return (withHandoff ? 1 : 0) + treeOrder(rows).length > 2;
+export function foldsAway(rows: readonly ChainNode[], withAsker: boolean): boolean {
+  return (withAsker ? 1 : 0) + treeOrder(rows).length > 2;
 }
 
 /**

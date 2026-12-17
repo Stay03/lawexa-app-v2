@@ -79,7 +79,8 @@ export function AgentRoster({
   if (rows.length === 0 && !handoff) return null;
 
   const withHandoff = Boolean(handoff);
-  const collapsible = foldsAway(rows, withHandoff);
+  // In the chat the asking turn counts, folded in or kept above with its prose; an agent's panel has none.
+  const collapsible = foldsAway(rows, parent === undefined);
   // Short, or opened by the reader: every item in its own order. Folded: the most recent agent in front.
   const front = collapsible && !showAll ? frontAgent(rows) : null;
   const tree = treeOrder(rows);
