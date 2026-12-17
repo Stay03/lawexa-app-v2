@@ -1005,6 +1005,12 @@ export interface SendMessageOptions {
   voiceClip?: VoiceClip;
   /** A recording's suggested action this turn runs: sent as recording_suggestion. */
   recordingSuggestion?: RecordingSuggestionLink;
+  /**
+   * "Go ahead with what is ready" while the chat's files are still read
+   * (thread bd9191af): sent as proceed_with_ready_files, so the answer uses
+   * the files read so far and does not wait for the rest.
+   */
+  proceedWithReadyFiles?: boolean;
 }
 
 // Chat state for hook

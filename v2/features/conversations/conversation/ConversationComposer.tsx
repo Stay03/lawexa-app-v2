@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUp,
@@ -45,6 +45,14 @@ import type { MessageAttachment, MessageReplyTo } from '@/types/chat';
 import { useHeldValue } from '@/v2/features/channels/use-held-value';
 import { JurisdictionField } from '@/v2/shell/designs/composer/JurisdictionField';
 import { PastedContentCard } from './PastedContentCard';
+import {
+  filesProgress,
+  filesProgressLine,
+  stillReadingQuestion,
+  type FilesSendChoice,
+} from './files-ready/files-ready';
+import { FilesReadyStrip, type FilesAsk } from './files-ready/FilesReadyStrip';
+import { useFilesReady, type BoxFile } from './files-ready/use-files-ready';
 import { chatModeOf, isImageAttachment, privateModeOf, takesFile } from '../attachment-rules';
 import { useChatFileRule } from '../use-chat-file-rule';
 import {
@@ -217,6 +225,8 @@ export interface ConversationComposerProps {
     replyTo: MessageReplyTo | null,
     /** The voice of a dictated message, already uploaded; absent when typed. */
     voiceClip?: VoiceClip | null,
+    /** How the send treats files still being read; absent: as before. */
+    send?: FilesSendChoice,
   ) => Promise<SendRefused | undefined>;
   onStop: () => void;
   /** Textarea placeholder — embedding surfaces brand it ("Ask about this case"). */
@@ -307,7 +317,17 @@ export interface ConversationComposerProps {
    * Default true.
    */
   dictationKeepsVoice?: boolean;
+  /**
+   * The documents of the chat's latest sent message (`latestSentDocumentIds`).
+   * Passed, the box watches its files and those as the server reads them: a
+   * line says how far it has got, and a Send before every file is read asks
+   * "Go ahead with what is ready, or wait?" (thread bd9191af). Absent, Send
+   * waits for an upload, as it always has.
+   */
+  sentFileIds?: readonly number[];
 }
+
+const NO_FILE_IDS: readonly number[] = [];
 
 export function ConversationComposer({
   draftScopeId,
@@ -338,6 +358,7 @@ export function ConversationComposer({
   spaceUuid = null,
   recordInto = null,
   dictationKeepsVoice = true,
+  sentFileIds,
 }: ConversationComposerProps) {
   // A card joined on top takes the jurisdiction row's place: nothing sits between the two.
   const showMeta = showMetaProp && !joinedAbove;
@@ -461,9 +482,27 @@ export function ConversationComposer({
      silence, so the person believed a file went that never did. The chip
      says why it was refused; removing it lets the message go. */
   const hasFailedUpload = uploads.some((u) => u.status === 'failed');
+  // The chat's files as the server reads them (files-ready.ts): only where the host passes the sent ones.
+  const watchFiles = sentFileIds !== undefined;
+  const boxFiles = useMemo<BoxFile[]>(
+    () =>
+      watchFiles
+        ? uploads
+            .filter((u) => u.status !== 'failed')
+            .map((u) => ({ uploading: u.status === 'uploading', ...(u.file_id !== undefined && { fileId: u.file_id }) }))
+        : [],
+    [watchFiles, uploads],
+  );
+  const watchedFiles = useFilesReady(boxFiles, sentFileIds ?? NO_FILE_IDS);
+  const progress = filesProgress(watchedFiles);
+  const filesLine = filesProgressLine(watchedFiles);
+  // Asked, or holding the message after the answer (FilesReadyStrip).
+  const [filesAsk, setFilesAsk] = useState<FilesAsk>(null);
+  // Where files are watched, an upload no longer holds Send: Send asks instead.
+  const uploadHolds = isUploading && !watchFiles;
   const canSend =
-    (input.trim().length > 0 || uploadedFiles.length > 0 || pastedItems.length > 0) &&
-    !isUploading &&
+    (input.trim().length > 0 || uploads.some((u) => u.status !== 'failed') || pastedItems.length > 0) &&
+    !uploadHolds &&
     !hasFailedUpload &&
     !isSubmitting &&
     !disabled &&
@@ -603,9 +642,10 @@ export function ConversationComposer({
   };
 
   /** The draft goes: `typed` is the box's words, typed or dictated, with the voice when kept. */
-  const sendDraft = async (typed: string, voiceClip: VoiceClip | null) => {
+  const sendDraft = async (typed: string, voiceClip: VoiceClip | null, send?: FilesSendChoice) => {
     const fullMessage = serializePastedContent(pastedItems.map((i) => i.text), typed);
     if (!fullMessage) return;
+    setFilesAsk(null);
 
     const attachmentsSnapshot: MessageAttachment[] = uploadedFiles.map((u) => ({
       file_id: u.file_id!,
@@ -625,7 +665,7 @@ export function ConversationComposer({
     setIsSubmitting(true);
     let outcome: SendRefused | undefined;
     try {
-      outcome = await onSubmit(fullMessage, attachmentsSnapshot, draft.reply, voiceClip);
+      outcome = await onSubmit(fullMessage, attachmentsSnapshot, draft.reply, voiceClip, send);
     } finally {
       setIsSubmitting(false);
       // A sent tray is gone, so every thumbnail made for it is released here.
@@ -644,12 +684,48 @@ export function ConversationComposer({
     if (outcome.refused) showError(outcome.refused, outcome.limit ? 'error' : 'notice', outcome.limit?.plans === true);
   };
 
-  const sendHeld = isStreaming || isUploading || hasFailedUpload || disabled || holdSend;
+  // Held for the files: the message waits in the box until they answer.
+  const filesHold = filesAsk === 'uploads' || filesAsk === 'files';
+  const sendHeld = isStreaming || uploadHolds || hasFailedUpload || disabled || holdSend || filesHold;
+
+  /** A file still uploading or being read: ask before the message goes. */
+  const asksFirst = () => {
+    if (!watchFiles || progress.pending === 0) return false;
+    setFilesAsk('ask');
+    return true;
+  };
 
   const handleSubmit = async () => {
     if (sendHeld || isSubmitting) return;
+    if (asksFirst()) return;
     await sendDraft(input, null);
   };
+
+  // "Go ahead": at once, or the moment the last upload answers (a file still
+  // uploading has no id, and a file is never left out of a message in silence).
+  const goAhead = () => {
+    if (isUploading) {
+      setFilesAsk('uploads');
+      return;
+    }
+    void sendDraft(input, null, { proceedWithReadyFiles: true });
+  };
+
+  // A held message goes when what it waits for has answered: the uploads, or
+  // every file's reading. A refused upload ends the hold, its chip says why.
+  const holdOver = filesAsk === 'uploads' ? !isUploading : filesAsk === 'files' && progress.pending === 0;
+  const holdBlocked = isStreaming || disabled || holdSend || isSubmitting;
+  // The box's draft at that moment, not when the hold began: typing goes on while it waits.
+  const endHold = useEffectEvent(() => {
+    if (hasFailedUpload) {
+      setFilesAsk(null);
+      return;
+    }
+    void sendDraft(input, null, filesAsk === 'uploads' ? { proceedWithReadyFiles: true } : undefined);
+  });
+  useEffect(() => {
+    if (holdOver && !holdBlocked) endHold();
+  }, [holdOver, holdBlocked]);
 
   // ── Dictation (design A2) ──────────────────────────────────────────────
   const voiceKept = dictationKeepsVoice && keepsVoice({ isConfidential, isRedacted });
@@ -662,6 +738,11 @@ export function ConversationComposer({
   const sendDictated = async ({ text, clip, durationMs }: DictationResult) => {
     // A turn or a file holds Send: the words wait in the box as typed words.
     if (sendHeld || isSubmitting) {
+      updateInput((current) => joinText(current, text));
+      return;
+    }
+    // Files still being read: the words wait in the box, and the box asks.
+    if (asksFirst()) {
       updateInput((current) => joinText(current, text));
       return;
     }
@@ -850,6 +931,17 @@ export function ConversationComposer({
             </div>
           </div>
         </div>
+
+        {watchFiles ? (
+          <FilesReadyStrip
+            line={filesLine}
+            question={progress.pending > 0 ? stillReadingQuestion(progress) : null}
+            ask={filesAsk}
+            onGoAhead={goAhead}
+            onWait={() => setFilesAsk('files')}
+            onCancel={() => setFilesAsk(null)}
+          />
+        ) : null}
 
         {/* Attachment chips — symmetric add/remove animation (the exit plays before
             the row is dropped from the DOM). Height-capped at 40vh with a quiet internal

@@ -2579,6 +2579,8 @@ export function createChatEngine(config: ChatEngineConfig): ChatEngine {
         ...(voiceClip && !voiceClip.pending && { voice_clip_id: voiceClip.id }),
         // A recording's suggested action: the server links this turn's answer to it.
         ...(convId && options.recordingSuggestion && { recording_suggestion: options.recordingSuggestion }),
+        // "Go ahead with what is ready": the answer does not wait for files still being read.
+        ...(options.proceedWithReadyFiles && { proceed_with_ready_files: true }),
         // Answers to the open question card, one per question in order. A
         // confidential chat's card has no saved id: its answers are the message.
         ...(convId &&

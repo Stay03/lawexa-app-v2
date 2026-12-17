@@ -28,6 +28,7 @@ import { readRedactionCategories } from '@/lib/utils/redaction-categories';
 import type { RedactionCategory } from '@/types/redaction';
 import type { VoiceClip } from '@/types/dictation';
 import type { RecordingSuggestionLink } from '@/types/recording';
+import type { FilesSendChoice } from './files-ready/files-ready';
 import { setHeaderContext, clearHeaderContext } from '@/v2/shell/header-context';
 import { useStreamStyle } from '@/v2/stream-style';
 import { conversationsCache, listedConversation, spaceOfListedChat } from '../cache';
@@ -280,6 +281,8 @@ export interface ConversationController {
     voiceClip?: VoiceClip | null,
     /** A recording's suggested action this turn runs (its notes card). */
     recordingSuggestion?: RecordingSuggestionLink | null,
+    /** The answer to "Go ahead with what is ready, or wait?" (files-ready.ts). */
+    files?: FilesSendChoice | null,
   ) => Promise<SendRefused | undefined>;
   /** Graceful cancel (cancel POST; the engine waits for the terminal SSE event). */
   stop: () => void;
@@ -1240,6 +1243,7 @@ export function useConversationController(
       questionAnswers: QuestionCardAnswers | null = null,
       voiceClip: VoiceClip | null = null,
       recordingSuggestion: RecordingSuggestionLink | null = null,
+      files: FilesSendChoice | null = null,
     ) => {
       // The last status read is from before this send: dropped, so a stale
       // "pending, by a colleague" can never label the reader's own turn, and
@@ -1264,6 +1268,7 @@ export function useConversationController(
         ...(replyTo && { replyTo }),
         ...(voiceClip && { voiceClip }),
         ...(recordingSuggestion && { recordingSuggestion }),
+        ...(files?.proceedWithReadyFiles && { proceedWithReadyFiles: true }),
       });
       if (refusal === null) return undefined;
       takeRefusal(refusal);

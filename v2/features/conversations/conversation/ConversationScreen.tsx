@@ -49,6 +49,7 @@ import { useSidePanelHost } from './side-panel/side-panel-host';
 import { SidePanelSlot } from './side-panel/SidePanelSlot';
 import type { UserBoxDoneResult } from '@/types/user-box';
 import { useScreenHold } from '@/v2/runtime/screen-hold';
+import { latestSentDocumentIds } from './files-ready/files-ready';
 
 /** The composer's height, read by the transcript's bottom padding and the
  *  jump-to-latest pill (MessageList). On a chat's own route the shell's docked
@@ -252,6 +253,10 @@ export function ConversationScreen({
   // them. Answers cannot be changed afterwards (Stay, 12 November): to change
   // something, the reader tells Lawexa.
   const questionCard = useMemo(() => openCardOf(messages, isConfidential), [messages, isConfidential]);
+  // The box counts the latest sent files while the server reads them (thread bd9191af).
+  // Keyed by the ids, not the rows, which change at every streamed word.
+  const sentFileKey = latestSentDocumentIds(messages).join(',');
+  const sentFileIds = useMemo(() => (sentFileKey ? sentFileKey.split(',').map(Number) : []), [sentFileKey]);
   const answerCard = useCallback(
     async (answers: QuestionCardAnswer[]): Promise<string | null> => {
       if (!questionCard || !canSend) return null;
@@ -435,6 +440,7 @@ export function ConversationScreen({
       submit: controllerSubmit,
       stop: controllerStop,
       questionCard,
+      sentFileIds,
       answerCard,
       mentionOptions,
       lawexaTagOnly,
@@ -463,6 +469,7 @@ export function ConversationScreen({
     controllerSubmit,
     controllerStop,
     questionCard,
+    sentFileIds,
     answerCard,
     mentionOptions,
     lawexaTagOnly,

@@ -8,6 +8,7 @@ import type { OpenCard } from './question-card/open-card';
 import type { JurisdictionChoice } from '@/types/jurisdiction';
 import type { MentionOptions } from '@/v2/features/channels/model';
 import type { QuoteTone } from './reply-target';
+import type { FilesSendChoice } from './files-ready/files-ready';
 import type { SendRefused, ViewOnlyReason } from './space-turn';
 
 /**
@@ -78,6 +79,8 @@ export interface RouteComposerSurface {
     replyTo: MessageReplyTo | null,
     questionAnswers?: null,
     voiceClip?: VoiceClip | null,
+    recordingSuggestion?: null,
+    files?: FilesSendChoice | null,
   ) => Promise<SendRefused | undefined>;
   stop: () => void;
   /**
@@ -85,6 +88,8 @@ export interface RouteComposerSurface {
    * when there is none. The box then reads "Or type a different answer".
    */
   questionCard: OpenCard | null;
+  /** The documents of the latest sent message, which the server may still be reading (files-ready.ts). */
+  sentFileIds: readonly number[];
   /**
    * Answers the open card (question cards, design A: Stay, 13 November 2026):
    * resolves with the refusal's sentence, or null when they went. The host's

@@ -215,10 +215,10 @@ function ChatDockBox({ conversationId }: { conversationId: string }) {
               sendHeldBy={surface.sendHeldBy}
               canStop={surface.canStop}
               // While the card's "Type my own answer" is on, the box's send is the card's answer.
-              onSubmit={(message, attachments, replyTo, voiceClip) =>
+              onSubmit={(message, attachments, replyTo, voiceClip, files) =>
                 cardBox.answering
                   ? cardBox.answer(message, attachments)
-                  : surface.submit(message, attachments, replyTo, null, voiceClip)
+                  : surface.submit(message, attachments, replyTo, null, voiceClip, null, files)
               }
               onStop={surface.stop}
               viewerId={userId}
@@ -228,6 +228,7 @@ function ChatDockBox({ conversationId }: { conversationId: string }) {
               quoteToneOf={surface.quoteToneOf}
               spaceUuid={surface.spaceUuid}
               recordInto={conversationId}
+              sentFileIds={surface.sentFileIds}
               {...(openCard && { joinedAbove: true })}
               {...cardBox.answering}
             />
