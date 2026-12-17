@@ -280,6 +280,13 @@ export interface ConversationComposerProps {
    * known yet. Default true (a host whose every turn is the reader's).
    */
   canStop?: boolean;
+  /**
+   * Stop every agent of the chat (Stay's LawexaD design, 17 December 2026): while they work and no turn of the
+   * reader's runs, Send turns into this Stop as long as the box is empty. A typed message brings Send back, and it
+   * waits for the agents as it always has. Absent where the box has no agents to stop.
+   */
+  onStopAgents?: (() => void) | null;
+  stoppingAgents?: boolean;
   /** The server-verified reader, so a reply to their own question reads "You". */
   viewerId?: number | null;
   /**
@@ -332,6 +339,8 @@ export function ConversationComposer({
   stageRef,
   sendHeldBy = null,
   canStop = true,
+  onStopAgents = null,
+  stoppingAgents = false,
   viewerId = null,
   mentionOptions = null,
   quoteToneOf = null,
@@ -681,6 +690,9 @@ export function ConversationComposer({
   // Dictate holds Send's place while the box is empty, and sits beside Send when only files are attached.
   const dictatePlace = dictateOffer(canDictate, dictationOpen, input, uploads.length + pastedItems.length);
   const offerDictate = dictatePlace === 'instead';
+  // The agents' Stop takes Send's place while the box is empty; the reader's own turn keeps its own Stop.
+  const hasDraft = input.trim().length > 0 || uploads.length > 0 || pastedItems.length > 0;
+  const stopsAgents = onStopAgents !== null && !(isStreaming && canStop) && !hasDraft;
   const startDictation = () => {
     if (errorOpen) hideError();
     onEngage?.();
@@ -1130,7 +1142,7 @@ export function ConversationComposer({
                 <TakeNotesButton state={recording} recorder={recorder} disabled={ownTurnRunning || isSubmitting || disabled} />
               ) : null}
 
-              {dictatePlace === 'beside' && !(isStreaming && canStop) ? (
+              {(dictatePlace === 'beside' || (offerDictate && stopsAgents)) && !(isStreaming && canStop) ? (
                 <PromptInputAction tooltip="Dictate">
                   <DictateButton onStart={startDictation} disabled={isSubmitting || disabled} />
                 </PromptInputAction>
@@ -1152,6 +1164,20 @@ export function ConversationComposer({
                     ) : (
                       <Square className="size-4" />
                     )}
+                  </Button>
+                </PromptInputAction>
+              ) : stopsAgents ? (
+                <PromptInputAction tooltip={stoppingAgents ? 'Stopping the agents' : 'Stop the agents'}>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="destructive"
+                    className="v2-interactive size-8 shrink-0 rounded-full disabled:opacity-70"
+                    onClick={() => onStopAgents?.()}
+                    disabled={stoppingAgents}
+                    aria-label={stoppingAgents ? 'Stopping the agents' : 'Stop the agents'}
+                  >
+                    {stoppingAgents ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-4" />}
                   </Button>
                 </PromptInputAction>
               ) : offerDictate ? (

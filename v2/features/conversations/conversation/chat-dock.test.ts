@@ -132,6 +132,10 @@ const surfaceFor = (conversationId: string): RouteComposerSurface => ({
   lawexaTagOnly: false,
   quoteToneOf: null,
   spaceUuid: null,
+  agents: null,
+  stopAgents: async () => {},
+  stoppingAgents: false,
+  agentsProblem: null,
 });
 
 test('a leaving screen’s late clear never blanks the next chat’s surface', () => {

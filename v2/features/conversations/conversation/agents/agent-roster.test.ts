@@ -236,7 +236,10 @@ test('the agents’ rows go after the answer of the turn that called them, befor
 
   const list = here('MessageList.tsx');
   assert.match(list, /const turnEnds = useMemo\(\(\) => turnEndPlaces\(groups, savedIdOf\), \[groups\]\);/);
-  assert.match(list, /\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
+  // The turn's answer folds with the agents it asked, as their chain's first item (Stay, 17 December 2026); a turn
+  // not answered yet keeps its question where it is, with the agents after it.
+  assert.match(list, /\{turnEnds\.has\(gi\) && foldsWithAgents\(group\) \? \(\s*<AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} handoff=\{row\} \/>/);
+  assert.match(list, /\{row\}\s*\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
 });
 
 test('an agent Lawexa calls again from its return has a row after the woken turn, never none', () => {
@@ -277,8 +280,8 @@ test('every reader of the chat sees the rows: they come from the chat’s agent 
 
 test('Stop ends the agent’s turn, never just the chat’s waiting; the row streams from the turn’s own stream', () => {
   const roster = here('agents', 'AgentRoster.tsx');
-  assert.match(roster, /\{node\.canStop && node\.executionId \? <StopAgent name=\{node\.name\} executionId=\{node\.executionId\} \/> : null\}/);
-  assert.match(roster, /void chatApi\.cancelStream\(executionId, token\);/);
+  assert.match(roster, /const executionId = node\.canStop \? node\.executionId : null;/);
+  assert.match(roster, /void chatApi\.cancelStream\(id, token\);/);
   assert.doesNotMatch(roster, /cancelBackgroundJob|backgroundJobsApi|\.cancel\(job/);
   // One stream per running turn, from the reader the side panel uses; its end re-reads the list and the jobs. One
   // status component whatever the agent's state, so its card stays one element from slide out to tuck (frame
@@ -293,9 +296,9 @@ test('Stop ends the agent’s turn, never just the chat’s waiting; the row str
   assert.match(roster, /queryKey: conversationsQueries\.backgroundJobsOf\(chatId\)/);
   // No dots and no "is typing": a card's line is a status, and it changes in place.
   assert.doesNotMatch(roster, /is writing|typing|…<|\.\.\.</);
-  // A replied agent's popover shows the start of its reply; every popover opens the conversation.
-  assert.match(roster, /\{node\.state === 'replied' && node\.replyStart \? \(/);
-  assert.match(roster, /Open its conversation/);
+  // Its menu opens its own chat, and stops it while it works.
+  assert.match(roster, />Open its chat</);
+  assert.match(roster, /'Stop this agent'/);
 
   // The return line no longer carries preview cards: the rows show the replies.
   assert.doesNotMatch(here('rows', 'EventLineRow.tsx'), /AgentReplyRows|agentReplies/);
@@ -308,17 +311,12 @@ test('the side panel streams the agent’s reply, with Stop in its write box', (
   assert.match(panel, /void chatApi\.cancelStream\(running, token\);/);
 });
 
-test('one stream per running turn, shared by its card, popover and panel; the popover is a real trigger', () => {
+test('one stream per running turn, shared by its row and its panel', () => {
   // Review of 60ef98b8: each card, popover and panel opened its own stream (15 for five agents with helpers).
   const stream = here('agents', 'use-agent-stream.ts');
   assert.match(stream, /const turns = new Map<string, SharedTurn>\(\);/);
   assert.match(stream, /useSyncExternalStore\(/);
   assert.match(stream, /turn\.onEnds\.set\(onEnd, \(turn\.onEnds\.get\(onEnd\) \?\? 0\) \+ 1\);/);
-  // A keyboard reaches Stop and Open its conversation: a trigger, focus inside only when a keyboard opened it.
-  const deck = here('agents', 'AgentRoster.tsx');
-  assert.match(deck, /<PopoverTrigger asChild>/);
-  assert.doesNotMatch(deck, /PopoverAnchor|aria-label=\{`\$\{node\.name\}/);
-  assert.match(deck, /if \(!byKeyboard\.current\) event\.preventDefault\(\);/);
 });
 
 test('no "Ask again" while the chain is open: a new turn then would run beside the agents (Techlead, CH3 run 3, 26 November 2026)', () => {
@@ -330,51 +328,21 @@ test('no "Ask again" while the chain is open: a new turn then would run beside t
   assert.match(here('rows', 'AssistantMessageRow.tsx'), /showRegenerate=\{isLast && canRegenerate\}/);
 });
 
-test('the deck is the round 8 A deck Stay chose: helpers slide out under their asker, tuck, fold, unfold (Stay, 26 November 2026)', () => {
+test('the agents fold like the tool calls, with the most recent in front (Stay, 17 December 2026, thread b69ffd33)', () => {
   const deck = here('agents', 'AgentRoster.tsx');
-  const css = here('agents', 'deck.css');
-  // The mock's own sizes: a card, its face, a helper's card under it, narrower and overlapping its edge.
-  assert.match(css, /\.v2-deck-card \{[^}]*padding: 10px 14px;[^}]*border-radius: 14px;/);
-  assert.match(css, /\.v2-deck-slip \{[^}]*margin: -12px 10px 0;[^}]*padding: 18px 12px 8px;[^}]*border-radius: 0 0 12px 12px;/);
-  assert.match(css, /\.v2-deck-slip\.is-l2 \{[^}]*margin-left: 20px;[^}]*margin-right: 20px;/);
-  assert.match(css, /\.v2-deck-slip\.is-tucked \{[^}]*height: 28px;/);
-  assert.match(css, /\.v2-deck-face \{[^}]*width: 28px;[^}]*height: 28px;/);
-  // Colour as the mock: gold at work, green done, warm wash on a helper at work.
-  assert.match(css, /--deck-gold-wash: #fbf6ea;/);
-  assert.match(css, /--deck-ok-wash: #eef6f0;/);
-  // Motion: slide out, the tuck as a transition of one element, the fold and the unfold; short, eased, no bounce.
-  assert.match(css, /@keyframes v2-deck-slide-out/);
-  assert.match(css, /@keyframes v2-deck-fold-away/);
-  assert.match(css, /@keyframes v2-deck-unfold/);
-  assert.doesNotMatch(css, /cubic-bezier\([^)]*1\.[0-9]/, 'no overshoot curve (bounce)');
-  // Long enough to be seen as a move (Techlead's frame check, 26 November 2026): an in-and-out curve, the slide
-  // out and its room 0.48 s, the tuck 0.45 s, the fold 0.4 s, the unfold 0.48 s with the cards 60 ms apart.
-  assert.match(css, /--deck-ease: cubic-bezier\(0\.4, 0, 0\.2, 1\);/);
-  assert.match(css, /animation: v2-deck-slide-out 0\.48s var\(--deck-ease\) backwards;/);
-  assert.match(css, /height 0\.45s var\(--deck-ease\)/);
-  assert.match(css, /animation: v2-deck-close 0\.4s var\(--deck-ease\) 0\.6s both;/);
-  assert.match(css, /animation: v2-deck-fold-away 0\.4s var\(--deck-ease\) 0\.6s both;/);
-  // Hide only on a deck the reader opened (a deck folding by itself flashed it).
-  assert.match(deck, /\) : done && opened \? \(/);
-  // Lawexa's line closes with the fold rather than leaving at once (the deck jumped up 38px).
-  assert.match(deck, /\) : folding && !parent \? \(\s*\/\/[^\n]*\n\s*<span aria-hidden className="v2-deck-line-gone" \/>/);
-  assert.match(css, /@keyframes v2-deck-line-gone \{\s*to \{\s*height: 0;\s*margin-bottom: -12px;/);
-  assert.match(css, /animation: v2-deck-open 0\.48s var\(--deck-ease\) backwards;/);
-  assert.match(css, /animation-delay: calc\(var\(--i, 0\) \* 60ms\);/);
-  // The slip has a set height, so the tuck is a transition (auto heights do not move).
-  assert.match(css, /\.v2-deck-slip \{[^}]*height: 46px;/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  // The fold lands when its animation ends, keyed to the agents and their states; Hide folds the same way.
-  assert.match(deck, /if \(event\.target === event\.currentTarget && event\.animationName === 'v2-deck-fold-away'\) setLanded\(foldKey\);/);
-  assert.match(deck, /if \(!next\) setLanded\(null\);/);
-  // A helper is one element from slide out to tuck, so the tuck moves rather than swaps.
-  assert.match(deck, /'v2-deck-slip is-arriving',[\s\S]{0,200}tucked \? 'is-tucked'/);
-  // The popover as the mock's open state: 330px (the card's width on a phone), helpers 14px in, "waiting on its
-  // helper", the words the agent writes now with a gold caret, and Open its conversation in gold.
-  assert.match(deck, /w-\[330px\][^"]*max-sm:w-\(--radix-popover-trigger-width\)/);
-  assert.match(deck, /paddingLeft: `\$\{level \* 14\}px`/);
-  assert.equal((deck.match(/<StatusText status=\{waitingOnHelper\(status\)\} \/>/g) ?? []).length, 2, 'a slip and the popover');
-  assert.match(deck, /\{writingTail\(writing\)\}\s*<span aria-hidden className="v2-deck-caret" \/>/);
-  assert.match(deck, /text-\(--deck-gold\)[^\n]*\n\s*>\s*Open its conversation/);
-  assert.match(css, /\.v2-deck-caret \{[^}]*width: 2px;[^}]*height: 12px;[^}]*background: var\(--deck-gold\);/);
+  // The tool chain's own fold, lifted as it was: one structure, earlier items kept mounted, the front keyed.
+  assert.match(deck, /<FoldChain[\s\S]*?collapsible=\{collapsible\}[\s\S]*?label=\{showAll \? 'Collapse agents' : foldLabel\(rows\)\}/);
+  assert.match(deck, /const collapsible = foldsAway\(rows, withHandoff\);/);
+  assert.match(deck, /const front = collapsible && !showAll \? frontAgent\(rows\) : null;/);
+  // The turn that asked them is the chain's first item.
+  assert.match(deck, /\{handoff \? <div key="handoff">\{handoff\}<\/div> : null\}/);
+  // A row: face, name, "Agent" only on an agent Lawexa asked itself (no helper tag: "Remove the helper to issue
+  // spotter"), its clock while it works, its menu, one line.
+  assert.match(deck, /\{top \? \(\s*<span[^>]*>Agent<\/span>\s*\) : null\}/);
+  assert.doesNotMatch(deck, /Helper to/);
+  assert.match(deck, /\{top && !settled\(node\) \? <RowClock calledAt=\{node\.calledAt\} \/> : null\}/);
+  // The menu button shows on hover where there is hover, and always on a phone.
+  assert.match(deck, /\[@media\(hover:hover\)\]:opacity-0 \[@media\(hover:hover\)\]:group-hover\/agent:opacity-100/);
+  // No popover, no fold line of its own, no Lawexa line with a Stop: all gone with the old deck.
+  assert.doesNotMatch(deck, /Popover|FoldedDeck|deck\.css|v2-deck/);
 });

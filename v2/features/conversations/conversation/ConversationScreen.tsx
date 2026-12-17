@@ -10,7 +10,7 @@ import type { RecordingSuggestionLink } from '@/types/recording';
 import type { MessageReplyTo, QuestionCardAnswer } from '@/types/chat';
 import { answersLine, answersMessage, labeledAnswers } from '@/lib/utils/question-card';
 import { openCardOf } from './question-card/open-card';
-import { REPLY_DRAFT, quoteTone, replyDraftKey } from './reply-target';
+import { REPLY_DRAFT, quoteTone, replyDraftKey, savedIdOf } from './reply-target';
 import { writeDraft } from './draft-store';
 import { memberColourIndex } from './member-colour';
 import { colourRosterFor } from './record-roster';
@@ -22,7 +22,9 @@ import { ConversationMasthead } from './ConversationMasthead';
 import { MessageList } from './MessageList';
 import { ConfidentialBanner } from './ConfidentialBanner';
 import { BackgroundJobsProvider } from './background-jobs/context';
+import { agentsPill } from './agents/agents-pill';
 import { AgentChainProvider } from './agents/context';
+import { useStopChain } from './agents/use-stop-chain';
 import { ConversationActions } from './ConversationActions';
 import { V2ChatProvider, type CardQuestions } from './chat-context';
 import { GameOverlay } from '@/v2/features/channels/quiz/GameOverlay';
@@ -411,6 +413,25 @@ export function ConversationScreen({
   // composer the host's box reads the embedded surface above instead.
   const terminal =
     error === 'confidential_transcript_lost' || error === 'not_found' || controller.isGoneOnServer;
+  const { agentChain } = controller;
+  // The line over the box while the agents work, and the one Stop for all of them (Stay's LawexaD design,
+  // 17 December 2026). Keyed by the rows' roles and saved ids, not the rows, which change at every streamed word.
+  const pillRows = messages.map((message) => `${message.role}:${savedIdOf(message) ?? ''}`).join(',');
+  const agents = useMemo(
+    () =>
+      agentsPill(agentChain, conversationId, {
+        isStreaming,
+        messages: pillRows
+          ? pillRows.split(',').map((row) => {
+              const [role, id] = row.split(':');
+              return { role, savedId: id ? Number(id) : null };
+            })
+          : [],
+      }),
+    [agentChain, conversationId, isStreaming, pillRows],
+  );
+  const heldIds = useMemo(() => agentChain?.held_messages.map((held) => held.id) ?? [], [agentChain]);
+  const { stop: stopAgents, stopping: stoppingAgents, problem: agentsProblem } = useStopChain(conversationId, heldIds);
   const { mentionOptions, lawexaTagOnly, spaceUuid } = controller;
   useEffect(() => {
     if (externalComposer) return;
@@ -436,6 +457,10 @@ export function ConversationScreen({
       stop: controllerStop,
       questionCard,
       answerCard,
+      agents,
+      stopAgents,
+      stoppingAgents,
+      agentsProblem,
       mentionOptions,
       lawexaTagOnly,
       quoteToneOf,
@@ -468,6 +493,10 @@ export function ConversationScreen({
     lawexaTagOnly,
     quoteToneOf,
     spaceUuid,
+    agents,
+    stopAgents,
+    stoppingAgents,
+    agentsProblem,
   ]);
   useEffect(() => {
     if (externalComposer) return;
@@ -557,6 +586,7 @@ export function ConversationScreen({
             streamingText={streamingText}
             reasoning={reasoning}
             isStreaming={isStreaming}
+            agentsLineWrites={agents !== null && !agents.working}
             isLoadingHistory={showHistorySkeleton}
             error={connectionError}
             narration={controller.narration}

@@ -39,9 +39,10 @@ const ASKED_ELSEWHERE: Record<string, string> = {
   'draft/DraftHistoryDialog.tsx': "the draft editor's history (side panel, notes reader): not a transcript row, the note's own rights govern",
   // An earlier decision, kept (agent-model.test.ts): an agent's write box and Stop follow the
   // server's can_send for this reader, never a check made here. The admin view sets can_send false.
-  'agents/AgentRoster.tsx': "an agent's own Stop follows its server can_send (node.canStop); Lawexa's Stop for all asks useCanAct",
-  // The deck's Stop for every agent (chain view): the hook writes, its one caller asks.
-  'agents/use-stop-chain.ts': "Lawexa's Stop for every agent; its one caller, LawexaLine in agents/AgentRoster.tsx, asks useCanAct",
+  'agents/AgentRoster.tsx': "an agent's own Stop follows its server can_send (node.canStop)",
+  // The Stop for every agent (chain view): the hook writes; the box that offers it is drawn only for a reader who
+  // may send (ChatDock's canSend branch).
+  'agents/use-stop-chain.ts': "the Stop for every agent; ConversationScreen holds it and the box offers it only where the reader may send",
   'agents/AgentConversationPanel.tsx': "the write box and its Stop follow the agent's server can_send",
 };
 
@@ -96,15 +97,15 @@ test('each file allowed to write without asking still has its asker', () => {
   assert.match(read('cards/LawyerCard.tsx'), /\{!canAct \? null : \(/);
   // The agents' controls follow can_send, which the admin view sets false for every agent.
   assert.match(read('agents/AgentConversationPanel.tsx'), /footer=\{entry\?\.can_send \? <AgentComposer /);
-  assert.match(read('agents/AgentRoster.tsx'), /\{node\.canStop && node\.executionId \? <StopAgent /);
+  assert.match(read('agents/AgentRoster.tsx'), /const executionId = node\.canStop \? node\.executionId : null;/);
   // The admin view's chain is a closed snapshot: no agent may be typed into or stopped (admin-chain.ts).
   assert.match(
     readFileSync(join(ROOT, 'v2', 'features', 'conversations', 'admin-view', 'admin-chain.ts'), 'utf8'),
     /execution_id: null,\s*stream_url: null,\s*can_send: false,/,
   );
-  // Lawexa's Stop for every agent (use-stop-chain.ts) is offered only where the reader may act.
-  assert.match(read('agents/AgentRoster.tsx'), /const canAct = useCanAct\(\);[\s\S]*?const \{ stop, stopping, problem \} = useStopChain\(/);
-  assert.match(read('agents/AgentRoster.tsx'), /\{canAct \? \(\s*<button\s+type="button"\s+onClick=\{\(\) => void stop\(\)\}/);
+  // The Stop for every agent (use-stop-chain.ts) is the box's, and the box is drawn only for a reader who may send.
+  const dock = read('ChatDock.tsx');
+  assert.match(dock, /\) : surface\.canSend \? \([\s\S]*?onStopAgents=\{surface\.agents\?\.working \? \(\) => void surface\.stopAgents\(\) : null\}/);
   // The jobs' Cancel is null where the reader may not act.
   assert.match(read('background-jobs/context.tsx'), /cancel: canAct \? value\.cancel : null/);
   // The draft history opens from the editor, never from a transcript row.

@@ -7,6 +7,7 @@ import type { QuestionCardAnswer } from '@/types/chat';
 import type { OpenCard } from './question-card/open-card';
 import type { JurisdictionChoice } from '@/types/jurisdiction';
 import type { MentionOptions } from '@/v2/features/channels/model';
+import type { AgentsPillModel } from './agents/agents-pill';
 import type { QuoteTone } from './reply-target';
 import type { SendRefused, ViewOnlyReason } from './space-turn';
 
@@ -96,6 +97,13 @@ export interface RouteComposerSurface {
   lawexaTagOnly: boolean;
   quoteToneOf: ((replyTo: MessageReplyTo) => QuoteTone) | null;
   spaceUuid: string | null;
+  /** The line over the box while the chat's agents work; null when none do and Lawexa is not writing from them. */
+  agents: AgentsPillModel | null;
+  /** Stop every agent of the chat: the box's Stop while they work and no turn of the reader's runs. */
+  stopAgents: () => Promise<void>;
+  stoppingAgents: boolean;
+  /** Why the agents could not be stopped, shown on their line; null otherwise. */
+  agentsProblem: string | null;
 }
 
 let surface: RouteComposerSurface | null = null;

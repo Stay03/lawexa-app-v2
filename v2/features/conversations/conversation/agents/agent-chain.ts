@@ -44,6 +44,10 @@ export interface ChainNode {
   waitingFor: string | null;
   /** When this call was made, for the time the deck has been working. */
   calledAt: string | null;
+  /** When its reply came, for how long the call took; null until it replied. */
+  repliedAt: string | null;
+  /** Who asked it: Lawexa (or the panel's agent) for a row it asked itself, else the agent it helps. */
+  askedBy: string;
   children: ChainNode[];
 }
 
@@ -84,6 +88,8 @@ function node(entry: AgentChainEntry, askedBy: string, children: ChainNode[]): C
     replySummary: reply?.summary?.trim() || null,
     waitingFor: entry.state === 'waiting' ? (entry.waiting_on?.agent.name ?? null) : null,
     calledAt: entry.latest_call?.called_at ?? null,
+    repliedAt: reply?.created_at ?? null,
+    askedBy,
     children,
   };
 }

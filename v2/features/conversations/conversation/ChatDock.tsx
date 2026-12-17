@@ -23,6 +23,7 @@ import { useCardBox } from './question-card/use-card-box';
 import { ComposerSkeleton } from './skeletons';
 import { TAG_ONLY_PLACEHOLDER, type SendRefused } from './space-turn';
 import { ViewOnlyPill } from './ViewOnlyPill';
+import { AgentsPill } from './agents/AgentsPill';
 
 /**
  * ChatDock — a chat's ONE message box, docked by the shell (message box B,
@@ -180,6 +181,8 @@ function ChatDockBox({ conversationId }: { conversationId: string }) {
         {!openCard && <ChatRatingSlot conversationId={conversationId} isStreaming={surface.isStreaming} />}
         {/* After a paid plan runs out, once, about no chat (Arthur picked B). */}
         <PlanEndedSlot className="mb-2" />
+        {/* The chat's agents at work, then Lawexa writing from their replies (Stay's LawexaD design). */}
+        <AgentsPill model={surface.agents} problem={surface.agentsProblem} />
         {/* The card and the box as one stack: held at its height while the box answers, so the card's top
             never moves (useCardBox, card-height.ts; Fable's review). */}
         <div ref={cardStack} style={cardBox.stackStyle} className="flex flex-col">
@@ -221,6 +224,8 @@ function ChatDockBox({ conversationId }: { conversationId: string }) {
                   : surface.submit(message, attachments, replyTo, null, voiceClip)
               }
               onStop={surface.stop}
+              onStopAgents={surface.agents?.working ? () => void surface.stopAgents() : null}
+              stoppingAgents={surface.stoppingAgents}
               viewerId={userId}
               mentionOptions={surface.mentionOptions}
               // A space where Lawexa answers only when tagged says how to ask it (thread 39c968a5).

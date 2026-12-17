@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { agentConversationsApi } from '@/lib/api/agent-conversations';
@@ -16,7 +16,8 @@ export function useStopChain(conversationId: string, heldIds: readonly number[])
   const queryClient = useQueryClient();
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const stop = async () => {
+  // Stable between renders, so the box it is handed to does not draw again for it.
+  const stop = useCallback(async () => {
     if (stopping) return;
     setStopping(true);
     setProblem(null);
@@ -31,6 +32,6 @@ export function useStopChain(conversationId: string, heldIds: readonly number[])
     } finally {
       setStopping(false);
     }
-  };
+  }, [stopping, conversationId, heldIds, queryClient]);
   return { stop, stopping, problem };
 }

@@ -124,3 +124,12 @@ export function turnEndPlaces(
   close();
   return places;
 }
+
+/**
+ * Whether a turn's last group folds with the agents that turn asked, as the
+ * chain's first item: Lawexa's own answer, where it says it asked them. A turn
+ * that has not been answered yet ends at its question, which stays where it is.
+ */
+export function foldsWithAgents(group: MessageGroup): boolean {
+  return group.type === 'single' && group.message.role === 'assistant';
+}

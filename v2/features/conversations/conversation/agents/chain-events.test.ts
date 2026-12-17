@@ -58,18 +58,14 @@ test('the spine listens for both events on the user channel and catches the chai
   assert.match(gapKeys, /agentChainQueries\.all\(\),/);
 });
 
-test('nothing about the agents sits above the message box: Stop and the queued count are on Lawexa’s line in the deck', () => {
-  // Round 9, version 1 (Stay, 25 November 2026, 22:48Z): the box stays open for held messages (option C), so the
-  // agents' Stop lives on Lawexa's line over the deck, in the transcript, and neither dock carries an agents line.
+test('the agents’ line and their one Stop sit over the message box, the deck carries neither', () => {
+  // Stay's LawexaD design (17 December 2026, thread b69ffd33): one line over the box ("2 agents working · 0:32"),
+  // and the box's Send turns into Stop while it is empty. The deck under the turn shows the agents only.
   const here = (...parts: string[]) => readFileSync(join(process.cwd(), 'v2', ...parts), 'utf8');
-  assert.doesNotMatch(here('features', 'conversations', 'conversation', 'ChatDock.tsx'), /AgentsWorking/);
-  assert.doesNotMatch(here('features', 'cases', 'detail', 'CaseChatCore.tsx'), /AgentsWorking/);
+  const dock = here('features', 'conversations', 'conversation', 'ChatDock.tsx');
+  assert.match(dock, /<AgentsPill model=\{surface\.agents\} problem=\{surface\.agentsProblem\} \/>/);
+  const screen = here('features', 'conversations', 'conversation', 'ConversationScreen.tsx');
+  assert.match(screen, /const \{ stop: stopAgents, stopping: stoppingAgents, problem: agentsProblem \} = useStopChain\(conversationId, heldIds\);/);
   const deck = here('features', 'conversations', 'conversation', 'agents', 'AgentRoster.tsx');
-  assert.match(deck, /const \{ stop, stopping, problem \} = useStopChain\(conversationId, heldIds\);/);
-  assert.match(deck, /\{problem \?\? deckLine\(rows, heldIds\.length\)\}/);
-  // Lawexa's line (and so Stop) shows on the newest deck whenever the chain is open (review of 60ef98b8).
-  assert.match(deck, /const lineShown = !parent && chainOpen && messageId !== null && messageId === newestCaller;/);
-  // Lawexa's Stop for every agent asks the one rule for controls that write (useCanAct, card e4b12be8).
-  assert.match(deck, /const canAct = useCanAct\(\);/);
-  assert.match(deck, /\{canAct \? \(/);
+  assert.doesNotMatch(deck, /useStopChain|ThinkingOrb|LawexaLine/);
 });

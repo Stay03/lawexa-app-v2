@@ -203,5 +203,5 @@ test("the panel draws its own sub-agents with the chat's roster, named for the a
   assert.match(source, /const transcript = useQuery\(source\.transcript\(\{ conversationId, viewerId \}\)\);/);
   assert.match(source, /subAgentReplyView\(row, useRosterReplyIds\(\)\)[\s\S]*?panel\.open\(\{ kind: 'agent', id: view\.openId \}\)[\s\S]*?Open its conversation/);
   const roster = readFileSync(join(dir, 'AgentRoster.tsx'), 'utf8');
-  assert.match(roster, /aria-label=\{`Agents \$\{askedBy\} asked`\}/);
+  assert.match(roster, /aria-label=\{rows\.length \? `Agents \$\{askedBy\} asked` : undefined\}/);
 });

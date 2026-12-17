@@ -1,11 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import type { ToolMessage } from '@/types/chat';
 import { ToolStepItem, ToolStepMarker } from './ToolStepItem';
 import { chainSummaryLabel } from './chain-summary';
+import { FoldChain } from './FoldChain';
 
 /**
  * CompactToolChain — REDESIGNED (fix round §A7-41) for the shared module design
@@ -44,10 +43,6 @@ interface CompactToolChainProps {
   inLastAnswer?: boolean;
 }
 
-/** The fresh-step entrance — a soft fade + rise, reduced-motion-guarded. */
-const STEP_REVEAL =
-  'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-300 motion-safe:fill-mode-both';
-
 export function CompactToolChain({
   messages,
   showSearchResults = true,
@@ -78,85 +73,27 @@ export function CompactToolChain({
   // ≤2 steps stay fully open with no toggle (the approved taxonomy, unchanged);
   // beyond that the earlier steps collapse behind the summary.
   const collapsible = messages.length > 2;
-  const open = !collapsible || showAll;
 
   return (
-    <div className="flex flex-col">
-      {/* Summary / Collapse toggle — a pseudo-step (marker + hairline connector to
-          the chain below), so it lines up with the real step rail. */}
-      {collapsible && (
-        <div className={cn('relative pb-1', STEP_REVEAL)}>
-          <span className="bg-border absolute bottom-0 left-[9px] top-6 w-px" aria-hidden />
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            aria-expanded={showAll}
-            className="v2-interactive text-muted-foreground hover:text-foreground -mx-1.5 flex min-h-8 items-center gap-2 rounded-md px-1.5 py-0.5 text-left transition-colors"
-          >
-            <ToolStepMarker status="success" />
-            <span className="text-sm">
-              {showAll ? 'Collapse steps' : chainSummaryLabel(messages)}
-            </span>
-            {/* "· show all" is an AFFORDANCE, not a status. It used to be gated on
-                every step in the chain having finished, so the moment a new tool
-                started it vanished and then came back when that tool completed —
-                the flicker the owner reported. Whether the hidden steps can be
-                expanded has nothing to do with what the CURRENT step is doing. */}
-            {!showAll && (
-              <span className="text-muted-foreground/60 text-[11px]">· show all</span>
-            )}
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                'size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none',
-                showAll && 'rotate-180',
-              )}
-            />
-          </button>
-        </div>
-      )}
-
-      {/* Earlier steps — height 0fr↔1fr both-directions transition, staying mounted
-          so the reverse (collapse) animates too. Open and untoggleable while the
-          chain is short; that is what makes 2→3 an animated fold instead of a jump. */}
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-        )}
-      >
-        <div className="overflow-hidden">
-          <div
-            inert={!open || undefined}
-            className={cn(
-              'flex flex-col transition-opacity duration-200 ease-out motion-reduce:transition-none',
-              open ? 'opacity-100' : 'opacity-0',
-            )}
-          >
-            {earlierMessages.map((message) => (
-              <ToolStepItem
-                key={message.id}
-                message={message}
-                isLast={false}
-                isExpanded={expandedSteps.has(message.id)}
-                onToggle={() => toggleStep(message.id)}
-                showSearchResults={showSearchResults}
-                inLastAnswer={inLastAnswer}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* The current (last) step — always visible, entering softly.
-          KEYED ON THE MESSAGE ID, and that is the whole of the second half of the
-          owner's report. Without a key this wrapper is the same DOM node forever:
-          React swaps the child inside it, the element never mounts again, and a CSS
-          entrance animation only plays on mount — so the reveal ran once for the
-          first step and never again. Keying it means each new step is a new element
-          and animates in, every time. `expandedSteps` lives in this component, so
-          the remount costs no state. */}
-      <div key={currentMessage.id} className={STEP_REVEAL}>
+    <FoldChain
+      collapsible={collapsible}
+      showAll={showAll}
+      onToggle={() => setShowAll((v) => !v)}
+      marker={<ToolStepMarker status="success" />}
+      label={showAll ? 'Collapse steps' : chainSummaryLabel(messages)}
+      earlier={earlierMessages.map((message) => (
+        <ToolStepItem
+          key={message.id}
+          message={message}
+          isLast={false}
+          isExpanded={expandedSteps.has(message.id)}
+          onToggle={() => toggleStep(message.id)}
+          showSearchResults={showSearchResults}
+          inLastAnswer={inLastAnswer}
+        />
+      ))}
+      frontKey={currentMessage.id}
+      front={
         <ToolStepItem
           message={currentMessage}
           isLast
@@ -165,7 +102,7 @@ export function CompactToolChain({
           showSearchResults={showSearchResults}
           inLastAnswer={inLastAnswer}
         />
-      </div>
-    </div>
+      }
+    />
   );
 }

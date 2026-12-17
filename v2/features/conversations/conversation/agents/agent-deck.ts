@@ -84,28 +84,60 @@ function notRunningWords(children: readonly Pick<ChainNode, 'state' | 'name'>[])
   return 'Starting';
 }
 
-type CardNode = Pick<ChainNode, 'state' | 'replySummary' | 'waitingFor'> &
-  Partial<Pick<ChainNode, 'executionId'>> & { children?: readonly Pick<ChainNode, 'state' | 'name'>[] };
+type CardNode = Pick<ChainNode, 'state' | 'waitingFor'> &
+  Partial<Pick<ChainNode, 'executionId' | 'askedBy' | 'calledAt' | 'repliedAt'>> & {
+    children?: readonly Pick<ChainNode, 'state' | 'name'>[];
+  };
 
-/** A card's line for its agent's state. */
-export function cardStatus(node: CardNode, live: CardLive | null, wordsOf: StepWords): CardStatus {
+/**
+ * A row's one line (Stay, 17 December 2026, thread b69ffd33, on his LawexaD
+ * design): what it does while it works, who it waits on, and once done, one
+ * line that says so. `top` is a row Lawexa (or the panel's agent) asked
+ * itself; a helper's reply goes to the agent that asked it.
+ */
+export function cardStatus(node: CardNode, live: CardLive | null, wordsOf: StepWords, top = true): CardStatus {
   switch (node.state) {
     case 'running':
       // Known to have no turn running: no stream to follow.
       if (node.executionId === null && live === null) return { words: notRunningWords(node.children ?? []), tone: 'waiting' };
       return { words: workingWords(live, wordsOf), tone: 'working' };
     case 'waiting':
-      return { words: node.waitingFor ? `With ${node.waitingFor}` : 'Waiting for its helper', tone: 'waiting' };
+      return { words: node.waitingFor ? `Waiting on ${node.waitingFor}` : 'Waiting on its helper', tone: 'waiting' };
     case 'replied':
-      return { words: node.replySummary ?? 'Replied', tone: 'done' };
+      return { words: repliedWords(node, top), tone: 'done' };
     case 'stopped':
       return { words: 'Stopped', tone: 'quiet' };
     case 'failed':
-      return { words: 'Couldn’t reply', tone: 'failed' };
+      return { words: `Couldn’t reply. ${node.askedBy ?? 'Lawexa'} carried on without it.`, tone: 'failed' };
   }
 }
 
-/** Whether an agent has finished, one way or another. */
+/** "Replied with Law Checker in 2m 45s", "Replied in 40s"; a helper's "Replied to Issue Spotter". */
+function repliedWords(node: CardNode, top: boolean): string {
+  if (!top && node.askedBy) return `Replied to ${node.askedBy}`;
+  const took = node.calledAt && node.repliedAt ? Date.parse(node.repliedAt) - Date.parse(node.calledAt) : Number.NaN;
+  const span = Number.isFinite(took) ? ` in ${spanWords(took)}` : '';
+  const helpers = node.children ?? [];
+  return helpers.length ? `Replied with ${namesWords(helpers.map((child) => child.name))}${span}` : `Replied${span}`;
+}
+
+/** "Law Checker", "Law Checker and Case Finder", "3 helpers". */
+function namesWords(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.length} helpers`;
+}
+
+/** How long a call took: "40s", "2m 45s", "1h 5m". */
+export function spanWords(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** A call that has ended, whichever way. */
 export function settled(node: Pick<ChainNode, 'state'>): boolean {
   return node.state === 'replied' || node.state === 'stopped' || node.state === 'failed';
 }
@@ -113,37 +145,18 @@ export function settled(node: Pick<ChainNode, 'state'>): boolean {
 const agents = (n: number) => `${n} ${n === 1 ? 'agent' : 'agents'}`;
 
 /**
- * Lawexa's own line over the deck while it works: "5 agents at work" while
- * none has finished, "Waiting for Issue Spotter" for the last one, "Waiting
- * for 3 agents" between. Held messages are counted on the same line.
+ * The line over the message box while the agents work (Stay's design):
+ * "2 agents working", counting every agent still at it, helpers included;
+ * "Lawexa is writing your answer" once they have all ended and Lawexa writes.
+ * Held messages are counted on the same line.
  */
-export function deckLine(rows: readonly Pick<ChainNode, 'state' | 'name'>[], held = 0): string {
-  const open = rows.filter((row) => !settled(row));
-  // All it asked have finished, yet the chain is open: a helper further down still works, or the turn that reads
-  // the replies has not started (review of 60ef98b8).
-  const base =
-    open.length === 0
-      ? 'Finishing up'
-      : open.length === rows.length && rows.length > 1
-      ? `${agents(rows.length)} at work`
-      : open.length === 1
-        ? `Waiting for ${open[0].name}`
-        : `Waiting for ${agents(open.length)}`;
+export function pillLine(rows: readonly Pick<ChainNode, 'state'>[], held = 0): string {
+  const working = rows.filter((row) => !settled(row)).length;
+  const base = working > 0 ? `${agents(working)} working` : 'Lawexa is writing your answer';
   return held === 0 ? base : `${base} · ${held} ${held === 1 ? 'message' : 'messages'} queued`;
 }
 
-/**
- * The folded line once all have finished: "5 agents replied"; "2 agents
- * stopped" when the person stopped them all; else how many replied of how many.
- */
-export function foldLine(rows: readonly Pick<ChainNode, 'state'>[]): string {
-  const replied = rows.filter((row) => row.state === 'replied').length;
-  if (replied === rows.length) return `${agents(rows.length)} replied`;
-  if (rows.every((row) => row.state === 'stopped')) return `${agents(rows.length)} stopped`;
-  return `${replied} of ${agents(rows.length)} replied`;
-}
-
-/** The earliest call in the deck: the clock on Lawexa's line counts from it. Null when none says. */
+/** The earliest call in the deck: the clock on the line over the box counts from it. Null when none says. */
 export function deckStartedAt(rows: readonly Pick<ChainNode, 'calledAt'>[]): number | null {
   const times = rows.map((row) => (row.calledAt ? Date.parse(row.calledAt) : Number.NaN)).filter((time) => Number.isFinite(time));
   return times.length ? Math.min(...times) : null;

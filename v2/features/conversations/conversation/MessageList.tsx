@@ -27,6 +27,7 @@ import type { EngineMessage, StreamingSource } from '@/v2/runtime/chat-engine';
 import { turnRowCount } from '@/v2/runtime/turn-rows';
 import { useScrollAnchoring } from '@/v2/runtime/scroll-anchoring';
 import {
+  foldsWithAgents,
   groupMessages,
   isLineGroup,
   lastQuestionGroupIndex,
@@ -212,6 +213,12 @@ export interface MessageListProps {
   streamingText: StreamingSource;
   reasoning: StreamingSource;
   isStreaming: boolean;
+  /**
+   * The line over the box says Lawexa is writing from its agents' replies: no working row in the list then, so
+   * the answer streams in right under the folded agents (Stay, 17 December 2026: "I'm seeing 3 different agents
+   * components").
+   */
+  agentsLineWrites?: boolean;
   isLoadingHistory: boolean;
   error: string | null;
   narration: string | null;
@@ -274,6 +281,7 @@ export function MessageList({
   streamingText,
   reasoning,
   isStreaming,
+  agentsLineWrites = false,
   isLoadingHistory,
   error,
   narration,
@@ -520,7 +528,7 @@ export function MessageList({
    * `ActivityStatus` already renders the resting label when narration is null, so
    * the TTL now does what its own docstring says instead of hiding the region.
    */
-  const showActivity = isStreaming;
+  const showActivity = isStreaming && !agentsLineWrites;
 
   /**
    * WHERE THE ACTIVITY ROW GOES — above the answer, not below it (owner, July 25).
@@ -789,12 +797,8 @@ export function MessageList({
                   fadeIn && 'motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300',
                 )}
               >
-                {groups.map((group, gi) => (
-                  <Fragment key={groupKey(group, gi)}>
-                    {marks?.[gi]?.day ? <DaySeparator label={dayLabel(marks[gi].day, nowMinute)} /> : null}
-                    {gi === activityIndex && (
-                      <ActivityRow startTime={activityStart} narration={narration} restingLabel={restingLabel} />
-                    )}
+                {groups.map((group, gi) => {
+                  const row = (
                     <GroupRow
                       group={group}
                       citedSections={citedSections[gi]}
@@ -833,9 +837,27 @@ export function MessageList({
                       onHold={setHeld}
                       redacted={redacted}
                     />
-                    {turnEnds.has(gi) ? <AgentRoster messageId={turnEnds.get(gi) ?? null} /> : null}
-                  </Fragment>
-                ))}
+                  );
+                  return (
+                    <Fragment key={groupKey(group, gi)}>
+                      {marks?.[gi]?.day ? <DaySeparator label={dayLabel(marks[gi].day, nowMinute)} /> : null}
+                      {gi === activityIndex && (
+                        <ActivityRow startTime={activityStart} narration={narration} restingLabel={restingLabel} />
+                      )}
+                      {/* The answer of a turn that asked agents folds with them, as the chain's first item (Stay,
+                          17 December 2026: "I've asked issue spotter should fold too"). Every answer that ends a
+                          turn sits in the same place whether or not it asked any, so rows arriving never move it. */}
+                      {turnEnds.has(gi) && foldsWithAgents(group) ? (
+                        <AgentRoster messageId={turnEnds.get(gi) ?? null} handoff={row} />
+                      ) : (
+                        <>
+                          {row}
+                          {turnEnds.has(gi) ? <AgentRoster messageId={turnEnds.get(gi) ?? null} /> : null}
+                        </>
+                      )}
+                    </Fragment>
+                  );
+                })}
                 {/* `activityIndex === groups.length` — nothing is being written yet, so
                     the row sits after the last group, which is still immediately above
                     where the answer will appear. */}

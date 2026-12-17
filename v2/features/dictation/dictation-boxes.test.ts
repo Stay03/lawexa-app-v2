@@ -42,10 +42,10 @@ test('every message box offers Dictate, from the one button, behind can_dictate'
     // The gate: the session's can_dictate, in the line that offers it.
     assert.match(box, /const dictatePlace = dictateOffer\([\s\S]{0,30}\b(canDictate|dictable)\b/, where);
     assert.match(box, /const offerDictate = dictatePlace === 'instead';/, where);
-    // A box that takes files: with only files attached the mic sits beside Send,
-    // and files can be added while dictating or paused.
+    // A box that takes files: with only files attached the mic sits beside Send (and beside the agents'
+    // Stop in the chat page), and files can be added while dictating or paused.
     if (where === 'the agent panel') continue;
-    assert.match(box, /\{dictatePlace === 'beside'[\s\S]{0,160}<DictateButton/, where);
+    assert.match(box, /\{\(?dictatePlace === 'beside'[\s\S]{0,160}<DictateButton/, where);
     assert.match(box, /onAttach=\{\(\) => fileInputRef\.current\?\.click\(\)\}/, where);
   }
   // The channel box asks where the reader may post.
