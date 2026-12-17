@@ -7,6 +7,7 @@ import type { AgentChainEntry } from '@/types/agent-chain';
 import { chainRowsByMessage } from './agent-chain';
 import { foldLabel, foldsAway, frontAgent, treeOrder } from './agent-fold';
 import { agentsPill } from './agents-pill';
+import { HANDOFF_NOTE_MAX, foldsWithAgents, isAgentReturnLine, type MessageGroup } from '../message-groups';
 
 /* The agents folded like the tool calls (Stay, 17 December 2026, thread b69ffd33). TEST DATA. */
 
@@ -174,4 +175,35 @@ test('the rows over the box keep their order and their own collapses; the agents
   // While it says Lawexa writes, the list draws no working row of its own.
   assert.match(here('MessageList.tsx'), /const showActivity = isStreaming && !agentsLineWrites;/);
   assert.match(here('ConversationScreen.tsx'), /agentsLineWrites=\{agents !== null && !agents\.working\}/);
+});
+
+test('only the one-line handoff note folds; an answer with more prose stays above the agents', () => {
+  const answer = (content: string) =>
+    ({ type: 'single', message: { id: 'msg_9', role: 'assistant', content, timestamp: new Date(0) } }) as unknown as MessageGroup;
+  assert.equal(foldsWithAgents(answer('TEST DATA I’ve asked Issue Spotter to check the dates.')), true);
+  // A second paragraph, or one long paragraph, is prose the reader must see.
+  assert.equal(foldsWithAgents(answer('TEST DATA The lease ends in March.\n\nI’ve asked Issue Spotter to check the dates.')), false);
+  assert.equal(foldsWithAgents(answer(`TEST DATA ${'a'.repeat(HANDOFF_NOTE_MAX)}`)), false);
+  // A question never folds.
+  const question = { type: 'single', message: { id: 'u1', role: 'user', content: 'TEST DATA hi', timestamp: new Date(0) } } as unknown as MessageGroup;
+  assert.equal(foldsWithAgents(question), false);
+  // Prose kept out of the fold sits above the agents, which fold alone.
+  assert.match(here('MessageList.tsx'), /<>\s*\{isAgentReturnLine\(group\) \? null : row\}\s*\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
+});
+
+test('Lawexa’s return from agents draws no line; other returns, a give-up and a held Stop keep theirs', () => {
+  const line = (over: Record<string, unknown>) =>
+    ({
+      type: 'single',
+      message: { id: 'msg_7', role: 'event', serverId: 7, content: 'TEST DATA', timestamp: new Date(0), eventType: 'background_job_result', jobs: [], ...over },
+    }) as unknown as MessageGroup;
+  const agent = { kind: 'agent_reply', outcome: 'succeeded' };
+  const file = { kind: 'file_transcription', outcome: 'succeeded' };
+  assert.equal(isAgentReturnLine(line({ jobs: [agent] })), true);
+  assert.equal(isAgentReturnLine(line({ jobs: [agent, { ...agent, outcome: 'failed' }] })), true);
+  assert.equal(isAgentReturnLine(line({ jobs: [agent, file] })), false);
+  assert.equal(isAgentReturnLine(line({ jobs: [file] })), false);
+  assert.equal(isAgentReturnLine(line({ jobs: [] })), false);
+  assert.equal(isAgentReturnLine(line({ jobs: [agent], stoppedForHeld: true })), false);
+  assert.equal(isAgentReturnLine(line({ jobs: [agent], eventType: 'background_job_unanswered' })), false);
 });

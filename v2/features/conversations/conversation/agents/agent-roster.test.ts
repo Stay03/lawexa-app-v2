@@ -239,7 +239,7 @@ test('the agents’ rows go after the answer of the turn that called them, befor
   // The turn's answer folds with the agents it asked, as their chain's first item (Stay, 17 December 2026); a turn
   // not answered yet keeps its question where it is, with the agents after it.
   assert.match(list, /\{turnEnds\.has\(gi\) && foldsWithAgents\(group\) \? \(\s*<AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} handoff=\{row\} \/>/);
-  assert.match(list, /\{row\}\s*\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
+  assert.match(list, /\{isAgentReturnLine\(group\) \? null : row\}\s*\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
 });
 
 test('an agent Lawexa calls again from its return has a row after the woken turn, never none', () => {

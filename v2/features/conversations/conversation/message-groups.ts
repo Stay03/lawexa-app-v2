@@ -125,11 +125,40 @@ export function turnEndPlaces(
   return places;
 }
 
+/** The longest answer that still reads as a handoff note ("I've asked Issue Spotter to check the dates."). */
+export const HANDOFF_NOTE_MAX = 280;
+
 /**
  * Whether a turn's last group folds with the agents that turn asked, as the
- * chain's first item: Lawexa's own answer, where it says it asked them. A turn
- * that has not been answered yet ends at its question, which stays where it is.
+ * chain's first item: Lawexa's one-line handoff note, where it says it asked
+ * them. An answer with more prose than that (a second paragraph, or past
+ * HANDOFF_NOTE_MAX) stays visible above the fold, and the fold holds the
+ * agents alone (Techlead, 17 December 2026, on the v4 pictures). A turn that
+ * has not been answered yet ends at its question, which stays where it is.
  */
 export function foldsWithAgents(group: MessageGroup): boolean {
-  return group.type === 'single' && group.message.role === 'assistant';
+  if (group.type !== 'single' || group.message.role !== 'assistant') return false;
+  const note = group.message.content.trim();
+  return note.length <= HANDOFF_NOTE_MAX && !/\n\s*\n/.test(note);
+}
+
+/**
+ * Whether a group is Lawexa's return from agents alone ("Issue Spotter
+ * replied. Lawexa is continuing."), which the chat no longer draws: the fold
+ * and the line over the box ("Lawexa is writing your answer") already say it
+ * (v4 pictures, Techlead 17 December 2026). The group stays, as the turn it
+ * starts holds any agents Lawexa asks from there (turnEndPlaces). A return
+ * from other work, Lawexa unable to come back, and a Stop with messages held
+ * keep their line.
+ */
+export function isAgentReturnLine(group: MessageGroup): boolean {
+  if (group.type !== 'single') return false;
+  const line = group.message;
+  return (
+    isEventMessage(line) &&
+    line.eventType === 'background_job_result' &&
+    !line.stoppedForHeld &&
+    line.jobs.length > 0 &&
+    line.jobs.every((job) => job.kind === 'agent_reply')
+  );
 }

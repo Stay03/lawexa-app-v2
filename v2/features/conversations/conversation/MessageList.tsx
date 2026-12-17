@@ -29,6 +29,7 @@ import { useScrollAnchoring } from '@/v2/runtime/scroll-anchoring';
 import {
   foldsWithAgents,
   groupMessages,
+  isAgentReturnLine,
   isLineGroup,
   lastQuestionGroupIndex,
   lastTurnGroupIndex,
@@ -851,7 +852,7 @@ export function MessageList({
                         <AgentRoster messageId={turnEnds.get(gi) ?? null} handoff={row} />
                       ) : (
                         <>
-                          {row}
+                          {isAgentReturnLine(group) ? null : row}
                           {turnEnds.has(gi) ? <AgentRoster messageId={turnEnds.get(gi) ?? null} /> : null}
                         </>
                       )}
