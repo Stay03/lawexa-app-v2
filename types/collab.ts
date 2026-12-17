@@ -18,7 +18,7 @@ import type { ConversationListItem, ListConversationsParams } from '@/types/chat
 import type { FileCategory, UserFile } from '@/types/file';
 import type { IBlockedReason } from '@/types/message-pack';
 import type { Radar, RadarStatus, ScanWorkflowStatus } from '@/types/radar';
-import type { RecordingSuggestionLink } from '@/types/recording';
+import type { RecordingSource, RecordingSuggestionLink } from '@/types/recording';
 
 /******************************************************************************
                               Shared primitives
@@ -2438,3 +2438,61 @@ export type InviteLinkResponse = ItemResponse<InviteLink>;
 export type InviteLinkListResponse = ItemResponse<InviteLink[]>;
 export type JoinRequestListResponse = ItemResponse<JoinRequest[]>;
 export type DiscoverSpacesResponse = LengthAwareResponse<DiscoverableSpace>;
+
+/* ── A Space's Note Taker notes (item 6, thread 04425e8e) ─────────────────── */
+
+/**
+ * One Note Taker session in a Space's Transcripts pill (`GET
+ * /spaces/{uuid}/recording-notes`, agreed with Backend 15 December 2026): its
+ * title, the note, the recording it was written from, the channel it was
+ * recorded in, and who recorded it. Only notes the viewer may read, newest
+ * recording first.
+ */
+export interface SpaceRecordingNote {
+  /**
+   * The meeting or lecture's own title, without the note's "Notes:" prefix;
+   * it follows a rename of the note (Backend 115f442a, Arthur 16 December
+   * 2026). Absent from servers before it.
+   */
+  title?: string;
+  note: {
+    id: number;
+    slug: string;
+    title: string;
+    /** About 200 characters of the note's text, plain. */
+    excerpt: string;
+    created_at: string;
+    updated_at: string;
+  };
+  recording: {
+    uuid: string;
+    title: string;
+    duration_seconds: number | null;
+    speaker_count: number | null;
+    created_at: string;
+    /** Where it was recorded: a Room or a call (Backend b5607bf9). */
+    source: RecordingSource | null;
+    /** "Room" or "Call". */
+    source_label: string | null;
+    /** `false` when the audio is gone: the row shows no Play. */
+    has_audio: boolean;
+    /** The channel message that holds the recording, for "Open in channel". */
+    message_uuid: string | null;
+    /** Equals `message_uuid` when there is a channel message, else `null`. */
+    message_ref: string | null;
+  };
+  channel: {
+    uuid: string;
+    /** A thread's own title; `parent` names its channel. */
+    name: string;
+    /** A thread carries its parent channel's value. */
+    visibility: ChannelVisibility;
+    is_thread: boolean;
+    /** The channel a thread sits in; `null` for a channel. */
+    parent: { uuid: string; name: string } | null;
+  };
+  /** The recording message's author; `null` when it is gone. No email. */
+  recorded_by: { uuid: string; name: string; username: string | null; avatar_url: string | null } | null;
+}
+
+export type SpaceRecordingNoteListResponse = LengthAwareResponse<SpaceRecordingNote>;

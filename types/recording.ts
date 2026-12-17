@@ -232,6 +232,12 @@ export interface RecordingMessageMeta {
   speaker_count: number | null;
   audio_file: RecordingFileRef | null;
   transcript_file: RecordingFileRef | null;
+  /**
+   * The full transcript as a Lawexa note, which opens in the Note view with
+   * its export and download (Arthur, 16 December 2026, thread 04425e8e).
+   * `null` or absent for a recording without one: the Word file stays.
+   */
+  transcript_note?: { id?: number; uuid?: string; slug: string } | null;
   /** Absent on messages from before f1204b64, which were posted only when done. */
   stage?: RecordingStage;
   live_notes?: RecordingLiveNotes | null;

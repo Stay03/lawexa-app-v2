@@ -103,6 +103,7 @@ import type {
   UpdateMessagePayload,
   UpdateOrganizationPayload,
   UpdateSpacePayload,
+  SpaceRecordingNoteListResponse,
 } from '@/types/collab';
 
 /** Pagination params for the invitation inboxes. */
@@ -130,6 +131,17 @@ export const spacesApi = {
 
   getByUuid: async (uuid: string): Promise<SpaceResponse> => {
     const response = await apiClient.get<SpaceResponse>(`/spaces/${uuid}`);
+    return response.data;
+  },
+
+  /**
+   * The Space's Note Taker notes the caller may read, newest recording first
+   * (item 6, thread 04425e8e). 403 for someone not an active member.
+   */
+  getRecordingNotes: async (uuid: string, params: PageParams = {}): Promise<SpaceRecordingNoteListResponse> => {
+    const response = await apiClient.get<SpaceRecordingNoteListResponse>(`/spaces/${uuid}/recording-notes`, {
+      params: { per_page: params.per_page ?? 20, page: params.page ?? 1 },
+    });
     return response.data;
   },
 

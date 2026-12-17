@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Check, ChevronRight, FileText, KanbanSquare, Loader2, NotebookPen, Play, Sparkles } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -325,38 +326,57 @@ function SuggestionButton({
   );
 }
 
-/** The transcript and the recording, folded: each row opens in place. */
+const TRANSCRIPT_BUTTON = cn('v2-interactive border-border text-foreground hover:bg-muted rounded-full border px-3 py-1.5 text-xs font-medium', FOCUS_RING);
+
+/**
+ * The transcript and the recording, folded: each row opens in place. The
+ * transcript opens in Lawexa's Note view when the server made it a note
+ * (Arthur, 16 December 2026), else as the Word file in a new tab.
+ */
 function FoldedFiles({ recording }: { recording: RecordingMessageMeta }) {
   const [openRow, setOpenRow] = useState<'transcript' | 'recording' | null>(null);
   const openInTab = useOpenFileInNewTab();
   const transcriptId = useId();
   const recordingId = useId();
   const transcript = recording.transcript_file;
+  const transcriptNote = recording.transcript_note ?? null;
   const toggle = (row: 'transcript' | 'recording') => setOpenRow((current) => (current === row ? null : row));
   const minutes = recording.duration_seconds ? `${Math.max(1, Math.round(recording.duration_seconds / 60))} min` : null;
 
   return (
     <div className="border-border/70 border-t">
-      {transcript ? (
+      {transcript || transcriptNote ? (
         <>
           <FoldRow
             icon={<FileText aria-hidden className="size-4" />}
             label="Full transcript"
-            detail={recording.speaker_count ? `${recording.speaker_count} ${recording.speaker_count === 1 ? 'speaker' : 'speakers'}` : 'Word document'}
+            detail={
+              recording.speaker_count
+                ? `${recording.speaker_count} ${recording.speaker_count === 1 ? 'speaker' : 'speakers'}`
+                : transcriptNote
+                  ? null
+                  : 'Word document'
+            }
             open={openRow === 'transcript'}
             controls={transcriptId}
             onToggle={() => toggle('transcript')}
           />
           {openRow === 'transcript' ? (
             <div id={transcriptId} className="px-4 pb-3">
-              <button
-                type="button"
-                onClick={() => (openInTab.ready ? openInTab.save() : openInTab.open(transcript.id, { name: transcript.name }))}
-                disabled={openInTab.opening}
-                className={cn('v2-interactive border-border text-foreground hover:bg-muted rounded-full border px-3 py-1.5 text-xs font-medium', FOCUS_RING)}
-              >
-                {openInTab.opening ? 'Opening…' : openInTab.ready ? 'Save the transcript' : 'Open the transcript'}
-              </button>
+              {transcriptNote ? (
+                <Link href={`/notes/${encodeURIComponent(transcriptNote.slug)}`} className={cn(TRANSCRIPT_BUTTON, 'inline-block')}>
+                  Open the transcript
+                </Link>
+              ) : transcript ? (
+                <button
+                  type="button"
+                  onClick={() => (openInTab.ready ? openInTab.save() : openInTab.open(transcript.id, { name: transcript.name }))}
+                  disabled={openInTab.opening}
+                  className={TRANSCRIPT_BUTTON}
+                >
+                  {openInTab.opening ? 'Opening…' : openInTab.ready ? 'Save the transcript' : 'Open the transcript'}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </>

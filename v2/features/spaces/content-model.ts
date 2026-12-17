@@ -37,7 +37,7 @@ export type SpaceItemKind = SpaceItemRef['type'];
 
 /** The space home's pills that list items; `people` is the roster, `radars`
  *  and `tasks` their own lists. */
-export type SpaceContentTab = Exclude<SpaceTab, 'people' | 'radars' | 'tasks'>;
+export type SpaceContentTab = Exclude<SpaceTab, 'people' | 'radars' | 'tasks' | 'transcripts'>;
 
 /** Whether the viewer may take items out of this space: its content Owner. */
 export function canRemoveFromSpace(space: Pick<Space, 'my_content_role'>): boolean {

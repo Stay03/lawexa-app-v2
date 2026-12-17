@@ -138,22 +138,27 @@ export function createSpaceKind(
  *  list of everything (`all`), one kind of it, the space's Radars (`radars`,
  *  Radar in Spaces, 26 October 2026), the space's task board (`tasks`,
  *  thread 7aa0c6d8, 28 October 2026), or the members and, for whoever manages
- *  them, the invited and the asked-to-join (`people`). Channels are not a
- *  pill: the space rail keeps them. */
-export type SpaceTab = 'all' | 'conversations' | 'tasks' | 'folders' | 'radars' | 'people';
+ *  them, the invited and the asked-to-join (`people`). The Note Taker's
+ *  sessions from the space's channels (`transcripts`, Arthur's option 1, 15
+ *  December 2026, renamed from Notes on 16 December so it is not taken for
+ *  the Library's notes, thread 04425e8e). Channels are not a pill: the space
+ *  rail keeps them. */
+export type SpaceTab = 'all' | 'conversations' | 'tasks' | 'folders' | 'transcripts' | 'radars' | 'people';
 
 /** The pills, in the order the home draws them. No Files pill (Stay, 22
  *  October 2026, 23:58Z: "There will be only folder tab no need for files"):
  *  Folders lists the space's files in no folder under its folders. Tasks
  *  follows Conversations, the work it tracks (the task board design,
- *  5dde1944). Radars sits before People (the Radar in Spaces plan, section 8). */
-export const SPACE_TABS: readonly SpaceTab[] = ['all', 'conversations', 'tasks', 'folders', 'radars', 'people'];
+ *  5dde1944). Transcripts follows Folders, the space's other kept things. Radars
+ *  sits before People (the Radar in Spaces plan, section 8). */
+export const SPACE_TABS: readonly SpaceTab[] = ['all', 'conversations', 'tasks', 'folders', 'transcripts', 'radars', 'people'];
 
 export const SPACE_TAB_LABELS: Readonly<Record<SpaceTab, string>> = {
   all: 'All',
   conversations: 'Conversations',
   tasks: 'Tasks',
   folders: 'Folders',
+  transcripts: 'Transcripts',
   radars: 'Radars',
   people: 'People',
 };
@@ -169,10 +174,12 @@ export function defaultSpaceTab(): SpaceTab {
  * never lands on nothing. That includes the two ids the tab strip used to
  * write: `channels` (the old lobby) and `chats` (the old Conversations tab,
  * the page every space opened on), which both now open the one list. The old
- * Files pill (`files`) opens Folders, where those files are now.
+ * Files pill (`files`) opens Folders, where those files are now, and the
+ * Notes pill's id (`notes`) opens Transcripts, its new name.
  */
 export function parseSpaceTab(raw: string | null | undefined): SpaceTab {
   if (raw === 'files') return 'folders';
+  if (raw === 'notes') return 'transcripts';
   return SPACE_TABS.find((tab) => tab === raw) ?? defaultSpaceTab();
 }
 

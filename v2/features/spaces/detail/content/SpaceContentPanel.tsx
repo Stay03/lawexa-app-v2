@@ -74,6 +74,7 @@ import { SpacePeoplePanel } from '../people/SpacePeoplePanel';
 import { newSpaceRadarHref } from '../radars/radar-rows';
 import { SpaceRadarsPanel } from '../radars/SpaceRadarsPanel';
 import { SpaceTasksPanel } from '../tasks/SpaceTasksPanel';
+import { SpaceTranscriptsPanel } from '../transcripts/SpaceTranscriptsPanel';
 import { DeleteSpaceFileDialog } from './DeleteSpaceFileDialog';
 import { RemoveFromSpaceDialog } from './RemoveFromSpaceDialog';
 import { SPACE_COMPOSER_PLACEHOLDER, SPACE_RADAR_COMPOSER_PLACEHOLDER, SpaceChatDock } from './SpaceChatDock';
@@ -183,9 +184,9 @@ export function SpaceContentPanel({
   // in the list, which a new pill remounts: a file still uploading keeps its
   // row in the tray. No search (Stay, 17 October 2026, 19:11 UTC; Arthur,
   // 22:31 UTC: "remove it").
-  // People, Tasks and Radars are their own lists: the feed's read waits.
+  // People, Tasks, Transcripts and Radars are their own lists: the feed's read waits.
   const ownList = OWN_LIST_TABS.has(tab);
-  const listTab: SpaceContentTab = tab === 'people' || tab === 'radars' || tab === 'tasks' ? 'all' : tab;
+  const listTab: SpaceContentTab = tab === 'people' || tab === 'radars' || tab === 'tasks' || tab === 'transcripts' ? 'all' : tab;
   const type = FEED_TYPE[listTab];
   const query = useInfiniteQuery({
     ...spacesQueries.items(space.uuid, { viewerId, type, rooms }),
@@ -282,6 +283,8 @@ export function SpaceContentPanel({
       <SpaceRadarsPanel spaceUuid={space.uuid} canAdd={access.canAdd} />
     ) : tab === 'tasks' ? (
       <SpaceTasksPanel spaceUuid={space.uuid} canEdit={access.canAdd} rooms={rooms} />
+    ) : tab === 'transcripts' ? (
+      <SpaceTranscriptsPanel spaceUuid={space.uuid} />
     ) : (
       <SpaceFeed
         // A new pill is a new list: a fresh mount, so its rows enter once.
@@ -416,7 +419,7 @@ const FEED_TYPE: Readonly<Record<SpaceContentTab, SpaceItemsType | undefined>> =
 };
 
 /** The pills that draw their own list, not the feed: no feed read, no file drop. */
-const OWN_LIST_TABS: ReadonlySet<SpaceTab> = new Set<SpaceTab>(['people', 'radars', 'tasks']);
+const OWN_LIST_TABS: ReadonlySet<SpaceTab> = new Set<SpaceTab>(['people', 'radars', 'tasks', 'transcripts']);
 
 /** The pills the Space's message box shows on. */
 const DOCK_TABS: ReadonlySet<SpaceTab> = new Set<SpaceTab>(['all', 'conversations', 'folders', 'radars']);

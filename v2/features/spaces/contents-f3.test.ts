@@ -278,13 +278,13 @@ test('no em dash in the new UI strings', () => {
   }
 });
 
-test('the pills are All, Conversations, Tasks, Folders, Radars and People; old tab ids open All, the old Files opens Folders', () => {
+test('the pills are All, Conversations, Tasks, Folders, Transcripts, Radars and People; old tab ids open All, the old Files opens Folders', () => {
   // No Files pill (Stay, 22 October 2026, 23:58Z): Folders lists the files in no folder.
   // Radars before People (Radar in Spaces, 26 October 2026). Tasks after
   // Conversations (the task board, 28 October 2026).
   assert.deepEqual(
     SPACE_TABS.map((tab) => SPACE_TAB_LABELS[tab]),
-    ['All', 'Conversations', 'Tasks', 'Folders', 'Radars', 'People'],
+    ['All', 'Conversations', 'Tasks', 'Folders', 'Transcripts', 'Radars', 'People'],
   );
   for (const old of ['chats', 'channels', null, 'nonsense']) assert.equal(parseSpaceTab(old), 'all');
   assert.equal(parseSpaceTab('files'), 'folders');

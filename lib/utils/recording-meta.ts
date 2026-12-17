@@ -138,6 +138,7 @@ export function readRecordingMeta(metadata: unknown): RecordingMessageMeta | nul
   const stage = STAGES.find((entry) => entry === meta.stage);
   const live = readLiveNotes(meta.live_notes);
   const notes = readFinishedNotes(meta.notes);
+  const transcriptNote = readTranscriptNote(meta.transcript_note);
   return {
     recording_uuid: meta.recording_uuid,
     duration_seconds: number(meta.duration_seconds),
@@ -148,5 +149,22 @@ export function readRecordingMeta(metadata: unknown): RecordingMessageMeta | nul
     ...(stage && { stage }),
     ...(live && { live_notes: live }),
     ...(notes && { notes }),
+    ...(transcriptNote && { transcript_note: transcriptNote }),
+  };
+}
+
+/**
+ * The transcript's own note (Backend bb0fa194, Arthur 16 December 2026):
+ * `{id, uuid, slug}`, or null for a reader who may not open it. Anything
+ * without a slug is no link.
+ */
+export function readTranscriptNote(value: unknown): RecordingMessageMeta['transcript_note'] {
+  if (!value || typeof value !== 'object') return null;
+  const entry = value as Record<string, unknown>;
+  if (typeof entry.slug !== 'string' || entry.slug.trim() === '') return null;
+  return {
+    slug: entry.slug,
+    ...(typeof entry.id === 'number' && { id: entry.id }),
+    ...(typeof entry.uuid === 'string' && { uuid: entry.uuid }),
   };
 }
