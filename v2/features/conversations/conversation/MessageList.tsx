@@ -33,6 +33,7 @@ import {
   isLineGroup,
   lastQuestionGroupIndex,
   lastTurnGroupIndex,
+  sendStepsOfNotes,
   turnEndPlaces,
   type MessageGroup,
 } from './message-groups';
@@ -47,6 +48,7 @@ import { spaceMarks } from './space-marks';
 import { HandoverRow } from './rows/HandoverRow';
 import { ErrorRow } from './rows/ErrorRow';
 import { EventLineRow } from './rows/EventLineRow';
+import { HandoffNote } from './agents/HandoffNote';
 import { BackgroundJobsLabel } from './background-jobs/BackgroundJobsLabel';
 import { AgentRoster } from './agents/AgentRoster';
 import { CompactToolChain } from './tools/CompactToolChain';
@@ -472,6 +474,9 @@ export function MessageList({
   const citedSections = useMemo(() => citedSectionsByGroup(groups), [groups]);
   // Where each question's turn ends: the agents Lawexa messaged in it are drawn there (C1).
   const turnEnds = useMemo(() => turnEndPlaces(groups, savedIdOf), [groups]);
+  // A turn's steps that only sent its handoff note to agents, by the note's group (sendStepsOfNotes).
+  const sendSteps = useMemo(() => sendStepsOfNotes(groups, turnEnds), [groups, turnEnds]);
+  const sendStepsHeld = useMemo(() => new Set(sendSteps.values()), [sendSteps]);
   // A space chat's date separators and Lawexa marks (space-marks.ts); a
   // personal chat draws neither.
   const marks = useMemo(() => (showAuthors ? spaceMarks(groups) : null), [groups, showAuthors]);
@@ -799,7 +804,8 @@ export function MessageList({
                 )}
               >
                 {groups.map((group, gi) => {
-                  const row = (
+                  // One group's row, by its place (a turn's send steps are drawn with its handoff note).
+                  const rowAt = (group: MessageGroup, gi: number) => (
                     <GroupRow
                       group={group}
                       citedSections={citedSections[gi]}
@@ -839,6 +845,31 @@ export function MessageList({
                       redacted={redacted}
                     />
                   );
+                  const row = rowAt(group, gi);
+                  // The turn's send steps ("Wrote to Issue Spotter") are drawn with its handoff note, below.
+                  const sentBy = sendSteps.get(gi);
+                  const heldForNote = sendStepsHeld.has(gi);
+                  const noteSteps = sentBy === undefined ? undefined : groups[sentBy];
+                  const handoff =
+                    sentBy === undefined ? (
+                      row
+                    ) : (
+                      <>
+                        {rowAt(groups[sentBy], sentBy)}
+                        {row}
+                      </>
+                    );
+                  // With agents under it, the note reads as Lawexa's row in their chain (v4): its face, its words,
+                  // "Sent to …", and no actions. A note still being written keeps its own row until it lands.
+                  const note =
+                    group.type === 'single' && group.message.role === 'assistant' && !group.message.isStreaming ? (
+                      <HandoffNote
+                        messageId={group.message.id}
+                        savedId={savedIdOf(group.message)}
+                        content={group.message.content}
+                        sent={noteSteps?.type === 'tool-chain' ? noteSteps.messages : []}
+                      />
+                    ) : null;
                   return (
                     <Fragment key={groupKey(group, gi)}>
                       {marks?.[gi]?.day ? <DaySeparator label={dayLabel(marks[gi].day, nowMinute)} /> : null}
@@ -848,8 +879,8 @@ export function MessageList({
                       {/* The answer of a turn that asked agents folds with them, as the chain's first item (Stay,
                           17 December 2026: "I've asked issue spotter should fold too"). Every answer that ends a
                           turn sits in the same place whether or not it asked any, so rows arriving never move it. */}
-                      {turnEnds.has(gi) && foldsWithAgents(group) ? (
-                        <AgentRoster messageId={turnEnds.get(gi) ?? null} handoff={row} />
+                      {heldForNote ? null : turnEnds.has(gi) && foldsWithAgents(group) ? (
+                        <AgentRoster messageId={turnEnds.get(gi) ?? null} handoff={handoff} handoffNote={note} />
                       ) : (
                         <>
                           {isAgentReturnLine(group) ? null : row}

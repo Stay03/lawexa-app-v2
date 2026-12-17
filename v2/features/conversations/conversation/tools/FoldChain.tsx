@@ -46,6 +46,7 @@ export function FoldChain({
   railClassName = 'left-[9px] top-6',
   buttonClassName = 'gap-2',
   clipOnlyToFold = false,
+  oneLine = false,
 }: {
   /** Long enough to fold: the summary shows and the earlier items fold behind it. */
   collapsible: boolean;
@@ -68,6 +69,12 @@ export function FoldChain({
    * not there. The tool chain clips always, as it always has.
    */
   clipOnlyToFold?: boolean;
+  /**
+   * Keep the summary on one line: the label ends in an ellipsis and "· show all" and the chevron never wrap. The
+   * agents' summary names agents and can run long on a phone (Techlead, 17 December 2026); the tool chain's is
+   * unchanged.
+   */
+  oneLine?: boolean;
 }) {
   const open = !collapsible || showAll;
   return (
@@ -83,12 +90,17 @@ export function FoldChain({
             aria-expanded={showAll}
             className={cn(
               'v2-interactive text-muted-foreground hover:text-foreground -mx-1.5 flex min-h-8 items-center rounded-md px-1.5 py-0.5 text-left transition-colors',
+              oneLine && 'max-w-full min-w-0',
               buttonClassName,
             )}
           >
             {marker}
-            <span className="text-sm">{label}</span>
-            {!showAll && <span className="text-muted-foreground/60 text-[11px]">· show all</span>}
+            <span className={cn('text-sm', oneLine && 'min-w-0 truncate')}>{label}</span>
+            {!showAll && (
+              <span className={cn('text-muted-foreground/60 text-[11px]', oneLine && 'shrink-0 whitespace-nowrap')}>
+                · show all
+              </span>
+            )}
             <ChevronDown
               aria-hidden
               className={cn(

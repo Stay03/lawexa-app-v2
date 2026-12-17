@@ -238,7 +238,7 @@ test('the agents’ rows go after the answer of the turn that called them, befor
   assert.match(list, /const turnEnds = useMemo\(\(\) => turnEndPlaces\(groups, savedIdOf\), \[groups\]\);/);
   // The turn's answer folds with the agents it asked, as their chain's first item (Stay, 17 December 2026); a turn
   // not answered yet keeps its question where it is, with the agents after it.
-  assert.match(list, /\{turnEnds\.has\(gi\) && foldsWithAgents\(group\) \? \(\s*<AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} handoff=\{row\} \/>/);
+  assert.match(list, /\{heldForNote \? null : turnEnds\.has\(gi\) && foldsWithAgents\(group\) \? \(\s*<AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} handoff=\{handoff\} handoffNote=\{note\} \/>/);
   assert.match(list, /\{isAgentReturnLine\(group\) \? null : row\}\s*\{turnEnds\.has\(gi\) \? <AgentRoster messageId=\{turnEnds\.get\(gi\) \?\? null\} \/> : null\}/);
 });
 
@@ -335,7 +335,7 @@ test('the agents fold like the tool calls, with the most recent in front (Stay, 
   assert.match(deck, /const collapsible = foldsAway\(rows, parent === undefined\);/);
   assert.match(deck, /const front = collapsible && !showAll \? frontAgent\(rows\) : null;/);
   // The turn that asked them is the chain's first item.
-  assert.match(deck, /\{handoff \? <div key="handoff">\{handoff\}<\/div> : null\}/);
+  assert.match(deck, /\{handoff \? <div key="handoff">\{rows\.length > 0 && handoffNote \? handoffNote : handoff\}<\/div> : null\}/);
   // A row: face, name, "Agent" only on an agent Lawexa asked itself (no helper tag: "Remove the helper to issue
   // spotter"), its clock while it works, its menu, one line.
   assert.match(deck, /\{top \? \(\s*<span[^>]*>Agent<\/span>\s*\) : null\}/);

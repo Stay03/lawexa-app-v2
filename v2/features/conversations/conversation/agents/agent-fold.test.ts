@@ -7,7 +7,8 @@ import type { AgentChainEntry } from '@/types/agent-chain';
 import { chainRowsByMessage } from './agent-chain';
 import { foldLabel, foldsAway, frontAgent, treeOrder } from './agent-fold';
 import { agentsPill } from './agents-pill';
-import { HANDOFF_NOTE_MAX, foldsWithAgents, isAgentReturnLine, type MessageGroup } from '../message-groups';
+import { HANDOFF_NOTE_MAX, foldsWithAgents, isAgentReturnLine, sendStepsOfNotes, type MessageGroup } from '../message-groups';
+import { sentToWords } from './agent-model';
 
 /* The agents folded like the tool calls (Stay, 17 December 2026, thread b69ffd33). TEST DATA. */
 
@@ -208,4 +209,35 @@ test('Lawexa’s return from agents draws no line; other returns, a give-up and 
   assert.equal(isAgentReturnLine(line({ jobs: [] })), false);
   assert.equal(isAgentReturnLine(line({ jobs: [agent], stoppedForHeld: true })), false);
   assert.equal(isAgentReturnLine(line({ jobs: [agent], eventType: 'background_job_unanswered' })), false);
+});
+
+test('inside the chain the handoff note is Lawexa’s row: its face, the note, who it was sent to, no actions', () => {
+  // The steps that only sent the note go with it; a chain that also looked something up stays where it is.
+  const step = (name: string, agent: string, result?: string) =>
+    ({ id: `t-${agent}`, role: 'tool', toolName: name, toolParameters: { agent }, toolStatus: 'complete', toolResult: result ? { data: { agent_conversation: { agent: { name: result } } } } : undefined }) as never;
+  const note = { type: 'single', message: { id: 'msg_2', role: 'assistant', content: 'TEST DATA I’ve asked Issue Spotter.', timestamp: new Date(0) } } as unknown as MessageGroup;
+  const question = { type: 'single', message: { id: 'u1', role: 'user', content: 'TEST DATA', timestamp: new Date(0) } } as unknown as MessageGroup;
+  const sends = { type: 'tool-chain', messages: [step('message_agent', 'issue-spotter', 'Issue Spotter')] } as unknown as MessageGroup;
+  const mixed = { type: 'tool-chain', messages: [step('search_cases', 'x'), step('message_agent', 'issue-spotter')] } as unknown as MessageGroup;
+  assert.deepEqual([...sendStepsOfNotes([question, sends, note], new Map([[2, 1]])).entries()], [[2, 1]]);
+  assert.equal(sendStepsOfNotes([question, mixed, note], new Map([[2, 1]])).size, 0);
+  assert.equal(sendStepsOfNotes([question, note], new Map([[1, 1]])).size, 0);
+  // Who it was sent to: the tool's own name for the agent, else the slug's; each once.
+  assert.equal(sentToWords([step('message_agent', 'issue-spotter', 'Issue Spotter')] as never), 'Issue Spotter');
+  assert.equal(sentToWords([step('message_agent', 'issue-spotter'), step('message_agent', 'case-finder'), step('message_agent', 'issue-spotter')] as never), 'Issue Spotter and Case Finder');
+  assert.equal(sentToWords([]), null);
+  const row = here('agents', 'HandoffNote.tsx');
+  assert.match(row, />\s*L\s*<\/span>/);
+  assert.match(row, /Sent to \{sentTo\}/);
+  assert.doesNotMatch(row, /Copy|TurnFooter|MessageActions/);
+  // The row only once agents sit under it; a note still being written keeps its own row.
+  assert.match(here('MessageList.tsx'), /group\.message\.role === 'assistant' && !group\.message\.isStreaming \? \(\s*<HandoffNote/);
+});
+
+test('the agents’ summary stays on one line on a phone; the tool chain’s is unchanged', () => {
+  const fold = here('tools', 'FoldChain.tsx');
+  assert.match(fold, /<span className=\{cn\('text-sm', oneLine && 'min-w-0 truncate'\)\}>\{label\}<\/span>/);
+  assert.match(fold, /oneLine && 'shrink-0 whitespace-nowrap'/);
+  assert.match(here('agents', 'AgentRoster.tsx'), /clipOnlyToFold\s+oneLine\s/);
+  assert.doesNotMatch(here('tools', 'CompactToolChain.tsx'), /oneLine/);
 });

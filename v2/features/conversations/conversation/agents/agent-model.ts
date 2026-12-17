@@ -53,3 +53,22 @@ export function messageAgentStep(
   const name = calledAgentName(result) ?? (slug ? agentNameFromSlug(slug) : 'another agent');
   return { action: isComplete ? `Wrote to ${name}` : `Writing to ${name}` };
 }
+
+/**
+ * Who a turn's `message_agent` steps sent its note to, each once and in order
+ * ("Issue Spotter", "Issue Spotter and Case Finder"): the agent the tool
+ * answered with, else the one named from the slug in the call.
+ */
+export function sentToWords(
+  steps: readonly { toolParameters: Record<string, unknown>; toolResult?: { data?: unknown } }[],
+): string | null {
+  const names: string[] = [];
+  for (const step of steps) {
+    const slug = typeof step.toolParameters.agent === 'string' ? step.toolParameters.agent : '';
+    const name = calledAgentName(step.toolResult) ?? (slug ? agentNameFromSlug(slug) : null);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  if (names.length === 0) return null;
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}

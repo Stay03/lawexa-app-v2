@@ -6,6 +6,7 @@ import {
   type HandoverMessage,
 } from '@/types/chat';
 import type { EngineMessage } from '@/v2/runtime/chat-engine';
+import { MESSAGE_AGENT_TOOL } from './agents/agent-model';
 
 /**
  * Message grouping (ported verbatim from v1's `groupMessages`). Consecutive tool
@@ -123,6 +124,29 @@ export function turnEndPlaces(
   });
   close();
   return places;
+}
+
+/**
+ * The steps that only sent a turn's handoff note to its agents ("Wrote to
+ * Issue Spotter"), by the note's group: the tool chain right before a note
+ * that folds with its agents, when every step in it is `message_agent`. They
+ * are drawn with the note, as "Sent to Issue Spotter" under it once agents sit
+ * under it (v4 pictures, Techlead 17 December 2026). A chain that also looked
+ * things up stays where it is.
+ */
+export function sendStepsOfNotes(
+  groups: readonly MessageGroup[],
+  turnEnds: ReadonlyMap<number, number>,
+): ReadonlyMap<number, number> {
+  const steps = new Map<number, number>();
+  for (const index of turnEnds.keys()) {
+    const before = groups[index - 1];
+    if (!foldsWithAgents(groups[index]) || before?.type !== 'tool-chain') continue;
+    if (before.messages.length > 0 && before.messages.every((step) => step.toolName === MESSAGE_AGENT_TOOL)) {
+      steps.set(index, index - 1);
+    }
+  }
+  return steps;
 }
 
 /** The longest answer that still reads as a handoff note ("I've asked Issue Spotter to check the dates."). */

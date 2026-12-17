@@ -56,11 +56,14 @@ export function AgentRoster({
   messageId,
   parent,
   handoff,
+  handoffNote = null,
 }: {
   messageId: number | null;
   parent?: ChainParent;
   /** The turn that asked the agents; it folds with them. */
   handoff?: ReactNode;
+  /** The same turn as Lawexa's row in the chain (HandoffNote), drawn once agents sit under it. */
+  handoffNote?: ReactNode;
 }) {
   const held = useAgentRowsOf(messageId, parent);
   const chatId = held?.conversationId ?? null;
@@ -98,9 +101,10 @@ export function AgentRoster({
         railClassName="left-[15.5px] top-7"
         buttonClassName="gap-3.5"
         clipOnlyToFold
+        oneLine
         earlier={
           <div className={cn('flex flex-col gap-5', front && 'pb-5')}>
-            {handoff ? <div key="handoff">{handoff}</div> : null}
+            {handoff ? <div key="handoff">{rows.length > 0 && handoffNote ? handoffNote : handoff}</div> : null}
             {folded.map((row) => (
               <AgentRow key={row.node.conversationId} row={row} onTurnEnd={onTurnEnd} />
             ))}
