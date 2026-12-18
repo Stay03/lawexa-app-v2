@@ -171,7 +171,7 @@ function AgentRow({ row, onTurnEnd }: { row: TreeRow; onTurnEnd: () => void }) {
         {agentInitials(node.name)}
       </span>
       <div className="flex h-6 min-w-0 items-center gap-2">
-        <span className="max-w-[60%] shrink-0 truncate text-[15px] font-medium">{node.name}</span>
+        <span className="max-w-[60%] shrink-0 truncate text-[15px] font-semibold">{node.name}</span>
         <span aria-hidden className="text-border shrink-0">
           ·
         </span>
