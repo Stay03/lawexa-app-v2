@@ -110,3 +110,8 @@ test('Pause never opens the phone keyboard: the paused words take the focus only
   assert.doesNotMatch(paused, /^\s*autoFocus(=\{[^}]*\})?\s*$/m);
   assert.doesNotMatch(panel, /\.focus\(/);
 });
+
+test('beside the agents’ Stop, Dictate shows on a computer only, so the phone placeholder stays on one line (Lucy, 18 December 2026)', () => {
+  const box = read(...BOXES['the chat page and case chat']);
+  assert.match(box, /<DictateButton\s+onStart=\{startDictation\}\s+disabled=\{isSubmitting \|\| disabled\}\s+className=\{dictatePlace !== 'beside' \? 'max-sm:hidden' : undefined\}/);
+});

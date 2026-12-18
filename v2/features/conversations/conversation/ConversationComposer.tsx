@@ -1142,9 +1142,15 @@ export function ConversationComposer({
                 <TakeNotesButton state={recording} recorder={recorder} disabled={ownTurnRunning || isSubmitting || disabled} />
               ) : null}
 
+              {/* Beside the agents' Stop on a computer only: on a phone the two buttons left "Ask a follow-up" too
+                  narrow and it wrapped (Lucy, 18 December 2026). Dictate is back there once the agents finish. */}
               {(dictatePlace === 'beside' || (offerDictate && stopsAgents)) && !(isStreaming && canStop) ? (
                 <PromptInputAction tooltip="Dictate">
-                  <DictateButton onStart={startDictation} disabled={isSubmitting || disabled} />
+                  <DictateButton
+                    onStart={startDictation}
+                    disabled={isSubmitting || disabled}
+                    className={dictatePlace !== 'beside' ? 'max-sm:hidden' : undefined}
+                  />
                 </PromptInputAction>
               ) : null}
 
