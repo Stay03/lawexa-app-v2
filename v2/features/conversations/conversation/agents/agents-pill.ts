@@ -16,7 +16,11 @@ export interface AgentsPillModel {
   line: string;
   /** How deep each agent of the newest asking turn sits, for its small faces (0 = asked by Lawexa). */
   levels: readonly number[];
-  /** The first call of the newest asking turn: the line's clock counts from it. */
+  /**
+   * The first call the newest asking turn made: the line's clock counts from it. Only that turn's own agents
+   * count; a helper nests under its agent whatever turn last called it, and one from an earlier question set the
+   * clock hours back (Lucy, 18 December 2026: "2:43:29" beside a row at "0:06").
+   */
   startedAt: number | null;
   /** Agents still at work: Stop ends them. Otherwise Lawexa writes, and the box's own Stop ends that turn. */
   working: boolean;
@@ -50,7 +54,8 @@ export function agentsPill(
   const byMessage = chainRowsByMessage(chain, conversationId);
   if (byMessage.size === 0) return null;
   const newest = Math.max(...byMessage.keys());
-  const tree = treeOrder(byMessage.get(newest) ?? []);
+  const asked = byMessage.get(newest) ?? [];
+  const tree = treeOrder(asked);
   const nodes = tree.map((row) => row.node);
   const working = chain.chain_open && nodes.some((node) => !settled(node));
   const writing = !working && isStreaming && answersAfter(messages, newest);
@@ -58,7 +63,7 @@ export function agentsPill(
   return {
     line: pillLine(working ? nodes : [], chain.held_messages.length),
     levels: tree.map((row) => row.level),
-    startedAt: deckStartedAt(nodes),
+    startedAt: deckStartedAt(asked),
     working,
   };
 }

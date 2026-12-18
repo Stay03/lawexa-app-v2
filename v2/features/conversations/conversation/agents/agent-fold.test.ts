@@ -134,6 +134,15 @@ test('the line over the box counts the agents at work, then says Lawexa writes f
   assert.equal(pill([], false), null);
 });
 
+test('the line’s clock counts from the newest question’s own call, not from an older helper under it', () => {
+  // A second question asks Issue Spotter again; this morning's Law Checker, long replied, still nests under it.
+  const askedAgain = entry({ id: 'spotter', parent: CHAT, depth: 1, name: 'Issue Spotter', state: 'running', calledAt: '2026-12-18T13:40:00Z', calledBy: 20 });
+  const oldHelper = entry({ id: 'checker', parent: 'spotter', depth: 2, name: 'Law Checker', state: 'replied', calledAt: '2026-12-18T10:57:00Z', calledBy: 10 });
+  const line = pill([askedAgain, oldHelper], true);
+  assert.equal(line?.line, '1 agent working');
+  assert.equal(line?.startedAt, Date.parse('2026-12-18T13:40:00Z'));
+});
+
 const here = (...parts: string[]) => readFileSync(join(process.cwd(), 'v2', 'features', 'conversations', 'conversation', ...parts), 'utf8');
 
 test('the tool calls and the agents share one fold, lifted from the tool chain as it was', () => {
