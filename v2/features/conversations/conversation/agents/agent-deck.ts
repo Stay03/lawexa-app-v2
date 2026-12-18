@@ -17,6 +17,8 @@ export type CardTone = 'working' | 'waiting' | 'done' | 'quiet' | 'failed';
 export interface CardStatus {
   words: string;
   tone: CardTone;
+  /** While it works, the lookup's action at the head of `words` ("Searching cases"), drawn as the tool chain draws a step's action. */
+  lead?: string;
 }
 
 /** What the agent's live stream has shown so far: its lookups, and whether its reply has started. */
@@ -100,7 +102,7 @@ export function cardStatus(node: CardNode, live: CardLive | null, wordsOf: StepW
     case 'running':
       // Known to have no turn running: no stream to follow.
       if (node.executionId === null && live === null) return { words: notRunningWords(node.children ?? []), tone: 'waiting' };
-      return { words: workingWords(live, wordsOf), tone: 'working' };
+      return withLead({ words: workingWords(live, wordsOf), tone: 'working' }, live, wordsOf);
     case 'waiting':
       return { words: node.waitingFor ? `Waiting on ${node.waitingFor}` : 'Waiting on its helper', tone: 'waiting' };
     case 'replied':
@@ -112,13 +114,22 @@ export function cardStatus(node: CardNode, live: CardLive | null, wordsOf: StepW
   }
 }
 
-/** "Replied with Law Checker in 2m 45s", "Replied in 40s"; a helper's "Replied to Issue Spotter". */
+/** The open lookup's action, where the working line starts with it. */
+function withLead(status: CardStatus, live: CardLive | null, wordsOf: StepWords): CardStatus {
+  const open = [...(live?.steps ?? [])].reverse().find((step) => !step.done);
+  const action = open ? wordsOf(open).action : null;
+  return action && status.words.startsWith(action) ? { ...status, lead: action } : status;
+}
+
+/** "Replied with Law Checker · 2m 45s", "Replied in 40s"; a helper's "Replied to Issue Spotter". */
 function repliedWords(node: CardNode, top: boolean): string {
   if (!top && node.askedBy) return `Replied to ${node.askedBy}`;
   const took = node.calledAt && node.repliedAt ? Date.parse(node.repliedAt) - Date.parse(node.calledAt) : Number.NaN;
-  const span = Number.isFinite(took) ? ` in ${spanWords(took)}` : '';
+  const span = Number.isFinite(took) ? spanWords(took) : null;
   const helpers = node.children ?? [];
-  return helpers.length ? `Replied with ${namesWords(helpers.map((child) => child.name))}${span}` : `Replied${span}`;
+  if (!helpers.length) return span ? `Replied in ${span}` : 'Replied';
+  const withWho = `Replied with ${namesWords(helpers.map((child) => child.name))}`;
+  return span ? `${withWho} · ${span}` : withWho;
 }
 
 /** "Law Checker", "Law Checker and Case Finder", "3 helpers". */

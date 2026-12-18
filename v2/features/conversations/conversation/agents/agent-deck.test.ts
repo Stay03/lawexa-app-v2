@@ -31,6 +31,17 @@ test('an open lookup wins over the reply and the finished ones', () => {
   assert.equal(workingWords(live, wordsOf), 'Reading a statute');
 });
 
+test('a working row marks the open lookup’s action as its lead, and only that', () => {
+  const node = { state: 'running' as const, waitingFor: null, executionId: 'exec' };
+  assert.deepEqual(cardStatus(node, { steps: [step({})], writing: false }, wordsOf), {
+    words: 'Searching cases · TEST DATA data breach',
+    tone: 'working',
+    lead: 'Searching cases',
+  });
+  assert.equal(cardStatus(node, { steps: [step({ done: true, resultCount: 3 })], writing: false }, wordsOf).lead, undefined);
+  assert.equal(cardStatus(node, { steps: [], writing: true }, wordsOf).lead, undefined);
+});
+
 test('a long line is cut at a word', () => {
   const words = workingWords({ steps: [step({ parameters: { query: 'TEST DATA damages for a health data breach under the Nigeria Data Protection Act' } })], writing: false }, wordsOf);
   assert.ok(words.length <= 49, words);
@@ -54,7 +65,7 @@ test('each state has its one line and its tone (Stay’s LawexaD design)', () =>
   const replied = '2026-12-17T15:02:45Z';
   assert.deepEqual(
     cardStatus({ ...base, state: 'replied', calledAt: called, repliedAt: replied, children: [{ name: 'Law Checker', state: 'replied' }] }, null, wordsOf),
-    { words: 'Replied with Law Checker in 2m 45s', tone: 'done' },
+    { words: 'Replied with Law Checker · 2m 45s', tone: 'done' },
   );
   assert.equal(cardStatus({ ...base, state: 'replied', calledAt: called, repliedAt: replied }, null, wordsOf).words, 'Replied in 2m 45s');
   assert.equal(cardStatus({ ...base, state: 'replied' }, null, wordsOf).words, 'Replied');

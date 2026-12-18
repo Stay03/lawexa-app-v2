@@ -336,10 +336,14 @@ test('the agents fold like the tool calls, with the most recent in front (Stay, 
   assert.match(deck, /const front = collapsible && !showAll \? frontAgent\(rows\) : null;/);
   // The turn that asked them is the chain's first item.
   assert.match(deck, /\{handoff \? <div key="handoff">\{rows\.length > 0 && handoffNote \? handoffNote : handoff\}<\/div> : null\}/);
-  // A row: face, name, "Agent" only on an agent Lawexa asked itself (no helper tag: "Remove the helper to issue
-  // spotter"), its clock while it works, its menu, one line.
-  assert.match(deck, /\{top \? \(\s*<span[^>]*>Agent<\/span>\s*\) : null\}/);
-  assert.doesNotMatch(deck, /Helper to/);
+  // A row is one line (option A, Stay 17 December 2026 23:17 UTC): face, name, status, its clock while it works,
+  // its menu. No "Agent" tag ("Remove that agent tag"), no box, no placeholder lines, no green.
+  assert.match(deck, /<div className="flex h-6 min-w-0 items-center gap-2">[\s\S]*?\{node\.name\}[\s\S]*?<RowLine status=\{status\} \/>/);
+  assert.doesNotMatch(deck, />Agent<|Helper to|DRAFT_LINES|animate-pulse|emerald|rounded-xl border/);
+  assert.match(deck, /'min-w-0 flex-1 truncate text-sm/);
+  // Lawexa's row and the agents' share one face size.
+  assert.match(deck, /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] font-bold/);
+  assert.match(here('agents', 'HandoffNote.tsx'), /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] font-bold/);
   assert.match(deck, /\{top && !settled\(node\) \? <RowClock calledAt=\{node\.calledAt\} \/> : null\}/);
   // The menu button shows on hover where there is hover, and always on a phone.
   assert.match(deck, /\[@media\(hover:hover\)\]:opacity-0 \[@media\(hover:hover\)\]:group-hover\/agent:opacity-100/);

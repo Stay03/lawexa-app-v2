@@ -8,9 +8,3 @@ export const FACE_FILL: Record<FaceTone, string> = {
   helper: 'bg-emerald-400 text-emerald-950 dark:bg-emerald-500',
   deep: 'bg-sky-400 text-sky-950 dark:bg-sky-500',
 };
-/** A working row's line takes its face's colour. */
-export const WORK_INK: Record<FaceTone, string> = {
-  agent: 'text-amber-700 dark:text-amber-300',
-  helper: 'text-emerald-700 dark:text-emerald-300',
-  deep: 'text-sky-700 dark:text-sky-300',
-};
