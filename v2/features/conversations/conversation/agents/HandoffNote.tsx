@@ -33,7 +33,7 @@ export function HandoffNote({
     <div data-message-id={savedId ?? undefined} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-3">
       <span
         aria-hidden
-        className="bg-background text-primary relative z-10 flex size-6 items-center justify-center rounded-full text-[9.5px] font-bold inset-ring-[1.5px] inset-ring-primary"
+        className="bg-background text-primary relative z-10 flex size-6 items-center justify-center rounded-full text-[9.5px] leading-none font-bold inset-ring-[1.5px] inset-ring-primary"
       >
         L
       </span>

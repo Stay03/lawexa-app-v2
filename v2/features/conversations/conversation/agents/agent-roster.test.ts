@@ -342,8 +342,8 @@ test('the agents fold like the tool calls, with the most recent in front (Stay, 
   assert.doesNotMatch(deck, />Agent<|Helper to|DRAFT_LINES|animate-pulse|emerald|rounded-xl border/);
   assert.match(deck, /'min-w-0 flex-1 truncate text-sm/);
   // Lawexa's row and the agents' share one face size.
-  assert.match(deck, /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] font-bold/);
-  assert.match(here('agents', 'HandoffNote.tsx'), /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] font-bold/);
+  assert.match(deck, /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] leading-none font-bold/);
+  assert.match(here('agents', 'HandoffNote.tsx'), /flex size-6 items-center justify-center rounded-full text-\[9\.5px\] leading-none font-bold/);
   assert.match(deck, /\{top && !settled\(node\) \? <RowClock calledAt=\{node\.calledAt\} \/> : null\}/);
   // The menu button shows on hover where there is hover, and always on a phone.
   assert.match(deck, /\[@media\(hover:hover\)\]:opacity-0 \[@media\(hover:hover\)\]:group-hover\/agent:opacity-100/);
