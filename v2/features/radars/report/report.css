@@ -176,37 +176,12 @@
   margin-block: 2em;
 }
 
-/* Tables scroll INSIDE their wrapper (`.report-table`, emitted by the
-   renderer) — the page body never scrolls horizontally. */
-.v2-radar-report .report-table {
-  overflow-x: auto;
-  /* A flick past the end of a wide table must stay in the table: at the end of
-     a scroller the browser hands the gesture on, and in a WebView that gesture
-     is the system back-swipe (mobile overhaul, phase 6). */
-  overscroll-behavior-x: contain;
-  max-width: 100%;
-}
-
-.v2-radar-report .report-prose table {
-  width: max-content;
-  min-width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9em;
-}
-
-.v2-radar-report .report-prose th,
-.v2-radar-report .report-prose td {
-  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-  padding: 0.5em 0.75em;
-  text-align: start;
-  vertical-align: top;
-}
-
-.v2-radar-report .report-prose th {
+/* Tables are the chat answer's table (ScrollTable, chat-table.css; Stay
+   picked look A for every table on 19 December 2026): they scroll sideways in
+   their own box, so the page body never does. They read in the sans voice
+   as in chat and threads, with lining figures: the body's old-style ones
+   ('onum' above) sat at uneven heights down a score column. */
+.v2-radar-report .report-prose .v2-chat-table {
   font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--muted-foreground);
-  background: color-mix(in oklch, var(--secondary) 60%, transparent);
+  font-feature-settings: 'kern', 'liga', 'calt';
 }

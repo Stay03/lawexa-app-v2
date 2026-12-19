@@ -60,6 +60,26 @@ test('a column with text among its numbers stays text', () => {
   assert.doesNotMatch(html, /v2-cell-num/);
 });
 
+/* Stay, 19 December 2026: in a squeezed thread table "85.3 / 88.9" went over
+ * 3 lines. A score with its partner is one figure: it lines up and never breaks. */
+test('a column of number pairs (F1 / precision) is marked as numbers; a pair with words is not', () => {
+  const html = render(
+    [
+      '| Test | Haiku | 23a |',
+      '| --- | --- | --- |',
+      '| December chats (110) | 92.8 / 92.3 | 85.3/88.9 |',
+      '| Group total | **92.9** / 92.6 | 82 |',
+    ].join('\n'),
+  );
+  assert.match(html, /<th class="v2-cell-num">Haiku<\/th>/);
+  assert.match(html, /<td class="v2-cell-num">92.8 \/ 92.3<\/td>/);
+  assert.match(html, /<td class="v2-cell-num">85.3\/88.9<\/td>/);
+  assert.match(html, /<td class="v2-cell-num"><strong>92.9<\/strong> \/ 92.6<\/td>/);
+  assert.match(html, /<th>Test<\/th>/);
+  const words = render(['| Score | Note |', '| --- | --- |', '| 92.8 / high | x |', '| 1 / 2 / 3 | y |'].join('\n'));
+  assert.doesNotMatch(words, /v2-cell-num/);
+});
+
 /* Lucy's live table, 25 October 2026 (1440 wide): both columns are long text.
  * Each used to keep 30rem at every width, so the table needed 960px in a 640px
  * card and cut the second column mid-word. The floor is now for a narrow frame

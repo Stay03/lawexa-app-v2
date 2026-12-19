@@ -1,13 +1,16 @@
 'use client';
 
 import { useMemo, type ComponentProps } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 
 import { cn } from '@/lib/utils';
 import { buildMentionChips } from '@/lib/utils/collab';
 import type { MessageMetadata } from '@/types/collab';
+import { rehypeTableColumns } from '@/v2/features/conversations/conversation/markdown/rehype-table-columns';
+import { ScrollTable } from '@/v2/features/conversations/conversation/markdown/scroll-table';
+import '@/v2/features/conversations/conversation/markdown/chat-table.css';
 import { rehypeChannelMentions } from './rehype-mentions';
 
 /**
@@ -46,10 +49,23 @@ type PluginList = NonNullable<ComponentProps<typeof ReactMarkdown>['rehypePlugin
 const REMARK_PLUGINS: PluginList = [remarkGfm, remarkBreaks];
 
 /**
+ * A table is the chat answer's table (Stay picked look A for threads, 19
+ * December 2026): it scrolls sideways in its own box, keeps its first column
+ * in place on a phone once it has four columns, and never breaks a number
+ * ("85.3 / 88.9" went over 3 lines when the columns squeezed to fit). One
+ * component and one stylesheet for chat, threads and radar reports
+ * (scroll-table.ts, rehype-table-columns.ts, chat-table.css).
+ */
+const COMPONENTS: Components = { table: ScrollTable };
+
+/** The rehype list for a transcript row, which has no mentions to resolve. */
+const REHYPE_PLAIN: PluginList = [rehypeTableColumns];
+
+/**
  * Prose sized and coloured for the FEED, not for the conversation screen: the
  * same 0.9375rem body as a human message so an AI answer sits in the transcript
  * rather than on top of it, with tables, code and quotes kept inside the
- * message column (a wide table scrolls itself instead of stretching the feed).
+ * message column (a wide table scrolls in its own box, `COMPONENTS` above).
  */
 const PROSE_CLASS = cn(
   'prose prose-sm dark:prose-invert max-w-none break-words',
@@ -61,7 +77,6 @@ const PROSE_CLASS = cn(
   'prose-code:before:content-none prose-code:after:content-none',
   'prose-a:text-primary prose-a:underline-offset-2',
   'prose-blockquote:border-l-primary/40 prose-blockquote:not-italic',
-  'prose-table:block prose-table:overflow-x-auto prose-table:overscroll-x-contain prose-table:text-sm',
   // The mention chips the rehype plugin emits — quiet gold for anyone,
   // filled + readable when it is the reader who was named.
   '[&_.lawexa-mention]:rounded [&_.lawexa-mention]:px-1 [&_.lawexa-mention]:font-medium',
@@ -76,11 +91,11 @@ function LawexaProse({
   rehypePlugins,
 }: {
   content: string;
-  rehypePlugins?: PluginList;
+  rehypePlugins: PluginList;
 }) {
   return (
     <div className={PROSE_CLASS}>
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={COMPONENTS}>
         {content}
       </ReactMarkdown>
     </div>
@@ -98,7 +113,7 @@ export function LawexaMessageContent({
   viewerUuid: string | null;
 }) {
   const rehypePlugins = useMemo<PluginList>(
-    () => [rehypeChannelMentions(buildMentionChips(metadata), viewerUuid)],
+    () => [rehypeChannelMentions(buildMentionChips(metadata), viewerUuid), rehypeTableColumns],
     [metadata, viewerUuid],
   );
 
@@ -113,5 +128,5 @@ export function LawexaMessageContent({
  * inventing one, so `@tokens` stay literal text inside the markdown.
  */
 export function LawexaMarkdown({ content }: { content: string }) {
-  return <LawexaProse content={content} />;
+  return <LawexaProse content={content} rehypePlugins={REHYPE_PLAIN} />;
 }

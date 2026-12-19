@@ -7,6 +7,9 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 
 import { getAppUrl } from '@/lib/constants/seo';
+import { rehypeTableColumns } from '@/v2/features/conversations/conversation/markdown/rehype-table-columns';
+import { ScrollTable } from '@/v2/features/conversations/conversation/markdown/scroll-table';
+import '@/v2/features/conversations/conversation/markdown/chat-table.css';
 
 /**
  * ReportMarkdown — the scan report's markdown body.
@@ -28,12 +31,14 @@ import { getAppUrl } from '@/lib/constants/seo';
  *                       sometimes emits. Rendered as PLAIN TEXT: the words
  *                       stay readable, and no `_blank` tab is ever minted
  *                       for a target that cannot resolve.
- *  `table`  every table renders inside an `overflow-x-auto` wrapper, so a
- *           wide comparison table scrolls in place instead of breaking the
- *           reading column.
+ *  `table`  the chat answer's table ({@link ScrollTable}, look A, Stay 19
+ *           December 2026): it scrolls in its own box, keeps its first column
+ *           in place on a phone and never breaks a number, so a wide
+ *           comparison table never breaks the reading column.
  */
 
 const REMARK_PLUGINS = [remarkBreaks, remarkGfm];
+const REHYPE_PLUGINS = [rehypeTableColumns];
 
 type LinkTarget =
   | { kind: 'app'; path: string }
@@ -88,11 +93,7 @@ function ReportLink({
 /** Stable module-level overrides — a fresh object per render defeats memo. */
 const MARKDOWN_COMPONENTS: Components = {
   a: ({ href, children }) => <ReportLink href={href}>{children}</ReportLink>,
-  table: ({ children }) => (
-    <div className="report-table">
-      <table>{children}</table>
-    </div>
-  ),
+  table: ScrollTable,
 };
 
 export const ReportMarkdown = memo(function ReportMarkdown({
@@ -104,6 +105,7 @@ export const ReportMarkdown = memo(function ReportMarkdown({
     <div className="report-prose">
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
         components={MARKDOWN_COMPONENTS}
       >
         {content}

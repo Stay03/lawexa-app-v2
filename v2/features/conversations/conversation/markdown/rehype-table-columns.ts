@@ -6,9 +6,9 @@ import type { Element, ElementContent, Root, RootContent } from 'hast';
  * professional ui/ux table that is beautifull and functional").
  *
  * Three marks, each decided per COLUMN from its body cells:
- *  - `v2-cell-num`: every filled body cell is a number, an amount, a size or a
- *    date. The column is right-aligned in tabular figures and never wraps, so
- *    digits line up down the column.
+ *  - `v2-cell-num`: every filled body cell is a number, an amount, a size, a
+ *    date or a pair of numbers (92.8 / 92.3). The column is right-aligned in
+ *    tabular figures and never wraps, so digits line up down the column.
  *  - `v2-cell-long`: a body cell holds prose (a long run of words). The column
  *    gets a readable minimum width and wraps inside it, so a description is a
  *    short paragraph, not one endless line that pushes the table sideways.
@@ -35,6 +35,14 @@ const DATE =
  * not prose and keeps its own width. */
 const LONG_TEXT = 48;
 const LONG_WORDS = 8;
+/** Two numbers in one cell, as a score and its partner: 92.8 / 92.3 (F1 /
+ * precision) · 12/40. They read as one figure and break as none (Stay, 19
+ * December 2026: a squeezed thread table split "85.3 / 88.9" over 3 lines). */
+const isNumberPair = (text: string) => {
+  const parts = text.split(/\s*\/\s*/);
+  return parts.length === 2 && parts.every((part) => NUMBER.test(part));
+};
+const isFigure = (text: string) => NUMBER.test(text) || DATE.test(text) || isNumberPair(text);
 const isProse = (text: string) => text.length >= LONG_TEXT && text.split(/\s+/).length >= LONG_WORDS;
 
 function textOf(node: ElementContent | RootContent): string {
@@ -73,7 +81,7 @@ export function markTableColumns(table: Element) {
     if (texts.length === 0) continue;
     const columnCells = [...head, ...body].map((row) => cellsOf(row)[column]).filter((cell): cell is Element => cell !== undefined);
     const aligned = columnCells.some((cell) => cell.properties.align !== undefined);
-    if (!aligned && texts.every((text) => NUMBER.test(text) || DATE.test(text))) {
+    if (!aligned && texts.every(isFigure)) {
       for (const cell of columnCells) addClass(cell, 'v2-cell-num');
     } else if (texts.some(isProse)) {
       for (const cell of columnCells) addClass(cell, 'v2-cell-long');
